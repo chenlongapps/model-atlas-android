@@ -80,4 +80,6 @@ internal data class ChatUiState(
     val canReturnFromComposer: Boolean get() = !hasInput && !isGenerating && configDraft == null
     val canSend: Boolean get() = canStartRequest && hasInput
     val canSendSuggestion: Boolean get() = canStartRequest && turns.isEmpty()
+    val canStartNewChat: Boolean get() =
+        configDraft == null && !configSaving && (turns.isNotEmpty() || input.isNotEmpty())
 }

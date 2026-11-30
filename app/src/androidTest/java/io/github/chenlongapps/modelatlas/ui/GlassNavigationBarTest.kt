@@ -26,11 +26,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -343,12 +345,25 @@ class GlassNavigationBarTest {
         val stop = compose.onNodeWithTag("chat-stop").assertIsEnabled().captureToImage().toPixelMap()
         assertEquals(scheme.primaryContainer, stop[besideGlyph, y])
         assertEquals(scheme.onPrimaryContainer, stop[x + insideStopCorner, y + insideStopCorner])
+
+        compose.runOnIdle { chat = chat.copy(isGenerating = false, input = "第一行\n第二行") }
+        val expandedSend = send.captureToImage().toPixelMap()
+        val nearEdge = expandedSend.width / 12
+        val centerY = expandedSend.height / 2
+        assertEquals(scheme.primaryContainer, expandedSend[nearEdge, centerY])
+
+        compose.runOnIdle { chat = chat.copy(isGenerating = true) }
+        val expandedStop = compose.onNodeWithTag("chat-stop").captureToImage().toPixelMap()
+        assertEquals(expandedSend.width, expandedStop.width)
+        assertEquals(expandedSend.height, expandedStop.height)
+        assertEquals(scheme.primaryContainer, expandedStop[nearEdge, centerY])
     }
 
-    @Test fun multilineDraftGrowsCapsuleAndStopsAtTheFieldLimit() {
+    @Test fun multilineDraftMorphsInPlaceAndStopsAtTheFieldLimit() {
         var mode by mutableStateOf(BottomBarMode.Chat)
-        var chat by mutableStateOf(ChatUiState(modelId = "model"))
+        var chat by mutableStateOf(ChatUiState(modelId = "model", input = "短问题"))
         var density = 0f
+        var sends = 0
         compose.setContent {
             density = LocalDensity.current.density
             ModelAtlasTheme(dynamicColor = false) {
@@ -356,18 +371,60 @@ class GlassNavigationBarTest {
                     mode = mode,
                     chatState = chat,
                     onChatInput = { chat = chat.copy(input = it) },
+                    onSend = { sends++ },
                 )
             }
         }
-        val single = compose.onNodeWithTag("glass-navigation-capsule").fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithTag("chat-input").performTextInput("第一行\n第二行\n第三行")
-        val multiline = compose.onNodeWithTag("glass-navigation-capsule").fetchSemanticsNode().boundsInRoot
-        assertTrue("多行输入应自然增高胶囊", multiline.height > single.height + 1f)
-        compose.onNodeWithTag("chat-input").performTextInput("\n" + "更多内容\n".repeat(12))
-        val capped = compose.onNodeWithTag("glass-navigation-capsule").fetchSemanticsNode().boundsInRoot
-        // 测试窗口 240dp 高：内容上限 72dp + 上下 12dp 内边距。
-        assertTrue("长文本必须限制高度并在编辑器内部滚动", capped.height <= 96f * density + 4f)
-        compose.onNodeWithTag("chat-input").assertIsDisplayed()
+        val plate = compose.onNodeWithTag("glass-navigation-capsule")
+        val input = compose.onNodeWithTag("chat-input")
+        val send = compose.onNodeWithTag("chat-send").assertIsEnabled()
+        val compact = plate.fetchSemanticsNode().boundsInRoot
+        val editorId = input.fetchSemanticsNode().id
+        val compactAction = send.fetchSemanticsNode().boundsInRoot
+        assertEquals(56f * density, compactAction.width, 1f)
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { chat = chat.copy(input = "第一行\n第二行\n第三行") }
+        compose.mainClock.advanceTimeBy(96)
+        val midway = plate.fetchSemanticsNode().boundsInRoot
+        val movingAction = send.fetchSemanticsNode().boundsInRoot
+        compose.mainClock.advanceTimeBy(400)
+        val expanded = plate.fetchSemanticsNode().boundsInRoot
+        val dockedAction = send.fetchSemanticsNode().boundsInRoot
+        assertTrue(midway.width in (compact.width + 1f)..(expanded.width - 1f))
+        assertTrue(midway.height in (compact.height + 1f)..(expanded.height - 1f))
+        assertTrue(movingAction.center.x in (dockedAction.center.x + 1f)..(compactAction.center.x - 1f))
+        val morphFraction = (midway.width - compact.width) / (expanded.width - compact.width)
+        assertEquals(compactAction.width - (compactAction.width - dockedAction.width) * morphFraction, movingAction.width, 1f)
+        assertEquals(48f * density, dockedAction.width, 1f)
+        assertEquals(dockedAction.width, dockedAction.height, 1f)
+        assertTrue(dockedAction.right < expanded.right && dockedAction.bottom < expanded.bottom)
+        val field = input.fetchSemanticsNode().boundsInRoot
+        assertTrue(field.bottom > dockedAction.top && field.right <= dockedAction.left)
+        assertEquals(field.height + 8f * density, expanded.height, 1f)
+        assertEquals(editorId, input.fetchSemanticsNode().id)
+        // The docked action remains tappable near its edge.
+        send.performTouchInput { click(Offset(2.dp.toPx(), center.y)) }
+        compose.runOnIdle { assertEquals(1, sends) }
+
+        compose.runOnIdle { chat = chat.copy(input = "短问题") }
+        compose.mainClock.advanceTimeBy(96)
+        assertTrue(send.fetchSemanticsNode().boundsInRoot.width in (dockedAction.width + 1f)..(compactAction.width - 1f))
+        compose.mainClock.advanceTimeBy(400)
+        assertEquals(compactAction, send.fetchSemanticsNode().boundsInRoot)
+
+        compose.mainClock.autoAdvance = true
+        input.performTextInput("\n" + "更多内容\n".repeat(12))
+        // 240 dp test viewport: the text viewport is at most 30% of the height.
+        assertTrue(input.fetchSemanticsNode().boundsInRoot.height <= 72f * density + 1f)
+        val capped = plate.fetchSemanticsNode().boundsInRoot
+        input.performTextInput("末尾仍可编辑\n".repeat(4))
+        assertEquals(capped, plate.fetchSemanticsNode().boundsInRoot)
+        input.performTouchInput { click(Offset(2.dp.toPx(), 2.dp.toPx())) }
+        // With the cursor previously at the end, even the top of the viewport shows a later line.
+        assertTrue(input.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].start > 0)
+        compose.runOnIdle { chat = chat.copy(isGenerating = true) }
+        val stop = compose.onNodeWithTag("chat-stop").assertIsEnabled()
+        assertEquals(dockedAction, stop.fetchSemanticsNode().boundsInRoot)
         compose.runOnIdle { mode = BottomBarMode.Navigation }
         compose.waitForIdle()
         compose.onNodeWithTag("nav-chat").assertIsDisplayed()

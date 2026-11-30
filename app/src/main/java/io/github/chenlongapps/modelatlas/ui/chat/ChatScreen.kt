@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -154,12 +155,14 @@ internal fun ChatScreen(
     onEditCatalogTools: (Boolean) -> Unit = {},
     onUsePlainChat: () -> Unit = {},
     onOpenModel: ((String) -> Unit)? = null,
+    onStartNewChat: () -> Unit = {},
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     // 在列表项外抽样，避免滚动、配置面板开合或输入引发的重组换题。
     val suggestions = remember { chatSuggestions.shuffled().take(3) }
     var followLatest by rememberSaveable { mutableStateOf(true) }
+    var confirmNewChat by rememberSaveable(isVisible) { mutableStateOf(false) }
     val scrollConnection = remember(listState) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -178,12 +181,16 @@ internal fun ChatScreen(
     // 发送动作位于共享底栏；出现新轮次时恢复跟随并滚到末尾。
     var knownTurnCount by rememberSaveable { mutableIntStateOf(uiState.turns.size) }
     LaunchedEffect(uiState.turns.size) {
-        if (uiState.turns.size > knownTurnCount) {
+        val previousTurnCount = knownTurnCount
+        knownTurnCount = uiState.turns.size
+        if (uiState.turns.size > previousTurnCount) {
             followLatest = true
             withFrameNanos { }
             listState.scrollToChatBottom()
+        } else if (uiState.turns.isEmpty() && previousTurnCount > 0) {
+            followLatest = true
+            listState.requestScrollToItem(0)
         }
-        knownTurnCount = uiState.turns.size
     }
     // IME 可见性不能由 bottom > 0 推断：浮动键盘或已处理 inset 的宿主可能高度为零。
     val imeVisible = WindowInsets.isImeVisible
@@ -194,7 +201,7 @@ internal fun ChatScreen(
             NavigationBackHandler(
                 state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
                 isBackEnabled = imeVisible && uiState.configDraft == null,
-                onBackCompleted = { focus.clearFocus(); keyboard?.hide() },
+                onBackCompleted = { keyboard?.hide() },
             )
         }
     }
@@ -208,7 +215,6 @@ internal fun ChatScreen(
         {
             // 点击可能早于 IME inset 引起的重组，按此时的窗口状态决定是否退页。
             if (view.rootWindowInsets?.isVisible(PlatformWindowInsets.Type.ime()) ?: imeVisible) {
-                focus.clearFocus()
                 keyboard?.hide()
             } else back()
         }
@@ -305,10 +311,31 @@ internal fun ChatScreen(
             }
             ChatFloatingActions(
                 uiState, isVisible, openConfig, navigateBack, backdrop,
+                onNewChat = {
+                    focus.clearFocus()
+                    keyboard?.hide()
+                    confirmNewChat = true
+                },
                 modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(safeHorizontal)
                     .padding(start = 16.dp, end = 16.dp, top = safeTop + chatTopActionGap),
             )
         }
+    }
+    if (isVisible && confirmNewChat && uiState.canStartNewChat) {
+        AlertDialog(
+            onDismissRequest = { confirmNewChat = false },
+            title = { Text(stringResource(R.string.chat_new)) },
+            text = { Text(stringResource(R.string.chat_new_notice)) },
+            dismissButton = {
+                TextButton(onClick = { confirmNewChat = false }) { Text(stringResource(R.string.chat_config_cancel)) }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmNewChat = false
+                    onStartNewChat()
+                }) { Text(stringResource(R.string.chat_new_confirm)) }
+            },
+        )
     }
     uiState.configDraft?.takeIf { isVisible }?.let { draft ->
         ChatConfigSheet(draft, onEditConfig, onApplyConfig, onDismissConfig,
@@ -428,6 +455,7 @@ private fun ChatFloatingActions(
     onOpenConfig: () -> Unit,
     onBack: (() -> Unit)?,
     backdrop: Backdrop?,
+    onNewChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val surface = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -443,14 +471,24 @@ private fun ChatFloatingActions(
                 Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
             }
         }
-        IconButton(
-            onClick = onOpenConfig,
-            enabled = enabled && !uiState.isGenerating && !uiState.configLoading && !uiState.configSaving,
-            modifier = Modifier.align(Alignment.CenterEnd).size(width = 64.dp, height = chatTopActionSize)
-                .glassSurface(backdrop, CircleShape, GlassStyle.Subtle, tint = surface, fallbackColor = surface)
-                .testTag("chat-config"),
+        Row(
+            Modifier.align(Alignment.CenterEnd)
+                .glassSurface(backdrop, CircleShape, GlassStyle.Subtle, tint = surface, fallbackColor = surface),
         ) {
-            Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.chat_config_title))
+            IconButton(
+                onClick = onNewChat,
+                enabled = enabled && uiState.canStartNewChat,
+                modifier = Modifier.size(chatTopActionSize).testTag("chat-new"),
+            ) {
+                Icon(painterResource(R.drawable.ic_new_chat), stringResource(R.string.chat_new))
+            }
+            IconButton(
+                onClick = onOpenConfig,
+                enabled = enabled && !uiState.isGenerating && !uiState.configLoading && !uiState.configSaving,
+                modifier = Modifier.size(chatTopActionSize).testTag("chat-config"),
+            ) {
+                Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_config_title))
+            }
         }
     }
 }

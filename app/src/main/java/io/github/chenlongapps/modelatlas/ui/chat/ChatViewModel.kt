@@ -67,6 +67,13 @@ internal class ChatViewModel @Inject constructor(
 
     fun setInput(text: String) { state.update { it.copy(input = text) } }
 
+    fun startNewChat() {
+        if (!state.value.canStartNewChat) return
+        stop()
+        // 生成完成回调负责解除发送限制，等待旧请求完全退出。
+        state.update { it.copy(turns = emptyList(), input = "") }
+    }
+
     fun openConfig() {
         val current = state.value
         if (current.isGenerating || current.configLoading || current.configSaving || current.configDraft != null) return

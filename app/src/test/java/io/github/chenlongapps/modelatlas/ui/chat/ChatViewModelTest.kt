@@ -217,6 +217,37 @@ class ChatViewModelTest {
         client.finish(); advanceUntilIdle()
     }
 
+    @Test fun newChatCancelsGenerationAndSendsWithoutPreviousContext() = runTest {
+        val vm = create()
+        vm.openConfig()
+        vm.editCatalogTools(false)
+        vm.applyConfig()
+        send(vm, "上一聊天的问题")
+        client.delta("已完成的回复")
+        client.finish()
+        runCurrent()
+        send(vm, "上一聊天的追问")
+        client.delta("仍在生成的回复")
+        runCurrent()
+        vm.setInput("未发送的草稿")
+
+        vm.startNewChat()
+        assertTrue(vm.uiState.value.turns.isEmpty())
+        assertEquals("", vm.uiState.value.input)
+        runCurrent()
+        assertEquals(0, client.active)
+        assertEquals(2, client.released)
+        assertEquals(2, client.requests.size)
+        assertEquals("model", vm.uiState.value.modelId)
+        assertFalse(vm.uiState.value.catalogToolsEnabled)
+        assertEquals(1, configs.saves)
+
+        send(vm, "新聊天的问题")
+        assertEquals(listOf(LlmMessage(LlmRole.USER, "新聊天的问题")), client.requests.last().messages)
+        client.finish()
+        runCurrent()
+    }
+
     @Test fun viewModelClearingCancelsRequestAndFreesResources() = runTest {
         val vm = create(); send(vm)
         store.clear(); advanceUntilIdle()

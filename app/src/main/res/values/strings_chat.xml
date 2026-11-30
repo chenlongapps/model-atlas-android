@@ -1,5 +1,8 @@
 <resources>
     <string name="chat_title">AI 助手</string>
+    <string name="chat_new">新聊天</string>
+    <string name="chat_new_notice">当前聊天内容和草稿将被清空。</string>
+    <string name="chat_new_confirm">开始新聊天</string>
     <string name="chat_config_title">会话配置</string>
     <string name="chat_config_setup">配置会话</string>
     <string name="chat_welcome">想了解模型的哪些方面？</string>

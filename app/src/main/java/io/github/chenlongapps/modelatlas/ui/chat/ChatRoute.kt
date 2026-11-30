@@ -25,6 +25,7 @@ internal fun ChatRoute(
         isVisible = isVisible,
         onBack = onBack,
         onOpenModel = onOpenModel,
+        onStartNewChat = viewModel::startNewChat,
         onSendSuggestion = viewModel::sendSuggestion,
         onRetry = viewModel::retry,
         onUsePlainChat = viewModel::usePlainChat,

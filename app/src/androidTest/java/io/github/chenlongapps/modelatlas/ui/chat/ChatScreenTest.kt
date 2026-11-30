@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertAll
@@ -38,7 +39,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -53,10 +56,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -181,6 +186,33 @@ class ChatScreenTest {
         compose.onNodeWithTag("chat-input").assert(hasText("手写草稿"))
         suggestions.assertCountEquals(0)
         assertEquals(listOf(LlmMessage(LlmRole.USER, shown.first())), fake.lastRequest.messages)
+    }
+
+    @Test fun newChatConfirmsBeforeClearingConversationAndDraft() {
+        show()
+        val newChat = compose.onNodeWithTag("chat-new").assertContentDescriptionEquals("新聊天")
+        newChat.assertIsNotEnabled()
+        send()
+        fake.channel.trySend(LlmChunk("正在生成的回答"))
+        awaitReply(1, "正在生成的回答").assertIsDisplayed()
+        compose.runOnIdle { vm.setInput("未发送的草稿") }
+
+        newChat.assertIsEnabled().performClick()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithTag("chat-turn-1").assertIsDisplayed()
+        compose.onNodeWithTag("chat-input").assert(hasText("未发送的草稿"))
+        assertEquals(1, fake.active.get())
+
+        newChat.performClick()
+        compose.onNodeWithText("开始新聊天").performClick()
+        compose.waitUntil { fake.active.get() == 0 }
+        newChat.assertIsNotEnabled()
+        compose.onNodeWithTag("chat-turn-1").assertDoesNotExist()
+        compose.onAllNodesWithTag("chat-suggestion").assertCountEquals(3)
+        compose.onNodeWithTag("chat-exit").assertIsEnabled()
+        compose.onNodeWithTag("chat-config").assertIsEnabled().performClick()
+        compose.onNodeWithTag("chat-config-sheet").assertIsDisplayed()
+        assertEquals(1, fake.calls.get())
     }
 
     @Test fun streamingAppendsOneMessageAndStopRetainsItThenRetryDoesNotDuplicateUser() {
@@ -758,7 +790,7 @@ class ChatScreenTest {
         }
     }
 
-    @Test fun visibleKeyboardConsumesFirstSystemBackAndNextBackFallsThroughWithoutLosingDraft() {
+    @Test fun keyboardMorphReversesWhenEmptyAndKeepsMultilineDraftAndSelection() {
         show()
         val imeAnimations = AtomicInteger()
         compose.activityRule.scenario.onActivity { activity ->
@@ -777,14 +809,44 @@ class ChatScreenTest {
                 },
             )
         }
-        compose.onNodeWithTag("chat-input").performTextInput("保留草稿\n第二行")
-        compose.onNodeWithTag("chat-input").performClick()
+        val plate = compose.onNodeWithTag("glass-navigation-capsule")
+        val input = compose.onNodeWithTag("chat-input")
+        val back = compose.onNodeWithTag("chat-exit")
+        val compact = plate.fetchSemanticsNode().boundsInRoot
+        val editorId = input.fetchSemanticsNode().id
+        input.performTouchInput { click() }
         compose.waitUntil(5_000) { imeVisible() && imeAnimations.get() == 0 }
-        val imeTop = view.height - ViewCompat.getRootWindowInsets(view)!!.getInsets(WindowInsetsCompat.Type.ime()).bottom
-        val bottom = compose.onNodeWithTag("chat-input").fetchSemanticsNode().boundsInRoot.bottom
-        assertTrue("编辑器应在 IME 上方", bottom <= imeTop + 1f)
+        val expanded = plate.fetchSemanticsNode().boundsInRoot
+        val docked = back.fetchSemanticsNode().boundsInRoot
+        assertTrue(expanded.width > compact.width && expanded.height <= compact.height + 1f)
+        assertTrue(docked.right < expanded.right && docked.bottom < expanded.bottom)
+        input.assertIsFocused()
+        assertEquals(editorId, input.fetchSemanticsNode().id)
         pressBack()
         compose.waitUntil(5_000) { !imeVisible() && imeAnimations.get() == 0 }
+        assertEquals(compact, plate.fetchSemanticsNode().boundsInRoot)
+        assertEquals(editorId, input.fetchSemanticsNode().id)
+        input.assertIsFocused()
+
+        input.performTouchInput { click() }
+        compose.waitUntil(5_000) { imeVisible() && imeAnimations.get() == 0 }
+        val firstLine = "保留草稿"
+        input.performTextInput(firstLine)
+        val singleLine = input.fetchSemanticsNode().boundsInRoot
+        val send = compose.onNodeWithTag("chat-send").fetchSemanticsNode().boundsInRoot
+        assertEquals(expanded.height, plate.fetchSemanticsNode().boundsInRoot.height, 1f)
+        assertEquals(docked.width, send.width, 1f)
+        assertTrue(singleLine.bottom > send.top && singleLine.right <= send.left)
+        input.performSemanticsAction(SemanticsActions.SetSelection) { it(firstLine.length, firstLine.length, false) }
+        input.performTextInput("\n第二行")
+        input.performSemanticsAction(SemanticsActions.SetSelection) { it(1, 3, false) }
+        val imeTop = view.height - ViewCompat.getRootWindowInsets(view)!!.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        assertTrue("整条输入栏应在 IME 上方", plate.fetchSemanticsNode().boundsInRoot.bottom <= imeTop + 1f)
+        pressBack()
+        compose.waitUntil(5_000) { !imeVisible() && imeAnimations.get() == 0 }
+        assertEquals(expanded.width, plate.fetchSemanticsNode().boundsInRoot.width, 1f)
+        assertEquals(editorId, input.fetchSemanticsNode().id)
+        input.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(1, 3)))
         compose.runOnIdle { assertEquals(0, exits); assertEquals("保留草稿\n第二行", vm.uiState.value.input) }
         pressBack()
         compose.runOnIdle { assertEquals(1, exits) }

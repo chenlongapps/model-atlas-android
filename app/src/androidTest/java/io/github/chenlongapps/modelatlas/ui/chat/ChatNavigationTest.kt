@@ -568,7 +568,9 @@ class ChatNavigationTest {
             }
         }
         open()
-        compose.onNodeWithTag("chat-send").assertIsDisplayed()
+        val send = compose.onNodeWithTag("chat-send").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val field = compose.onNodeWithTag("chat-input").fetchSemanticsNode().boundsInRoot
+        assertTrue(field.left >= send.right && field.bottom > send.top)
         assertFullScreen()
         assertControlsInsideScreen("chat-send")
         compose.onNodeWithContentDescription("会话配置").assertIsDisplayed()

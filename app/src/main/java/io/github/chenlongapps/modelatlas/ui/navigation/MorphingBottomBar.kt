@@ -13,22 +13,16 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -36,6 +30,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,11 +40,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -62,12 +58,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrain
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -84,6 +81,7 @@ private val composerGlassStyle = GlassStyle.BottomBar.copy(tintAlpha = 0.7f)
 private val actionGlassStyle = GlassStyle.BottomBar.copy(tintAlpha = 0.9f)
 private val darkNavigationGlassStyle = GlassStyle.BottomBar.copy(tintAlpha = 0.68f)
 private const val AssistantActionDurationMillis = 180
+private val ExpandedSendDiameter = 36.dp
 private val capsuleTintAnimation = tween<Color>(220)
 private val actionTintAnimation = tween<Color>(AssistantActionDurationMillis)
 
@@ -91,8 +89,7 @@ private fun navigationGlassStyle(surface: Color): GlassStyle =
     if (surface.luminance() < 0.5f) darkNavigationGlassStyle else GlassStyle.BottomBar
 
 /**
- * 主界面与助手共用的唯一底栏：胶囊玻璃表面保持不变，内部内容与末侧按钮随模式软化过渡。
- * 导航模式下胶囊在起始侧、AI 入口在末侧；聊天模式下胶囊成为输入栏，圆钮切换操作。
+ * 主界面与助手共用玻璃底板与操作按钮。路由切换时过渡内容；聊天内只改变几何布局。
  */
 @Composable
 internal fun MorphingBottomBar(
@@ -139,16 +136,24 @@ internal fun MorphingBottomBar(
     var navigationContentHeight by rememberSaveable { mutableFloatStateOf(0f) }
 
     BoxWithConstraints(modifier.testTag("glass-navigation")) {
-        val gap = 8.dp
+        val gap = BottomBarGap
         val capsuleMinWidth = (NavigationMinTouchTarget + spacing) * items.size -
             spacing + NavigationCapsuleInset * 2
         val aiSize = (maxWidth - gap - capsuleMinWidth).coerceIn(NavigationMinTouchTarget, 64.dp)
+        val compactWidth = (maxWidth - aiSize - gap).coerceAtLeast(0.dp)
         val navigationHeight = maxOf(aiSize, navigationContentHeight.dp)
+        // The target shrinks around its center before translating into the plate.
+        val expandedActionEndInset = ComposerActionInset + (aiSize - NavigationMinTouchTarget) / 2
         val navigationAligned = !chatOpen && transition.currentState == BottomBarMode.Navigation
+        val fieldFocused = remember { mutableStateOf(false) }
+        val textStyle = chatComposerTextStyle()
+        val multilineDraft = chatOpen && hasMultilineChatDraft(chatState, compactWidth, textStyle)
+        val morph = rememberChatComposerMorph(chatOpen && enabled, fieldFocused, multilineDraft)
+        val plateShape = rememberChatComposerShape(morph)
         if (onNavigationHeight != null && navigationContentHeight > 0f) {
             SideEffect { onNavigationHeight(navigationHeight) }
         }
-        Row(
+        Layout(
             modifier = Modifier
                 .fillMaxWidth()
                 .pointerInput(mode, layoutDirection, items.size, spacing, aiSize, enabled, navigationEnabled) {
@@ -159,23 +164,18 @@ internal fun MorphingBottomBar(
                         )
                     }) { modelsDoubleClick() }
                 },
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("glass-navigation-capsule"),
-            ) {
+            content = {
                 Spacer(
-                    Modifier.matchParentSize().then(plateCapture).glassSurface(
-                        backdrop = glassBackdrop,
-                        shape = CircleShape,
-                        style = if (chatOpen) composerGlassStyle else navigationGlassStyle(colors.surface),
-                        tint = if (chatOpen) capsuleSurface else colors.surface,
-                        fallbackColor = capsuleSurface,
-                        tintAnimationSpec = capsuleTintAnimation,
-                    ),
+                    Modifier.testTag("glass-navigation-capsule")
+                        .then(plateCapture)
+                        .glassSurface(
+                            backdrop = glassBackdrop,
+                            shape = plateShape,
+                            style = if (chatOpen) composerGlassStyle else navigationGlassStyle(colors.surface),
+                            tint = if (chatOpen) capsuleSurface else colors.surface,
+                            fallbackColor = capsuleSurface,
+                            tintAnimationSpec = capsuleTintAnimation,
+                        ),
                 )
                 transition.AnimatedContent(
                     modifier = Modifier.fillMaxWidth(),
@@ -189,50 +189,47 @@ internal fun MorphingBottomBar(
                     val interactive = enabled && mode == target &&
                         (target == BottomBarMode.Chat || navigationEnabled)
                     when (target) {
-                        BottomBarMode.Navigation -> NavigationCapsuleContent(
-                            pagerState = pagerState,
-                            motion = lensMotion,
-                            backdrop = glassBackdrop,
-                            materialBackdrop = plateBackdrop,
-                            onNavigate = onNavigate,
-                            onModelsDoubleClick = { modelsDoubleClick() },
-                            items = items,
-                            minHeight = aiSize,
-                            enabled = interactive,
-                            modifier = Modifier
-                                .interactionGate(interactive)
-                                .onSizeChanged { navigationContentHeight = with(density) { it.height.toDp().value } },
-                        )
+                        BottomBarMode.Navigation -> Box(Modifier.fillMaxWidth()) {
+                            NavigationCapsuleContent(
+                                pagerState = pagerState,
+                                motion = lensMotion,
+                                backdrop = glassBackdrop,
+                                materialBackdrop = plateBackdrop,
+                                onNavigate = onNavigate,
+                                onModelsDoubleClick = { modelsDoubleClick() },
+                                items = items,
+                                minHeight = aiSize,
+                                enabled = interactive,
+                                modifier = Modifier.width(compactWidth)
+                                    .interactionGate(interactive)
+                                    .onSizeChanged { navigationContentHeight = with(density) { it.height.toDp().value } },
+                            )
+                        }
                         BottomBarMode.Chat -> ChatComposerContent(
                             chatState = chatState,
                             enabled = interactive,
                             onInput = onChatInput,
-                            minHeight = navigationHeight,
+                            onFocusChanged = { fieldFocused.value = it },
+                            textStyle = textStyle,
+                            morph = morph,
+                            expandedActionEndInset = expandedActionEndInset,
+                            navigationHeight = navigationHeight,
                             modifier = Modifier.interactionGate(interactive),
                         )
                     }
                 }
-            }
-            // 导航时随整行居中；编辑器增高时，按钮仍居中于贴底的导航槽位。
-            Box(
-                modifier = if (navigationAligned) Modifier else Modifier
-                    .align(Alignment.Bottom)
-                    .heightIn(min = navigationHeight),
-                contentAlignment = Alignment.Center,
-            ) {
                 Box(
-                    Modifier.size(aiSize).then(
-                        if (onActionAnchor == null) Modifier else Modifier.onGloballyPositioned { coordinates ->
-                            val radius = coordinates.size.width / 2f
-                            onActionAnchor(AssistantRevealAnchor(coordinates.localToRoot(Offset(radius, radius)), radius))
-                        },
-                    ),
+                    if (onActionAnchor == null) Modifier else Modifier.onGloballyPositioned { coordinates ->
+                        val center = Offset(coordinates.size.width / 2f, coordinates.size.height / 2f)
+                        onActionAnchor(AssistantRevealAnchor(coordinates.localToRoot(center), minOf(center.x, center.y)))
+                    },
                     contentAlignment = Alignment.Center,
                 ) {
                     AssistantActionButton(
                         chatOpen = chatOpen,
                         chatState = chatState,
                         slotSize = aiSize,
+                        morph = morph,
                         backdrop = glassBackdrop,
                         enabled = enabled,
                         onToggleChat = onToggleChat,
@@ -240,6 +237,33 @@ internal fun MorphingBottomBar(
                         onStop = onStop,
                     )
                 }
+            },
+        ) { (plate, content, action), constraints ->
+            val fraction = morph.value
+            val width = constraints.maxWidth
+            val plateWidth = lerp(compactWidth.roundToPx().coerceAtMost(width), width, fraction)
+            val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+            val capsule = content.measure(childConstraints.copy(minWidth = plateWidth, maxWidth = plateWidth))
+            val slotSize = lerp(aiSize.roundToPx(), NavigationMinTouchTarget.roundToPx(), fraction)
+            val actionSlot = action.measure(childConstraints.constrain(Constraints.fixed(slotSize, slotSize)))
+            val height = constraints.constrainHeight(maxOf(capsule.height, actionSlot.height))
+            val glass = plate.measure(Constraints.fixed(plateWidth, capsule.height))
+            val actionEndInset = lerp(0, expandedActionEndInset.roundToPx(), fraction)
+            val actionBottom = if (navigationAligned) {
+                (height - actionSlot.height) / 2
+            } else {
+                val compactInset = ((navigationHeight.roundToPx() - aiSize.roundToPx()) / 2).coerceAtLeast(0)
+                lerp(compactInset, ComposerVerticalPadding.roundToPx(), fraction)
+                    .coerceIn(0, height - actionSlot.height)
+            }
+            layout(width, height) {
+                val capsuleY = (height - capsule.height) / 2
+                glass.placeRelative(0, capsuleY)
+                capsule.placeRelative(0, capsuleY)
+                actionSlot.placeRelative(
+                    (width - actionSlot.width - actionEndInset).coerceAtLeast(0),
+                    height - actionSlot.height - actionBottom,
+                )
             }
         }
     }
@@ -248,59 +272,6 @@ internal fun MorphingBottomBar(
 private fun Modifier.interactionGate(interactive: Boolean): Modifier =
     if (interactive) this else clearAndSetSemantics {}
 
-@Composable
-private fun ChatComposerContent(
-    chatState: State<ChatUiState>,
-    enabled: Boolean,
-    onInput: (String) -> Unit,
-    minHeight: Dp,
-    modifier: Modifier = Modifier,
-) {
-    // 只订阅草稿文本；回复或生成状态变化不重组编辑器。
-    val input by remember(chatState) { derivedStateOf { chatState.value.input } }
-    val colors = MaterialTheme.colorScheme
-    val placeholder = stringResource(R.string.chat_input_hint)
-    val textStyle = MaterialTheme.typography.bodyLarge.copy(
-        color = colors.onSurface,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
-    )
-    val minFieldHeight = 44.dp
-    val verticalPadding = ((minHeight - minFieldHeight) / 2).coerceIn(0.dp, 12.dp)
-    val fieldHeight = minHeight - verticalPadding * 2
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        // 单行胶囊与导航胶囊同高；长文本有上限并在编辑器内部滚动。
-        val maxFieldHeight = (maxHeight * 0.3f).coerceIn(minFieldHeight, 140.dp).coerceAtLeast(fieldHeight)
-        BasicTextField(
-            value = input,
-            onValueChange = onInput,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = verticalPadding)
-                .heightIn(min = fieldHeight, max = maxFieldHeight)
-                .testTag("chat-input"),
-            enabled = enabled,
-            textStyle = textStyle,
-            cursorBrush = SolidColor(colors.primary),
-            maxLines = 6,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-            decorationBox = { innerTextField ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (input.isEmpty()) {
-                        Text(
-                            placeholder,
-                            style = textStyle.copy(color = colors.onSurfaceVariant),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    innerTextField()
-                }
-            },
-        )
-    }
-}
-
 private enum class AssistantAction { Ai, Back, Send, Stop }
 
 @Composable
@@ -308,6 +279,7 @@ private fun AssistantActionButton(
     chatOpen: Boolean,
     chatState: State<ChatUiState>,
     slotSize: Dp,
+    morph: State<Float>,
     backdrop: Backdrop?,
     enabled: Boolean,
     onToggleChat: () -> Unit,
@@ -336,10 +308,16 @@ private fun AssistantActionButton(
     )
     val clickable = enabled && (action != AssistantAction.Send || canSend)
     val requestAction = action == AssistantAction.Send || action == AssistantAction.Stop
-    val size by animateDpAsState(
-        if (requestAction) slotSize.coerceAtMost(56.dp) else slotSize,
+    val actionSize = if (requestAction) slotSize.coerceAtMost(56.dp) else slotSize
+    val compactSize = animateDpAsState(
+        actionSize,
         tween(AssistantActionDurationMillis),
         label = "Assistant action size",
+    )
+    val expandedVisualSize = animateDpAsState(
+        NavigationMinTouchTarget,
+        tween(AssistantActionDurationMillis),
+        label = "Expanded composer action size",
     )
     val emphasized = clickable && requestAction
     val actionSurface = when {
@@ -360,15 +338,11 @@ private fun AssistantActionButton(
     }
     Box(
         modifier = Modifier
-            .size(size)
-            .glassSurface(
-                backdrop = backdrop,
-                shape = CircleShape,
-                style = if (chatOpen) actionGlassStyle else navigationGlassStyle(colors.surface),
-                tint = if (chatOpen) actionSurface else colors.surface,
-                fallbackColor = actionSurface,
-                tintAnimationSpec = actionTintAnimation,
-            )
+            .layout { measurable, constraints ->
+                val diameter = lerp(compactSize.value.roundToPx(), NavigationMinTouchTarget.roundToPx(), morph.value)
+                val button = measurable.measure(constraints.constrain(Constraints.fixed(diameter, diameter)))
+                layout(button.width, button.height) { button.placeRelative(0, 0) }
+            }
             .testTag(tag)
             .semantics { contentDescription = label }
             .clickable(
@@ -386,41 +360,59 @@ private fun AssistantActionButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(
-            targetState = action,
+        Box(
             contentAlignment = Alignment.Center,
-            transitionSpec = {
-                val spec = tween<Float>(AssistantActionDurationMillis)
-                ((fadeIn(spec) + scaleIn(spec, initialScale = 0.85f)) togetherWith
-                    (fadeOut(spec) + scaleOut(spec, targetScale = 0.85f))).using(null)
-            },
-            modifier = Modifier.clearAndSetSemantics {},
-            label = "Assistant action",
-        ) { target ->
-            when (target) {
-                AssistantAction.Ai -> NavigationItemContent(
-                    label = stringResource(R.string.nav_chat),
-                    color = colors.onSurfaceVariant,
-                ) { iconModifier ->
-                    Icon(
-                        painterResource(R.drawable.ic_assistant_sparkle),
+            modifier = Modifier
+                .layout { measurable, constraints ->
+                    val diameter = lerp(compactSize.value.roundToPx(), expandedVisualSize.value.roundToPx(), morph.value)
+                    val surface = measurable.measure(constraints.constrain(Constraints.fixed(diameter, diameter)))
+                    layout(surface.width, surface.height) { surface.placeRelative(0, 0) }
+                }
+                .glassSurface(
+                    backdrop = backdrop,
+                    shape = CircleShape,
+                    style = if (chatOpen) actionGlassStyle else navigationGlassStyle(colors.surface),
+                    tint = if (chatOpen) actionSurface else colors.surface,
+                    fallbackColor = actionSurface,
+                    tintAnimationSpec = actionTintAnimation,
+                ),
+        ) {
+            AnimatedContent(
+                targetState = action,
+                contentAlignment = Alignment.Center,
+                transitionSpec = {
+                    val spec = tween<Float>(AssistantActionDurationMillis)
+                    ((fadeIn(spec) + scaleIn(spec, initialScale = 0.85f)) togetherWith
+                        (fadeOut(spec) + scaleOut(spec, targetScale = 0.85f))).using(null)
+                },
+                modifier = Modifier.clearAndSetSemantics {},
+                label = "Assistant action",
+            ) { target ->
+                when (target) {
+                    AssistantAction.Ai -> NavigationItemContent(
+                        label = stringResource(R.string.nav_chat),
+                        color = colors.onSurfaceVariant,
+                    ) { iconModifier ->
+                        Icon(
+                            painterResource(R.drawable.ic_assistant_sparkle),
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = iconModifier,
+                        )
+                    }
+                    AssistantAction.Back -> Icon(
+                        painterResource(R.drawable.ic_arrow_back),
                         contentDescription = null,
                         tint = colors.onSurfaceVariant,
-                        modifier = iconModifier,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    AssistantAction.Send, AssistantAction.Stop -> Icon(
+                        painterResource(if (target == AssistantAction.Send) R.drawable.ic_send else R.drawable.ic_stop),
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(24.dp),
                     )
                 }
-                AssistantAction.Back -> Icon(
-                    painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = null,
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp),
-                )
-                AssistantAction.Send, AssistantAction.Stop -> Icon(
-                    painterResource(if (target == AssistantAction.Send) R.drawable.ic_send else R.drawable.ic_stop),
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(24.dp),
-                )
             }
         }
     }
