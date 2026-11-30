@@ -355,7 +355,7 @@ private fun AssistantCodeBlock(node: ASTNode, source: String, style: TextStyle, 
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                CopyMessageButton(code, label = R.string.chat_copy_code)
+                CopyCodeButton(code)
             }
             Text(
                 highlighted ?: remember(code) { AnnotatedString(code) },

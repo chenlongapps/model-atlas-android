@@ -149,7 +149,9 @@ class ChatNavigationTest {
             }
         }
         open()
-        compose.waitUntil(5_000) { !list.canScrollForward }
+        compose.waitUntil(5_000) { list.layoutInfo.totalItemsCount > 0 }
+        compose.runOnIdle { list.requestScrollToItem(list.layoutInfo.totalItemsCount - 1, 10_000) }
+        compose.waitForIdle()
         val back = compose.onNodeWithTag("chat-back").fetchSemanticsNode().boundsInRoot
         val config = compose.onNodeWithTag("chat-config").fetchSemanticsNode().boundsInRoot
         val composer = compose.onNodeWithTag("glass-navigation").fetchSemanticsNode().boundsInRoot
@@ -159,12 +161,12 @@ class ChatNavigationTest {
         assertTrue(viewport.top < back.top && viewport.bottom > composer.bottom)
         assertTrue(lastTurn.bottom < composer.top)
 
-        val status = compose.onNodeWithTag("chat-session-status")
+        val firstTurn = compose.onNodeWithTag("chat-turn-0")
         compose.runOnIdle { list.requestScrollToItem(0) }
-        val initialStatus = status.fetchSemanticsNode().boundsInRoot
-        assertTrue(initialStatus.top > back.bottom)
-        compose.runOnIdle { list.requestScrollToItem(0, (initialStatus.top - back.center.y).toInt()) }
-        assertTrue(status.fetchSemanticsNode().boundsInRoot.top < back.bottom)
+        val initialTurn = firstTurn.fetchSemanticsNode().boundsInRoot
+        assertTrue(initialTurn.top > back.bottom)
+        compose.runOnIdle { list.requestScrollToItem(0, (initialTurn.top - back.center.y).toInt()) }
+        assertTrue(firstTurn.fetchSemanticsNode().boundsInRoot.top < back.bottom)
         assertEquals(back, compose.onNodeWithTag("chat-back").fetchSemanticsNode().boundsInRoot)
         assertEquals(config, compose.onNodeWithTag("chat-config").fetchSemanticsNode().boundsInRoot)
         assertEquals(composer, compose.onNodeWithTag("glass-navigation").fetchSemanticsNode().boundsInRoot)
@@ -521,7 +523,6 @@ class ChatNavigationTest {
         compose.onNodeWithTag("chat-send").assertIsDisplayed()
         assertFullScreen()
         assertControlsInsideScreen("chat-send")
-        compose.onNodeWithTag("chat-session-status").assertIsDisplayed()
         compose.onNodeWithContentDescription("会话配置").assertIsDisplayed()
         compose.onNodeWithTag("chat-back").assertIsDisplayed()
         saveRegressionScreenshot("chat-route-short-large-rtl")

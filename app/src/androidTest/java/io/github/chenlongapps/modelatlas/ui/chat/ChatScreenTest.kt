@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertAll
@@ -54,12 +53,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -220,14 +217,13 @@ class ChatScreenTest {
         compose.onNodeWithText("第一段\n第二段").assertDoesNotExist()
     }
 
-    @Test fun failureKeepsPartialTextAndDisplaysExplicitPaidRetry() {
+    @Test fun failureKeepsPartialTextAndDisplaysExplicitRetry() {
         show(); send()
         fake.channel.trySend(LlmChunk("部分文本"))
         fake.channel.close(LlmException.Protocol())
         val partial = awaitReply(1, "部分文本")
         compose.waitUntil(5_000) { partial.isDisplayed() }
         compose.onNodeWithText("响应格式错误或传输中断，回复未完成。").assertIsDisplayed().assert(politeStatus)
-        compose.onNodeWithText("重新生成会替换本轮回复，可能再次计费。").assertIsDisplayed()
         compose.onNodeWithTag("chat-retry").assertIsDisplayed()
         assertEquals(1, fake.calls.get())
     }
@@ -270,7 +266,7 @@ class ChatScreenTest {
         fake.channel.close(LlmException.ToolsUnsupported())
         compose.onNodeWithTag("chat-use-plain").assertIsEnabled().performClick()
         assertEquals(1, fake.calls.get())
-        compose.onNodeWithText("已切换到普通聊天，可以重新生成本轮回复。").assertIsDisplayed()
+        compose.onNodeWithText("已切换到普通聊天。").assertIsDisplayed()
         compose.onNodeWithTag("chat-retry").performClick()
         compose.waitUntil { fake.calls.get() == 2 }
         assertTrue(fake.lastRequest.tools.isEmpty())
@@ -362,8 +358,8 @@ class ChatScreenTest {
         compose.onNodeWithTag("chat-screen").assertIsDisplayed()
     }
 
-    @Test fun longModelIdWrapsAndUserBubblesKeepCopyOutside() {
-        val model = "provider/" + "long-model-id-".repeat(10)
+    @Test fun userBubblesStayWithinWidthAndSessionLabelsAreHidden() {
+        val model = "provider/example-model"
         val short = ChatTurn(1, "你好")
         val long = ChatTurn(2, "长消息会自然换行。".repeat(5))
         compose.setContent {
@@ -373,22 +369,17 @@ class ChatScreenTest {
                 }
             }
         }
-        val modelLayout = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(model).assertIsDisplayed()
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(modelLayout) }
-        assertTrue(modelLayout.single().lineCount > 1)
-        assertFalse(modelLayout.single().hasVisualOverflow)
+        compose.onNodeWithText(model).assertDoesNotExist()
+        compose.onNodeWithText("AI 助手").assertDoesNotExist()
         compose.onNodeWithTag("chat-back").assertIsDisplayed()
         compose.onNodeWithContentDescription("会话配置").assertIsDisplayed()
 
         val turn = compose.onNodeWithTag("chat-turn-2").fetchSemanticsNode().boundsInRoot
         val shortBubble = compose.onNodeWithTag("chat-user-1").fetchSemanticsNode().boundsInRoot
         val longBubble = compose.onNodeWithTag("chat-user-2").fetchSemanticsNode().boundsInRoot
-        val copy = compose.onNodeWithTag("chat-copy-user-2").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(shortBubble.width < longBubble.width)
         assertTrue(longBubble.width <= turn.width * 0.85f + 1f)
         assertEquals(turn.right, longBubble.right, 1f)
-        assertTrue(copy.right <= longBubble.left)
     }
 
     @Test fun unreadableConfigRequiresConfirmationBeforeOpeningAnEditableForm() {
@@ -642,24 +633,18 @@ class ChatScreenTest {
         compose.runOnIdle { assertEquals(before, list.firstVisibleItemScrollOffset) }
     }
 
-    @Test fun copyActionsCopyTheUserTextRawMarkdownAndCodeBody() {
+    @Test fun codeCopyCopiesBodyWithoutFence() {
         show(); send()
         val code = "  fun compass() = \"**代码）**🧭后文\""
         val text = "**完整回答）**后续\n包含换行和 Unicode 🧭\n\n```kotlin\n$code\n```"
         fake.channel.trySend(LlmChunk(text)); fake.channel.close()
         awaitReply(1, code)
-        for ((button, expected) in listOf(
-            compose.onNodeWithTag("chat-copy-user-1") to "问题\n第二行",
-            compose.onNodeWithContentDescription("复制代码") to code,
-            compose.onNodeWithTag("chat-copy-reply-1") to text,
-        )) {
-            button.performScrollTo().performClick()
-            compose.runOnIdle {
-                val clipboard = view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = clipboard.primaryClip!!
-                assertEquals(expected, clip.getItemAt(0).text.toString())
-                assertTrue(clip.description.extras!!.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
-            }
+        compose.onNodeWithContentDescription("复制代码").performScrollTo().performClick()
+        compose.runOnIdle {
+            val clipboard = view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = clipboard.primaryClip!!
+            assertEquals(code, clip.getItemAt(0).text.toString())
+            assertTrue(clip.description.extras!!.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
         }
     }
 
@@ -690,7 +675,6 @@ class ChatScreenTest {
         compose.onNodeWithTag("chat-input").assertIsDisplayed()
         awaitReply(1, "模型完整回答", substring = true)
         compose.onNodeWithTag("chat-messages").performScrollToNode(hasText("模型完整回答", substring = true))
-        compose.onNodeWithTag("chat-copy-reply-1").assertExists()
         compose.runOnIdle { landscape = true }
         compose.onNodeWithTag("chat-send").assertIsDisplayed()
         compose.onNodeWithTag("chat-input").assertIsDisplayed()

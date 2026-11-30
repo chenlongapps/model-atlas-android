@@ -231,7 +231,7 @@ internal fun ChatScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (uiState.configLoading || uiState.configLoadFailed || uiState.modelId != null) {
+                    if (uiState.configLoading || uiState.configLoadFailed) {
                         item(key = "session-status", contentType = "session-status") {
                             ChatConversationStatus(uiState, isVisible, onReloadConfig)
                         }
@@ -384,15 +384,6 @@ private fun ChatConversationStatus(uiState: ChatUiState, enabled: Boolean, onRel
                 uiState.configFailure?.let { ChatConfigFailure(it) }
                 TextButton(onClick = onReload, enabled = enabled) { Text(stringResource(R.string.chat_config_reload)) }
             }
-            else -> uiState.modelId?.let { modelId ->
-                Text(modelId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (uiState.catalogToolsEnabled) {
-                    Text(
-                        stringResource(R.string.chat_catalog_tools_notice),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
         }
     }
 }
@@ -457,7 +448,6 @@ private fun ChatTurnContent(
     Column(Modifier.fillMaxWidth().testTag("chat-turn-${turn.id}"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         UserMessage(turn)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.chat_title), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             reply.tools.forEachIndexed { index, activity ->
                 ChatToolRow(activity, interactive, modifier = Modifier.testTag("chat-tool-${turn.id}-$index"))
             }
@@ -476,21 +466,11 @@ private fun ChatTurnContent(
                             Text(stringResource(R.string.chat_use_plain))
                         }
                     }
-                    if (showRetry && !showPlainChat) {
-                        Text(stringResource(R.string.chat_retry_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                 }
             }
-            if (reply.text.isNotEmpty() || (showRetry && !showPlainChat)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (reply.text.isNotEmpty()) {
-                        CopyMessageButton(reply.text, modifier = Modifier.testTag("chat-copy-reply-${turn.id}"))
-                    }
-                    if (showRetry && !showPlainChat) {
-                        TextButton(onClick = onRetry, modifier = Modifier.testTag("chat-retry")) {
-                            Text(stringResource(R.string.chat_retry))
-                        }
-                    }
+            if (showRetry && !showPlainChat) {
+                TextButton(onClick = onRetry, modifier = Modifier.testTag("chat-retry")) {
+                    Text(stringResource(R.string.chat_retry))
                 }
             }
         }
@@ -535,8 +515,7 @@ private fun UserMessage(turn: ChatTurn) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val bubbleMaxWidth = maxWidth * 0.85f
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
-            CopyMessageButton(turn.user, modifier = Modifier.testTag("chat-copy-user-${turn.id}"))
-            // 权重不填满，让短消息贴合文字；复制入口留在气泡外，也不抢选择手势。
+            // 权重不填满，让短消息贴合文字，也不抢选择手势。
             Surface(
                 modifier = Modifier.weight(1f, fill = false).widthIn(max = bubbleMaxWidth)
                     .testTag("chat-user-${turn.id}").semantics { contentDescription = userLabel },
@@ -582,7 +561,7 @@ private suspend fun LazyListState.scrollToChatBottom() {
 }
 
 @Composable
-internal fun CopyMessageButton(text: String, modifier: Modifier = Modifier, @StringRes label: Int = R.string.chat_copy) {
+internal fun CopyCodeButton(text: String, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     IconButton(modifier = modifier.size(48.dp), onClick = {
@@ -593,7 +572,7 @@ internal fun CopyMessageButton(text: String, modifier: Modifier = Modifier, @Str
         }
     }) {
         Icon(
-            painterResource(R.drawable.ic_content_copy), stringResource(label),
+            painterResource(R.drawable.ic_content_copy), stringResource(R.string.chat_copy_code),
             modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )

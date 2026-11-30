@@ -22,7 +22,6 @@
     <string name="chat_return_to_latest">回到最新</string>
     <string name="chat_user">你</string>
     <string name="chat_waiting">正在等待回复…</string>
-    <string name="chat_copy">复制消息</string>
     <string name="chat_copy_code">复制代码</string>
     <string name="chat_stopped">已停止生成。</string>
     <string name="chat_error_network">网络连接失败，回复未完成。</string>
@@ -32,7 +31,6 @@
     <string name="chat_error_remote">模型服务返回错误，回复未完成。</string>
     <string name="chat_error_unknown">请求失败，回复未完成。</string>
     <string name="chat_empty_response">模型未返回文本。</string>
-    <string name="chat_retry_notice">重新生成会替换本轮回复，可能再次计费。</string>
     <string name="chat_retry">重新生成</string>
     <string name="chat_base_url">API Base URL</string>
     <string name="chat_base_url_help_show">显示 API Base URL 填写说明</string>
@@ -57,11 +55,10 @@
     <string name="chat_config_reconfigure_notice">将删除无法读取的本机配置，再重新填写。</string>
     <string name="chat_config_reconfigure_confirm">删除并继续</string>
     <string name="chat_catalog_tools">查询本地模型目录</string>
-    <string name="chat_catalog_tools_notice">本地查询结果可能发送给当前配置的模型服务。</string>
     <string name="chat_error_limit">本轮达到工具调用或对话长度上限。可以缩小查询范围后再试。</string>
-    <string name="chat_error_tools_unsupported">当前模型服务不支持目录工具调用。可以切换到普通聊天。</string>
+    <string name="chat_error_tools_unsupported">当前模型服务不支持目录工具调用。</string>
     <string name="chat_use_plain">切换到普通聊天</string>
-    <string name="chat_tools_plain_enabled">已切换到普通聊天，可以重新生成本轮回复。</string>
+    <string name="chat_tools_plain_enabled">已切换到普通聊天。</string>
     <string name="chat_tool_search">搜索本地模型</string>
     <string name="chat_tool_detail">查询模型详情</string>
     <string name="chat_tool_generic">目录工具</string>

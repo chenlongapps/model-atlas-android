@@ -2,8 +2,10 @@
 
 ## 紧急
 
-- [ ] AI 助手接入模型数据
 - [ ] AI 模型推荐 (benchmark)
+    get_model_benchmarks 查询指定模型的评测成绩
+    get_benchmark_ranking 查询指定评测排行榜
+    get_model_prices 查询模型服务商价格
 - [ ] 应用测试与首次发布
   
 ### 小调整
@@ -14,6 +16,7 @@
 
 - [ ] 聊天历史、多会话
 - [ ] LLM 其他协议的支持
+- [ ] LLM 设置模型思考程度的支持
 
 ## 后续
 
