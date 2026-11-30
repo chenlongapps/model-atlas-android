@@ -100,6 +100,7 @@ import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.testing.saveRegressionScreenshot
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import java.time.Clock
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -185,7 +186,8 @@ class ChatScreenTest {
         compose.onNode(hasText(shown.first()) and hasAnyAncestor(hasTestTag("chat-user-1"))).assertIsDisplayed()
         compose.onNodeWithTag("chat-input").assert(hasText("手写草稿"))
         suggestions.assertCountEquals(0)
-        assertEquals(listOf(LlmMessage(LlmRole.USER, shown.first())), fake.lastRequest.messages)
+        assertEquals(listOf(LlmRole.SYSTEM, LlmRole.USER), fake.lastRequest.messages.map { it.role })
+        assertEquals(LlmMessage(LlmRole.USER, shown.first()), fake.lastRequest.messages.last())
     }
 
     @Test fun newChatConfirmsBeforeClearingConversationAndDraft() {
@@ -352,7 +354,7 @@ class ChatScreenTest {
         compose.onNodeWithTag("chat-retry").performClick()
         compose.waitUntil { fake.calls.get() == 2 }
         assertTrue(fake.lastRequest.tools.isEmpty())
-        assertEquals(listOf(LlmRole.USER), fake.lastRequest.messages.map { it.role })
+        assertEquals(listOf(LlmRole.SYSTEM, LlmRole.USER), fake.lastRequest.messages.map { it.role })
         fake.channel.close()
     }
 
@@ -976,4 +978,5 @@ class ChatScreenTest {
     }
 }
 
-internal fun chatOrchestrator(client: LlmClient, tools: Set<LlmTool> = emptySet()) = ChatOrchestrator(client, ToolExecutor(ToolRegistry(tools), Dispatchers.IO))
+internal fun chatOrchestrator(client: LlmClient, tools: Set<LlmTool> = emptySet()) =
+    ChatOrchestrator(client, ToolExecutor(ToolRegistry(tools), Dispatchers.IO), Clock.systemUTC())

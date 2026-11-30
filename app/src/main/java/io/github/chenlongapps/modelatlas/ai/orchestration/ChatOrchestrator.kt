@@ -13,6 +13,9 @@ import io.github.chenlongapps.modelatlas.ai.tools.ToolExecutor
 import io.github.chenlongapps.modelatlas.ai.tools.ToolInvocation
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
 import io.github.chenlongapps.modelatlas.ai.tools.ToolSession
+import java.time.Clock
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -34,6 +37,7 @@ internal class ChatLimitReached : Exception("Chat turn limit reached")
 internal class ChatOrchestrator @Inject constructor(
     private val client: LlmClient,
     private val executor: ToolExecutor,
+    private val clock: Clock,
 ) {
     suspend fun generate(
         config: LlmConfig,
@@ -53,8 +57,13 @@ internal class ChatOrchestrator @Inject constructor(
         onEvent: (ChatEvent) -> Unit,
     ): ChatCompletion {
         val definitions = if (toolsEnabled) executor.definitions else emptyList()
-        val system = if (definitions.isEmpty()) emptyList() else listOf(LlmMessage(LlmRole.SYSTEM, CatalogPrompt))
-        val contextBudget = MAX_CONTEXT_BYTES - system.sumOf(LlmMessage::contextSize) - definitions.sumOf {
+        val localTime = clock.instant().atZone(ZoneId.systemDefault()).withNano(0)
+            .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        val timeContext = "Current date and time at the start of this turn (device local time): $localTime"
+        val system = LlmMessage(
+            LlmRole.SYSTEM, if (definitions.isEmpty()) timeContext else "$CatalogPrompt\n\n$timeContext",
+        )
+        val contextBudget = MAX_CONTEXT_BYTES - system.contextSize() - definitions.sumOf {
             32 + it.name.utf8Size() + it.description.utf8Size() + it.parameters.toString().utf8Size()
         }
         val active = mutableListOf(LlmMessage(LlmRole.USER, user))
@@ -67,7 +76,7 @@ internal class ChatOrchestrator @Inject constructor(
 
         while (true) {
             val request = LlmRequest(
-                system + context(history, active, contextBudget, definitions.isNotEmpty()), tools = definitions,
+                listOf(system) + context(history, active, contextBudget, definitions.isNotEmpty()), tools = definitions,
             )
             val text = StringBuilder()
             var finishReason: String? = null

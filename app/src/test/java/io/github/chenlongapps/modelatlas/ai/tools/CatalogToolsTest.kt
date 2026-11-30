@@ -66,6 +66,58 @@ class CatalogToolsTest {
         assertTrue(search("""{"query":"lab/zero","input_modalities":["text"]}""").ids().isEmpty())
     }
 
+    @Test fun searchReturnsReleaseDatesAtTheirOriginalPrecision() = runTest {
+        catalog.models = listOf(
+            ModelSummary("lab/a", "A", releaseDate = "2026"),
+            ModelSummary("lab/b", "B", releaseDate = "2026-04"),
+            ModelSummary("lab/c", "C", releaseDate = "2026-04-15"),
+            ModelSummary("lab/d", "D"),
+        )
+        val rows = search("{}").rows("models")
+        assertEquals(listOf(JsonPrimitive("2026"), JsonPrimitive("2026-04"), JsonPrimitive("2026-04-15"), JsonNull),
+            rows.map { it["release_date"] })
+        assertEquals(0, catalog.detailReads)
+    }
+
+    @Test fun searchFiltersReleaseDatesByInclusiveAndOpenEndedRanges() = runTest {
+        catalog.models = listOf(
+            ModelSummary("lab/year", "A", releaseDate = "2024"),
+            ModelSummary("lab/month", "B", releaseDate = "2024-02"),
+            ModelSummary("lab/start", "C", releaseDate = "2024-02-01"),
+            ModelSummary("lab/end", "D", releaseDate = "2024-02-29"),
+            ModelSummary("lab/after", "E", releaseDate = "2024-03-01"),
+            ModelSummary("lab/missing", "F"),
+            ModelSummary("lab/invalid", "G", releaseDate = "2024-02-30"),
+        )
+        assertEquals(listOf("lab/month", "lab/start", "lab/end"),
+            search("""{"release_date_from":"2024-02-01","release_date_to":"2024-02-29"}""").ids())
+        assertEquals(listOf("lab/end"),
+            search("""{"release_date_from":"2024-02-29","release_date_to":"2024-02-29"}""").ids())
+        assertEquals(listOf("lab/end", "lab/after"), search("""{"release_date_from":"2024-02-29"}""").ids())
+        assertEquals(listOf("lab/month", "lab/start", "lab/end"), search("""{"release_date_to":"2024-02-29"}""").ids())
+        assertEquals(listOf("lab/year", "lab/month", "lab/start", "lab/end", "lab/after"),
+            search("""{"release_date_from":"2024-01-01","release_date_to":"2024-12-31"}""").ids())
+        val constrained = search("""{"query":"lab/end","release_date_from":"2024-02-29","limit":1}""")
+        assertEquals(listOf("lab/end"), constrained.ids())
+        assertEquals(JsonPrimitive(1), constrained["total_matches"])
+        assertEquals(JsonPrimitive(false), constrained["truncated"])
+        assertEquals(7, search("{}").ids().size)
+    }
+
+    @Test fun searchRejectsInvalidReleaseDateBoundsBeforeReadingCatalog() = runTest {
+        for (arguments in listOf(
+            """{"release_date_from":"2025-02-29"}""",
+            """{"release_date_to":"2024-02"}""",
+            """{"release_date_to":20240229}""",
+            """{"release_date_from":null}""",
+            """{"release_date_from":"2024-03-01","release_date_to":"2024-02-29"}""",
+        )) {
+            assertEquals(arguments, ToolResult.Failure(ToolError.INVALID_ARGUMENTS),
+                executor.execute(LlmToolCall("bad-dates", "search_models", arguments)) {})
+        }
+        assertEquals(0, catalog.searches)
+    }
+
     @Test fun limitReturnsDeterministicSubsetAndAccurateCountsIncludingEmpty() = runTest {
         catalog.models = (21 downTo 1).map { ModelSummary("lab/${it.toString().padStart(2, '0')}", "Same") }
         val default = search("{}")
@@ -269,7 +321,7 @@ internal class FakeToolCatalog : ModelRepository {
     var models = listOf(
         ModelSummary("deepseek/v3", "DeepSeek V3", openWeights = true, contextLimitTokens = 131_072,
             outputLimitTokens = 16_384, inputModalities = listOf("text/plain", "image/png", "image/jpeg", "audio/wav"),
-            outputModalities = listOf("text")),
+            outputModalities = listOf("text"), releaseDate = "2024-12-26"),
         ModelSummary("deepseek/r1", "DeepSeek R1", openWeights = true, contextLimitTokens = 131_072,
             outputLimitTokens = 8_192, inputModalities = listOf("text", "image")),
         ModelSummary("lab/unknown", "Unknown"),

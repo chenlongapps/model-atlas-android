@@ -25,6 +25,11 @@ import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigPrefill
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
 import io.github.chenlongapps.modelatlas.testing.MainDispatcherRule
+import java.time.Clock
+import java.time.Instant
+import java.time.InstantSource
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CompletableDeferred
@@ -53,7 +58,8 @@ class ChatViewModelTest {
         configured: Boolean = true,
         executor: ToolExecutor = ToolExecutor(ToolRegistry(emptySet()), Dispatchers.Unconfined),
         prefill: LlmConfigPrefill = LlmConfigPrefill { null },
-    ) = ChatViewModel(ChatOrchestrator(client, executor), configs, prefill).also {
+        clock: Clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+    ) = ChatViewModel(ChatOrchestrator(client, executor, clock), configs, prefill).also {
         store.put("chat", it)
         runCurrent()
         if (configured) configure(it)
@@ -67,7 +73,7 @@ class ChatViewModelTest {
         assertEquals("", vm.uiState.value.input)
         assertTrue(vm.uiState.value.isGenerating)
         runCurrent()
-        assertEquals(listOf(LlmMessage(LlmRole.USER, "第一问\n第二行")), client.requests.single().messages)
+        assertEquals(listOf(LlmMessage(LlmRole.USER, "第一问\n第二行")), client.requests.single().messages.drop(1))
         val turns = vm.uiState.value.turns
         client.delta("你"); client.delta("好\n世界")
         runCurrent()
@@ -82,7 +88,7 @@ class ChatViewModelTest {
             LlmMessage(LlmRole.USER, "第一问\n第二行"),
             LlmMessage(LlmRole.ASSISTANT, "你好\n世界"),
             LlmMessage(LlmRole.USER, "下一问"),
-        ), client.requests.last().messages)
+        ), client.requests.last().messages.drop(1))
         assertEquals(2, client.requests.size)
         client.finish(); advanceUntilIdle()
     }
@@ -101,7 +107,7 @@ class ChatViewModelTest {
         vm.retry()
         runCurrent()
         assertTrue(client.requests.last().tools.isEmpty())
-        assertEquals(listOf(LlmRole.USER), client.requests.last().messages.map { it.role })
+        assertEquals(listOf(LlmRole.SYSTEM, LlmRole.USER), client.requests.last().messages.map { it.role })
         client.delta("普通回复")
         client.finish()
         runCurrent()
@@ -173,7 +179,9 @@ class ChatViewModelTest {
     }
 
     @Test fun failedPartialResponseIsRetainedAndExplicitRetryReplacesItWithoutDuplicateUser() = runTest {
-        val vm = create(); send(vm)
+        val firstTime = Instant.parse("2026-10-19T00:00:00Z")
+        var now = firstTime
+        val vm = create(clock = InstantSource { now }.withZone(ZoneOffset.UTC)); send(vm)
         client.delta("部分"); runCurrent()
         client.channel.close(LlmException.Protocol()); advanceUntilIdle()
         assertEquals(ChatReplyStatus.FAILED, reply(vm).status)
@@ -182,10 +190,19 @@ class ChatViewModelTest {
         assertEquals(0, client.active)
         assertEquals(1, client.requests.size)
         val turn = vm.uiState.value.turns.single()
+        now = firstTime.plusSeconds(60)
         vm.retry(); runCurrent()
         assertSame(turn, vm.uiState.value.turns.single())
         assertEquals("", reply(vm).text)
-        assertEquals(client.requests.first(), client.requests.last())
+        val first = client.requests.first()
+        val retry = client.requests.last()
+        assertEquals(first.messages.drop(1), retry.messages.drop(1))
+        assertEquals(first.tools, retry.tools)
+        assertEquals(listOf(firstTime, now), listOf(first, retry).map { request ->
+            val system = request.messages.first()
+            assertEquals(LlmRole.SYSTEM, system.role)
+            OffsetDateTime.parse(system.content.orEmpty().substringAfterLast(": ")).toInstant()
+        })
         client.delta("新回复"); client.finish(); advanceUntilIdle()
         assertEquals("新回复", reply(vm).text)
         assertEquals(ChatReplyStatus.COMPLETE, reply(vm).status)
@@ -201,7 +218,7 @@ class ChatViewModelTest {
         assertEquals("部分", reply(vm).text)
         assertNull(reply(vm).error)
         vm.setInput("新问题"); vm.send(); runCurrent()
-        assertEquals(listOf(LlmMessage(LlmRole.USER, "新问题")), client.requests.last().messages)
+        assertEquals(listOf(LlmMessage(LlmRole.USER, "新问题")), client.requests.last().messages.drop(1))
         client.finish(); advanceUntilIdle()
     }
 
@@ -243,7 +260,7 @@ class ChatViewModelTest {
         assertEquals(1, configs.saves)
 
         send(vm, "新聊天的问题")
-        assertEquals(listOf(LlmMessage(LlmRole.USER, "新聊天的问题")), client.requests.last().messages)
+        assertEquals(listOf(LlmMessage(LlmRole.USER, "新聊天的问题")), client.requests.last().messages.drop(1))
         client.finish()
         runCurrent()
     }
@@ -296,7 +313,7 @@ class ChatViewModelTest {
         vm.sendSuggestion(" 示例问题 ")
         vm.sendSuggestion("second tap")
         runCurrent()
-        assertEquals(listOf(LlmMessage(LlmRole.USER, "示例问题")), client.requests.single().messages)
+        assertEquals(listOf(LlmMessage(LlmRole.USER, "示例问题")), client.requests.single().messages.drop(1))
         assertEquals("示例问题", vm.uiState.value.turns.single().user)
         assertEquals("handwritten", vm.uiState.value.input)
         client.finish(); advanceUntilIdle()
@@ -406,7 +423,7 @@ class ChatViewModelTest {
         send(vm, "next")
         assertEquals(listOf(
             LlmMessage(LlmRole.USER, "ok"), LlmMessage(LlmRole.ASSISTANT, "answer"), LlmMessage(LlmRole.USER, "next"),
-        ), client.requests.last().messages)
+        ), client.requests.last().messages.drop(1))
         client.finish(); advanceUntilIdle()
     }
 

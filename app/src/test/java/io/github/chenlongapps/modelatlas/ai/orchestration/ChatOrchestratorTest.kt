@@ -16,6 +16,12 @@ import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
 import io.github.chenlongapps.modelatlas.ai.tools.catalogExecutor
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
+import java.time.Clock
+import java.time.Instant
+import java.time.InstantSource
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -47,8 +53,9 @@ import org.junit.Test
 class ChatOrchestratorTest {
     private val catalog = FakeToolCatalog()
     private val config = LlmConfig("https://example.test/v1", "fake", "mock-model")
+    private val clock = Clock.fixed(Instant.parse("2026-10-19T00:00:00Z"), ZoneOffset.UTC)
 
-    @Test fun fiveCatalogQuestionsRoundTripThroughMockServerAndPreserveToolHistory() = runBlocking {
+    @Test fun catalogQuestionsRoundTripThroughMockServerAndPreserveToolHistory() = runBlocking {
         val scenarios = listOf(
             Scenario("有哪些开放权重模型？", listOf(search("""{"open_weights":true}""")), listOf("deepseek/r1", "deepseek/v3")),
             Scenario("有哪些支持图片输入、上下文至少为 128K 的模型？",
@@ -60,12 +67,15 @@ class ChatOrchestratorTest {
             ), listOf("deepseek/v3", "deepseek/v3")),
             Scenario("有没有同时支持文本、图片和音频输入的模型？",
                 listOf(search("""{"input_modalities":["text","image","audio"]}""")), listOf("deepseek/v3")),
+            Scenario("2024 年 12 月发布了哪些模型？",
+                listOf(search("""{"release_date_from":"2024-12-01","release_date_to":"2024-12-31"}""")),
+                listOf("deepseek/v3")),
         )
         MockWebServer().use { server ->
             server.start()
             val config = LlmConfig(server.url("/v1/").toString(), "fake", "mock-model")
             val client = OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO)
-            val orchestrator = ChatOrchestrator(client, catalogExecutor(catalog))
+            val orchestrator = createOrchestrator(client)
             val history = mutableListOf<ChatExchange>()
             for ((index, scenario) in scenarios.withIndex()) {
                 server.enqueue(sse(toolEvent(scenario.calls), finish("tool_calls")))
@@ -84,9 +94,13 @@ class ChatOrchestratorTest {
                 assertTrue(previous.first().string("content").contains("local catalog"))
                 assertEquals(scenario.question, previous.last().string("content"))
                 assertEquals(first["tools"], follow["tools"])
+                val functions = first.getValue("tools").jsonArray.map { it.jsonObject.getValue("function").jsonObject }
                 assertEquals(listOf("get_benchmark_ranking", "get_model_benchmarks", "get_model_detail",
-                    "get_model_prices", "search_models", "show_data"),
-                    first.getValue("tools").jsonArray.map { it.jsonObject.getValue("function").jsonObject.string("name") })
+                    "get_model_prices", "search_models", "show_data"), functions.map { it.string("name") })
+                val searchProperties = functions.single { it.string("name") == "search_models" }
+                    .getValue("parameters").jsonObject.getValue("properties").jsonObject
+                assertEquals("string", searchProperties.getValue("release_date_from").jsonObject.string("type"))
+                assertEquals("string", searchProperties.getValue("release_date_to").jsonObject.string("type"))
                 assertEquals(history.flatMap { it.messages }.map { it.role.name.lowercase() },
                     previous.drop(1).dropLast(1).map { it.string("role") })
                 assertEquals(history.flatMap { it.messages }.filter { it.role == LlmRole.TOOL }.map { it.toolCallId },
@@ -106,8 +120,8 @@ class ChatOrchestratorTest {
                 })
                 history += turn.exchange
             }
-            assertEquals(10, server.requestCount)
-            assertEquals(5, catalog.searches)
+            assertEquals(scenarios.size * 2, server.requestCount)
+            assertEquals(scenarios.size, catalog.searches)
             assertEquals(1, catalog.detailReads)
         }
     }
@@ -124,7 +138,7 @@ class ChatOrchestratorTest {
             for (calls in batches) server.enqueue(sse(toolEvent(calls), finish("tool_calls")))
             server.enqueue(sse(textEvent(reply), finish("stop")))
             val config = LlmConfig(server.url("/v1/").toString(), "fake", "mock-model")
-            val orchestrator = ChatOrchestrator(OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO), catalogExecutor(catalog))
+            val orchestrator = createOrchestrator(OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO))
             val turn = orchestrator.generate(config, emptyList(), "推荐适合编程且价格合适的模型", true) {}
 
             assertEquals(reply, turn.exchange.messages.last().content)
@@ -181,7 +195,7 @@ class ChatOrchestratorTest {
             }
             server.start()
             val config = LlmConfig(server.url("/v1/").toString(), "fake", "mock-model")
-            val orchestrator = ChatOrchestrator(OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO), catalogExecutor(catalog))
+            val orchestrator = createOrchestrator(OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO))
             val events = mutableListOf<ChatEvent>()
             orchestrator.generate(config, emptyList(), "列出模型并显示详情", true) { events += it }
             val answer = events.mapNotNull {
@@ -211,7 +225,7 @@ class ChatOrchestratorTest {
             else emit(LlmChunk("answer", "stop"))
         }
         val events = mutableListOf<ChatEvent>()
-        ChatOrchestrator(client, catalogExecutor(catalog)).generate(config, emptyList(), "question", true) { events += it }
+        createOrchestrator(client).generate(config, emptyList(), "question", true) { events += it }
         assertEquals(0, catalog.searches)
         val results = client.requests.last().messages.filter { it.role == LlmRole.TOOL }
         assertEquals(listOf("invalid", "unknown"), results.map { it.toolCallId })
@@ -222,7 +236,7 @@ class ChatOrchestratorTest {
     @Test fun boundsRoundsAndExecutionsBeforeExecutingAnyOfAnOverBudgetBatch() = runTest {
         val executed = mutableListOf<ChatEvent>()
         val client = ScriptedClient { attempt, _ -> emitCalls(listOf(search(id = "call-$attempt"))) }
-        val orchestrator = ChatOrchestrator(client, catalogExecutor(catalog))
+        val orchestrator = createOrchestrator(client)
         assertTrue(runCatching { orchestrator.generate(config, emptyList(), "q", true) { executed += it } }.exceptionOrNull() is ChatLimitReached)
         assertEquals(6, client.requests.size)
         assertEquals(5, executed.filterIsInstance<ChatEvent.ToolFinished>().size)
@@ -231,7 +245,7 @@ class ChatOrchestratorTest {
         executed.clear()
         catalog.searches = 0
         val many = ScriptedClient { attempt, _ -> emitCalls(List(if (attempt == 1) 6 else 5) { search(id = "$attempt-$it") }) }
-        assertTrue(runCatching { ChatOrchestrator(many, catalogExecutor(catalog)).generate(config, emptyList(), "q", true) { executed += it } }
+        assertTrue(runCatching { createOrchestrator(many).generate(config, emptyList(), "q", true) { executed += it } }
             .exceptionOrNull() is ChatLimitReached)
         assertEquals(2, many.requests.size)
         assertEquals(6, executed.filterIsInstance<ChatEvent.ToolFinished>().size)
@@ -240,7 +254,7 @@ class ChatOrchestratorTest {
 
     @Test fun rejectsOversizedActiveContextAndLimitsAggregateToolResults() = runTest {
         val client = ScriptedClient { _, _ -> emitCalls(List(4) { search(id = "call-$it") }) }
-        val orchestrator = ChatOrchestrator(client, catalogExecutor(catalog))
+        val orchestrator = createOrchestrator(client)
         assertTrue(runCatching { orchestrator.generate(config, emptyList(), "大".repeat(33_000), true) {} }.exceptionOrNull() is ChatLimitReached)
         assertTrue(client.requests.isEmpty())
         catalog.models = listOf(ModelSummary("lab/a", "a".repeat(13_000)))
@@ -249,17 +263,45 @@ class ChatOrchestratorTest {
         assertEquals(1, catalog.searches)
     }
 
-    @Test fun contextTrimsWholeExchangesAndPlainModeSendsOnlyText() = runTest {
+    @Test fun contextTrimsWholeExchangesAndPlainModeOmitsHistoricalToolMessages() = runTest {
         val current = exchange("recent", "latest", "call")
         val old = exchange("old", "a".repeat(98_000), "old-call")
         val client = ScriptedClient { _, _ -> emit(LlmChunk("answer", "stop")) }
-        val orchestrator = ChatOrchestrator(client, catalogExecutor(catalog))
+        val orchestrator = createOrchestrator(client)
         orchestrator.generate(config, listOf(old, current), "next", true) {}
         assertEquals(current.messages, client.requests.single().messages.drop(1).dropLast(1))
         orchestrator.generate(config, listOf(current), "next", false) {}
         assertTrue(client.requests.last().tools.isEmpty())
         assertEquals(listOf(current.messages.first(), current.messages.last(), LlmMessage(LlmRole.USER, "next")),
-            client.requests.last().messages)
+            client.requests.last().messages.drop(1))
+    }
+
+    @Test fun currentLocalTimeIsSharedByToolRequestsAndRefreshedForTheNextTurn() = runTest {
+        val firstTime = Instant.parse("2026-10-19T23:59:59Z")
+        val nextTime = firstTime.plusSeconds(2)
+        var now = firstTime
+        val client = ScriptedClient { attempt, _ ->
+            if (attempt == 1) {
+                now = nextTime
+                emitCalls(listOf(search()))
+            } else {
+                emit(LlmChunk("answer", "stop"))
+            }
+        }
+        val orchestrator = createOrchestrator(client, InstantSource { now }.withZone(ZoneOffset.UTC))
+        val first = orchestrator.generate(config, emptyList(), "question", true) {}
+        orchestrator.generate(config, listOf(first.exchange), "next", false) {}
+
+        val systemMessages = client.requests.map { request ->
+            assertEquals(LlmRole.SYSTEM, request.messages.first().role)
+            request.messages.filter { it.role == LlmRole.SYSTEM }.single()
+        }
+        assertEquals(systemMessages[0], systemMessages[1])
+        assertTrue(systemMessages[0].content.orEmpty().contains("local catalog"))
+        assertFalse(systemMessages[2].content.orEmpty().contains("local catalog"))
+        assertEquals(listOf(firstTime, firstTime, nextTime).map { it.atZone(ZoneId.systemDefault()).toOffsetDateTime() },
+            systemMessages.map { OffsetDateTime.parse(it.content.orEmpty().substringAfterLast(": ")) })
+        assertFalse(first.exchange.messages.any { it.role == LlmRole.SYSTEM })
     }
 
     @Test fun cancellationWhileReadingCatalogStopsQueryAndSkipsFollowUp() = runTest {
@@ -272,7 +314,7 @@ class ChatOrchestratorTest {
         val client = ScriptedClient { _, _ -> emitCalls(listOf(search())) }
         val events = mutableListOf<ChatEvent>()
         val job = launch {
-            ChatOrchestrator(client, catalogExecutor(catalog)).generate(config, emptyList(), "q", true) { events += it }
+            createOrchestrator(client).generate(config, emptyList(), "q", true) { events += it }
         }
         started.await()
         job.cancelAndJoin()
@@ -286,7 +328,7 @@ class ChatOrchestratorTest {
             emitCalls(listOf(search()))
             throw LlmException.Network()
         }
-        val error = runCatching { ChatOrchestrator(client, catalogExecutor(catalog)).generate(config, emptyList(), "q", true) {} }
+        val error = runCatching { createOrchestrator(client).generate(config, emptyList(), "q", true) {} }
         assertTrue(error.exceptionOrNull() is LlmException.Network)
         assertEquals(1, client.requests.size)
         assertEquals(0, catalog.searches)
@@ -294,10 +336,13 @@ class ChatOrchestratorTest {
 
     @Test fun entireTurnTimesOutAndStopsTheRequest() = runTest {
         val client = ScriptedClient { _, _ -> awaitCancellation() }
-        val result = runCatching { ChatOrchestrator(client, catalogExecutor(catalog)).generate(config, emptyList(), "q", true) {} }
+        val result = runCatching { createOrchestrator(client).generate(config, emptyList(), "q", true) {} }
         assertTrue(result.exceptionOrNull() is LlmException.Timeout)
         assertEquals(1, client.requests.size)
     }
+
+    private fun createOrchestrator(client: LlmClient, clock: Clock = this.clock) =
+        ChatOrchestrator(client, catalogExecutor(catalog), clock)
 
     private data class Scenario(val question: String, val calls: List<LlmToolCall>, val expectedIds: List<String>)
 
