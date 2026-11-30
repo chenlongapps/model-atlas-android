@@ -1,14 +1,23 @@
 package io.github.chenlongapps.modelatlas.ai.tools
 
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
+import io.github.chenlongapps.modelatlas.ai.tools.catalog.GetBenchmarkRankingTool
+import io.github.chenlongapps.modelatlas.ai.tools.catalog.GetModelBenchmarksTool
 import io.github.chenlongapps.modelatlas.ai.tools.catalog.GetModelDetailTool
+import io.github.chenlongapps.modelatlas.ai.tools.catalog.GetModelPricesTool
 import io.github.chenlongapps.modelatlas.ai.tools.catalog.SearchModelsTool
+import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
+import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
 import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
+import io.github.chenlongapps.modelatlas.data.model.ModelDetailOffering
+import io.github.chenlongapps.modelatlas.data.model.ModelDetailPrice
+import io.github.chenlongapps.modelatlas.data.model.ModelDetailPriceTier
 import io.github.chenlongapps.modelatlas.data.model.ModelDetailProvider
 import io.github.chenlongapps.modelatlas.data.model.ModelParameters
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
+import io.github.chenlongapps.modelatlas.data.repository.BenchmarkRepository
 import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
 import java.math.BigDecimal
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +37,8 @@ import org.junit.Test
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class CatalogToolsTest {
     private val catalog = FakeToolCatalog()
-    private val executor = catalogExecutor(catalog)
+    private val benchmarks = FakeToolBenchmarks()
+    private val executor = catalogExecutor(catalog, benchmarks)
 
     @Test fun combinesExactLabTokensWeightsAndRequiredMimeCategories() = runTest {
         val result = search("""
@@ -131,13 +141,129 @@ class CatalogToolsTest {
         assertEquals(ToolResult.Failure(ToolError.RESULT_TOO_LARGE), executor.execute(LlmToolCall("c", "search_models", "{}")) {})
     }
 
+    @Test fun modelScoresKeepUnmappedRecordsTextScoresAndSeparateRuns() = runTest {
+        val runs = listOf(
+            ModelBenchmark("Coding Eval", 0.0, benchmarkId = "coding-v1", toolsEnabled = false, version = "1"),
+            ModelBenchmark("Separate Eval", null, scoreText = "899 ± 18", benchmarkId = "unmapped:test"),
+            ModelBenchmark("Coding Eval", 1.0, benchmarkId = "coding-v1", variant = "with tools"),
+        )
+        catalog.detail = catalog.detail.copy(benchmarks = runs)
+        val scores = query("get_model_benchmarks", """{"id":"deepseek/v3"}""").rows("benchmarks")
+        assertEquals(JsonPrimitive(0.0), scores[0]["score"])
+        assertEquals(JsonPrimitive(false), scores[0]["tools_enabled"])
+        assertEquals(JsonNull, scores[1]["score"])
+        assertEquals(JsonPrimitive("899 ± 18"), scores[1]["score_text"])
+        assertEquals(JsonPrimitive("unmapped:test"), scores[1]["benchmark_id"])
+        assertEquals(JsonPrimitive("with tools"), scores[2]["variant"])
+        val filtered = query("get_model_benchmarks", """{"id":"deepseek/v3","benchmark":"coding-v1","limit":1}""")
+        assertEquals(JsonPrimitive(2), filtered["total_matches"])
+        assertEquals(JsonPrimitive(1), filtered["returned_count"])
+        assertEquals(JsonPrimitive(true), filtered["truncated"])
+        for (stored in listOf(null, emptyList<ModelBenchmark>())) {
+            catalog.detail = catalog.detail.copy(benchmarks = stored)
+            val result = query("get_model_benchmarks", """{"id":"deepseek/v3"}""")
+            assertEquals(JsonPrimitive(0), result["total_matches"])
+            if (stored == null) assertEquals(JsonNull, result["benchmarks"])
+            else assertTrue(result.rows("benchmarks").isEmpty())
+        }
+        assertTrue(catalog.reconcileBenchmarks.all { !it })
+    }
+
+    @Test fun rankingDiscoversCategoriesAndDisambiguatesNamesBeforeReturningExistingRanks() = runTest {
+        val discovery = query("get_benchmark_ranking", """{"category":"CODING","limit":1}""")
+        assertEquals(JsonPrimitive(2), discovery["total_matches"])
+        assertEquals(JsonPrimitive(true), discovery["truncated"])
+        val ambiguous = query("get_benchmark_ranking", """{"benchmark":"coding eval"}""").rows("benchmarks")
+        assertEquals(listOf("coding-v1", "coding-v2"), ambiguous.map { it["benchmark_id"]!!.jsonPrimitive.content })
+        val ranked = query("get_benchmark_ranking", """{"benchmark":"coding-v1","limit":2}""")
+        assertEquals(JsonPrimitive(3), ranked["total_matches"])
+        assertEquals(JsonPrimitive(true), ranked["truncated"])
+        val rankings = ranked.rows("rankings")
+        assertEquals(listOf(JsonPrimitive(1), JsonPrimitive(1)), rankings.map { it["rank"] })
+        assertEquals(JsonPrimitive(91.123456), rankings[0]["score"])
+        assertEquals(JsonPrimitive("1-beta"), rankings[0]["version"])
+        assertEquals(JsonPrimitive("https://example.org/score"), rankings[0]["source"])
+        assertTrue(query("get_benchmark_ranking", """{"benchmark":"missing"}""").rows("benchmarks").isEmpty())
+        assertTrue(query("get_benchmark_ranking", """{"benchmark":"coding-v2"}""").rows("rankings").isEmpty())
+        assertTrue(benchmarks.reconcileBenchmarks.isNotEmpty())
+        assertTrue(benchmarks.reconcileBenchmarks.all { !it })
+    }
+
+    @Test fun pricesKeepOfferingsSeparateWithZeroMissingTiersAndModes() = runTest {
+        val data = query("get_model_prices", """{"id":"deepseek/v3"}""")
+        assertEquals(JsonPrimitive("USD"), data["currency"])
+        assertEquals(JsonPrimitive(1_000_000), data["per_tokens"])
+        val offerings = data.rows("offerings")
+        assertEquals(JsonPrimitive("provider"), offerings[0]["provider_id"])
+        val price = offerings[0].getValue("price").jsonObject
+        assertEquals(JsonPrimitive(0.0), price["input"])
+        assertEquals(JsonNull, price["cache_read"])
+        val tier = price.rows("tiers").single()
+        assertEquals(JsonPrimitive("context"), tier["type"])
+        assertEquals(JsonPrimitive(262_144), tier["size"])
+        assertEquals(JsonPrimitive(2.7), tier.getValue("price").jsonObject["output"])
+        val modes = offerings[0].getValue("modes").jsonObject
+        assertEquals(JsonPrimitive(3.1), modes.getValue("thinking").jsonObject["reasoning"])
+        assertEquals(JsonNull, modes["unpriced"])
+        assertEquals(JsonNull, offerings[1]["price"])
+        val filtered = query("get_model_prices", """{"id":"deepseek/v3","provider_id":"provider","limit":1}""")
+        assertEquals(JsonPrimitive(true), filtered["truncated"])
+        assertEquals(1, filtered.rows("offerings").size)
+        assertTrue(query("get_model_prices", """{"id":"deepseek/v3","provider_id":"missing"}""").rows("offerings").isEmpty())
+        assertTrue(catalog.reconcileBenchmarks.all { !it })
+    }
+
+    @Test fun newToolsRejectInvalidArgumentsBeforeReadingAndReportMissingModels() = runTest {
+        for ((name, arguments) in listOf(
+            "get_model_benchmarks" to "{}",
+            "get_model_benchmarks" to """{"id":"deepseek/v3","benchmark":" "}""",
+            "get_benchmark_ranking" to """{"category":42}""",
+            "get_benchmark_ranking" to """{"limit":21}""",
+            "get_model_prices" to """{"id":"deepseek/v3","provider_id":null}""",
+        )) {
+            assertEquals(ToolResult.Failure(ToolError.INVALID_ARGUMENTS),
+                executor.execute(LlmToolCall("x", name, arguments)) {})
+        }
+        assertEquals(0, catalog.detailReads)
+        assertTrue(benchmarks.reconcileBenchmarks.isEmpty())
+        for (name in listOf("get_model_prices", "get_model_benchmarks")) {
+            assertEquals(ToolResult.Failure(ToolError.NOT_FOUND),
+                executor.execute(LlmToolCall("x", name, """{"id":"missing"}""")) {})
+        }
+    }
+
     private suspend fun search(args: String) = (executor.execute(LlmToolCall("a", "search_models", args)) {} as ToolResult.Success).data.jsonObject
+    private suspend fun query(name: String, args: String) =
+        (executor.execute(LlmToolCall("a", name, args)) {} as ToolResult.Success).data.jsonObject
+    private fun JsonObject.rows(field: String) = getValue(field).jsonArray.map { it.jsonObject }
     private fun JsonObject.ids() =
         getValue("models").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
 }
 
-internal fun catalogExecutor(catalog: ModelRepository) =
-    ToolExecutor(ToolRegistry(setOf(SearchModelsTool(catalog), GetModelDetailTool(catalog))), Dispatchers.Unconfined)
+internal fun catalogExecutor(catalog: ModelRepository, benchmarks: BenchmarkRepository = FakeToolBenchmarks()) =
+    ToolExecutor(ToolRegistry(setOf(
+        SearchModelsTool(catalog), GetModelDetailTool(catalog), GetModelBenchmarksTool(catalog),
+        GetBenchmarkRankingTool(benchmarks), GetModelPricesTool(catalog),
+    )), Dispatchers.Unconfined)
+
+internal class FakeToolBenchmarks : BenchmarkRepository {
+    val reconcileBenchmarks = mutableListOf<Boolean>()
+    private val first = BenchmarkBoard(
+        "board-1", "coding-v1", "Coding Eval", "1", "accuracy", "percent", "coding", "Code tasks",
+        true, 0.0, 100.0, rankings = listOf(
+            BenchmarkBoardEntry("a", "deepseek/v3", "DeepSeek V3", "deepseek", 91.123456, null, rank = 1,
+                variant = "no tools", version = "1-beta", source = "https://example.org/score"),
+            BenchmarkBoardEntry("b", "deepseek/r1", "DeepSeek R1", "deepseek", 91.123456, null, rank = 1),
+            BenchmarkBoardEntry("c", "lab/zero", "Zero", "lab", 0.0, null, rank = 3),
+        ),
+    )
+
+    override fun observeBoards(reconcileBenchmarks: Boolean) = flowOf(listOf(
+        first,
+        first.copy(id = "board-2", benchmarkId = "coding-v2", version = "2", rankings = emptyList()),
+        first.copy(id = "board-3", benchmarkId = "science", name = "Science Eval", category = "science", rankings = emptyList()),
+    )).also { this.reconcileBenchmarks += reconcileBenchmarks }
+}
 
 internal class FakeToolCatalog : ModelRepository {
     var models = listOf(
@@ -160,15 +286,25 @@ internal class FakeToolCatalog : ModelRepository {
         emit(search())
     }
 
-    override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf(
-        if (id != "deepseek/v3") null else ModelDetail(
-            id, "DeepSeek V3", license = "MIT", fetchedAtEpochMillis = 1_700_000_000_000L, source = "atlas",
+    var detail = ModelDetail(
+            "deepseek/v3", "DeepSeek V3", license = "MIT", fetchedAtEpochMillis = 1_700_000_000_000L, source = "atlas",
             metadata = ModelDetailMetadata(contextLimitTokens = 131_072, inputLimitTokens = 65_536, outputLimitTokens = 16_384,
                 releaseDate = "2024-12-26", knowledgeCutoff = "2024-12", reasoning = false, openWeights = true),
             parameters = ModelParameters(BigDecimal("671.25")),
-            providers = listOf(ModelDetailProvider("p", "provider", null, emptyList())),
-            benchmarks = listOf(ModelBenchmark("benchmark", 100.0)),
-        ),
+            providers = listOf(ModelDetailProvider("provider", "Provider", null, listOf(
+                ModelDetailOffering("priced", "Priced", ModelDetailMetadata(), null,
+                    ModelDetailPrice(input = 0.0, output = 1.2,
+                        tiers = listOf(ModelDetailPriceTier("context", 262_144, ModelDetailPrice(output = 2.7)))),
+                    modes = mapOf("thinking" to ModelDetailPrice(reasoning = 3.1), "unpriced" to null),
+                    reasoningOptions = null, interleaved = null, source = "models.dev", fetchedAtEpochMillis = 1L),
+                ModelDetailOffering("unpriced", "Unpriced", ModelDetailMetadata(), null, null, null,
+                    null, null, "models.dev", 1L),
+            ))),
+            benchmarks = listOf(ModelBenchmark("Coding Eval", 91.123456, benchmarkId = "coding-v1")),
+    )
+
+    override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf(
+        detail.takeIf { it.id == id },
     ).also {
         detailReads++
         this.reconcileBenchmarks += reconcileBenchmarks

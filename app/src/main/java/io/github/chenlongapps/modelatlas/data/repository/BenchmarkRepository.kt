@@ -13,14 +13,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 
 interface BenchmarkRepository {
-    fun observeBoards(): Flow<List<BenchmarkBoard>>
+    /** 只读调用可跳过旧缓存的评测关联修复。 */
+    fun observeBoards(reconcileBenchmarks: Boolean = true): Flow<List<BenchmarkBoard>>
 }
 
 class RoomBenchmarkRepository @Inject constructor(
     private val dao: CatalogDao,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : BenchmarkRepository {
-    override fun observeBoards() = dao.observeBenchmarkRankings().map { it.toBenchmarkBoards() }
-        .onStart { dao.reconcileUnspecifiedBenchmarkScores() }
+    override fun observeBoards(reconcileBenchmarks: Boolean) = dao.observeBenchmarkRankings().map { it.toBenchmarkBoards() }
+        .onStart { if (reconcileBenchmarks) dao.reconcileUnspecifiedBenchmarkScores() }
         .distinctUntilChanged().flowOn(ioDispatcher)
 }

@@ -261,6 +261,40 @@ class ChatScreenTest {
         assertEquals(1, fake.calls.get())
     }
 
+    @Test fun recommendationToolsShowQueryLabelsAndRedactSummaryArguments() {
+        val calls = listOf(
+            LlmToolCall("rank", "get_benchmark_ranking", """{"benchmark":"private-benchmark"}"""),
+            LlmToolCall("scores", "get_model_benchmarks", """{"id":"private-model"}"""),
+            LlmToolCall("prices", "get_model_prices", """{"provider_id":"private-provider"}"""),
+        )
+        val tools = calls.zip(listOf("benchmark", "id", "provider_id")).map { (call, field) ->
+            object : LlmTool {
+                override val name = call.name
+                override val description = call.name
+                override val parameters = mapOf(field to ToolParameter.text("Query", 120))
+                override suspend fun execute(arguments: JsonObject): ToolResult = ToolResult.Success(JsonObject(emptyMap()), 1)
+            }
+        }.toSet()
+        show(tools = tools)
+        compose.runOnIdle {
+            vm.setInput("查询评测和价格")
+            vm.send()
+        }
+        compose.waitUntil(5_000) { fake.calls.get() == 1 }
+        fake.channel.trySend(LlmChunk(finishReason = "tool_calls", toolCalls = calls))
+        fake.channel.close()
+
+        val labels = listOf("查询评测榜单", "查询评测成绩", "查询服务商价格")
+        compose.waitUntil(5_000) { fake.calls.get() == 2 }
+        for ((index, label) in labels.withIndex()) {
+            compose.onNodeWithTag("chat-tool-1-$index").assert(hasText("$label · 找到 1 个结果")).performClick()
+        }
+        for (label in listOf("评测", "规范模型 ID", "服务商 ID")) {
+            compose.onNodeWithText("$label · 已指定").assertExists()
+        }
+        compose.onNodeWithText("private-", substring = true).assertDoesNotExist()
+    }
+
     @Test fun toolRejectionOffersPlainModeWithoutAutomaticallySendingAnotherRequest() {
         show(tools = setOf(fakeCatalogTool()))
         send()

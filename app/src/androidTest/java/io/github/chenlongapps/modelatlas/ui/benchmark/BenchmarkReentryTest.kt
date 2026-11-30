@@ -165,7 +165,7 @@ class BenchmarkReentryTest {
             lifecycle = owner.lifecycle
             lifecycle.currentState = Lifecycle.State.RESUMED
             viewModel = BenchmarkViewModel(object : BenchmarkRepository {
-                override fun observeBoards() = flow {
+                override fun observeBoards(reconcileBenchmarks: Boolean) = flow {
                     val read = CompletableDeferred<List<BenchmarkBoard>>()
                     reads.incrementAndGet()
                     active.incrementAndGet()

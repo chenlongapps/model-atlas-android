@@ -52,7 +52,7 @@ class BenchmarkViewModelTest {
         }
     }
     private val repository = object : BenchmarkRepository {
-        override fun observeBoards() = flow {
+        override fun observeBoards(reconcileBenchmarks: Boolean) = flow {
             reads++
             active++
             try {

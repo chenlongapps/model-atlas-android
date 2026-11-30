@@ -81,7 +81,8 @@ class ChatOrchestratorTest {
                 assertTrue(previous.first().string("content").contains("local catalog"))
                 assertEquals(scenario.question, previous.last().string("content"))
                 assertEquals(first["tools"], follow["tools"])
-                assertEquals(listOf("get_model_detail", "search_models"),
+                assertEquals(listOf("get_benchmark_ranking", "get_model_benchmarks", "get_model_detail",
+                    "get_model_prices", "search_models"),
                     first.getValue("tools").jsonArray.map { it.jsonObject.getValue("function").jsonObject.string("name") })
                 assertEquals(history.flatMap { it.messages }.map { it.role.name.lowercase() },
                     previous.drop(1).dropLast(1).map { it.string("role") })
@@ -105,6 +106,48 @@ class ChatOrchestratorTest {
             assertEquals(10, server.requestCount)
             assertEquals(5, catalog.searches)
             assertEquals(1, catalog.detailReads)
+        }
+    }
+
+    @Test fun recommendationRoundTripsCategoryRankingScoresAndPrices() = runBlocking {
+        val discovery = LlmToolCall("discover", "get_benchmark_ranking", """{"category":"coding"}""")
+        val ranking = LlmToolCall("rank", "get_benchmark_ranking", """{"benchmark":"coding-v1","limit":1}""")
+        val scores = LlmToolCall("scores", "get_model_benchmarks", """{"id":"deepseek/v3","benchmark":"coding-v1"}""")
+        val prices = LlmToolCall("prices", "get_model_prices", """{"id":"deepseek/v3"}""")
+        val batches = listOf(listOf(discovery), listOf(ranking), listOf(scores, prices))
+        val reply = "DeepSeek V3 在该编程评测并列第一，目录有服务商报价。"
+        MockWebServer().use { server ->
+            server.start()
+            for (calls in batches) server.enqueue(sse(toolEvent(calls), finish("tool_calls")))
+            server.enqueue(sse(textEvent(reply), finish("stop")))
+            val config = LlmConfig(server.url("/v1/").toString(), "fake", "mock-model")
+            val orchestrator = ChatOrchestrator(OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO), catalogExecutor(catalog))
+            val turn = orchestrator.generate(config, emptyList(), "推荐适合编程且价格合适的模型", true) {}
+
+            assertEquals(reply, turn.exchange.messages.last().content)
+            val first = server.body()
+            assertEquals(5, first.getValue("tools").jsonArray.size)
+            val resultFields = listOf(listOf("benchmarks"), listOf("rankings"), listOf("benchmarks", "offerings"))
+            for ((calls, fields) in batches.zip(resultFields)) {
+                val follow = server.body()
+                assertEquals(first["tools"], follow["tools"])
+                val results = follow.messages().takeLast(calls.size)
+                assertEquals(calls.map { it.id }, results.map { it.string("tool_call_id") })
+                assertTrue(results.all { it.string("role") == "tool" })
+                for ((message, field) in results.zip(fields)) {
+                    val content = Json.parseToJsonElement(message.string("content")).jsonObject
+                    assertEquals(JsonPrimitive(true), content["ok"])
+                    val rows = content.getValue("data").jsonObject.getValue(field).jsonArray
+                    val firstRow = rows.first().jsonObject
+                    when (field) {
+                        "benchmarks" -> assertEquals("coding-v1", firstRow.string("benchmark_id"))
+                        "rankings" -> assertEquals("deepseek/v3", firstRow.string("model_id"))
+                        "offerings" -> assertEquals("provider", firstRow.string("provider_id"))
+                    }
+                }
+            }
+            assertEquals(4, server.requestCount)
+            assertEquals(listOf(false, false), catalog.reconcileBenchmarks)
         }
     }
 

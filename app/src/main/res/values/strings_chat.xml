@@ -61,6 +61,9 @@
     <string name="chat_tools_plain_enabled">已切换到普通聊天。</string>
     <string name="chat_tool_search">搜索本地模型</string>
     <string name="chat_tool_detail">查询模型详情</string>
+    <string name="chat_tool_model_benchmarks">查询评测成绩</string>
+    <string name="chat_tool_benchmark_ranking">查询评测榜单</string>
+    <string name="chat_tool_model_prices">查询服务商价格</string>
     <string name="chat_tool_generic">目录工具</string>
     <string name="chat_tool_status">%1$s · %2$s</string>
     <string name="chat_tool_running">查询中</string>
@@ -86,6 +89,9 @@
     <string name="chat_tool_arg_inputs">输入模态</string>
     <string name="chat_tool_arg_outputs">输出模态</string>
     <string name="chat_tool_arg_limit">最多返回</string>
+    <string name="chat_tool_arg_benchmark">评测</string>
+    <string name="chat_tool_arg_category">评测类别</string>
+    <string name="chat_tool_arg_provider">服务商 ID</string>
     <string name="chat_tool_arg_generic">查询条件</string>
     <string name="chat_tool_arg_provided">已指定</string>
     <string name="chat_tool_arg_true">是</string>

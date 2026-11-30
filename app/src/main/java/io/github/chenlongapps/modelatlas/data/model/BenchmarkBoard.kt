@@ -30,4 +30,8 @@ data class BenchmarkBoardEntry(
     val harness: String? = null,
     val dataset: String? = null,
     val toolsEnabled: Boolean? = null,
+    val version: String? = null,
+    val source: String? = null,
+    val sourceType: String? = null,
+    val date: String? = null,
 )

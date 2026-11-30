@@ -47,4 +47,5 @@ private fun BenchmarkRankingScoreRecord.toBoardEntry(): BenchmarkBoardEntry = Be
     score = score.score?.takeIf(Double::isFinite), scoreText = score.scoreText?.takeIf(String::isNotBlank),
     reasoningEffort = score.reasoningEffort, variant = score.variant, harness = score.harness,
     dataset = score.subset, toolsEnabled = score.toolsEnabled,
+    version = score.version, source = score.sourceUrl, sourceType = score.sourceType, date = score.evaluatedAt,
 )

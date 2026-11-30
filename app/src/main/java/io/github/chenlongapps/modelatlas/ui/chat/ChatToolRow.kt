@@ -36,6 +36,9 @@ internal fun ChatToolRow(activity: ChatToolActivity, enabled: Boolean, modifier:
     val name = stringResource(when (activity.invocation.name) {
         "search_models" -> R.string.chat_tool_search
         "get_model_detail" -> R.string.chat_tool_detail
+        "get_model_benchmarks" -> R.string.chat_tool_model_benchmarks
+        "get_benchmark_ranking" -> R.string.chat_tool_benchmark_ranking
+        "get_model_prices" -> R.string.chat_tool_model_prices
         else -> R.string.chat_tool_generic
     })
     val status = when (activity.status) {
@@ -81,6 +84,9 @@ internal fun ChatToolRow(activity: ChatToolActivity, enabled: Boolean, modifier:
                     "input_modalities" -> R.string.chat_tool_arg_inputs
                     "output_modalities" -> R.string.chat_tool_arg_outputs
                     "limit" -> R.string.chat_tool_arg_limit
+                    "benchmark" -> R.string.chat_tool_arg_benchmark
+                    "category" -> R.string.chat_tool_arg_category
+                    "provider_id" -> R.string.chat_tool_arg_provider
                     else -> R.string.chat_tool_arg_generic
                 })
                 val value = when (argument.value) {

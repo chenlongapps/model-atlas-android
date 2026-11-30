@@ -174,6 +174,20 @@ class BenchmarkRankingDatabaseTest {
         assertEquals(before, dao.readCatalog())
     }
 
+    @Test fun readOnlyBoardObservationLeavesOldCatalogUntouched() = runBlocking {
+        val legacy = oldUnspecifiedSnapshot()
+        val scores = requireNotNull(legacy.scores)
+        val linked = scores.first().copy(
+            id = "atlas:lab/a:000006", benchmarkId = "test", unit = "percent", higherIsBetter = true, score = 17.0,
+        )
+        dao.replaceCatalog(legacy.copy(scores = scores + linked))
+        val before = dao.readCatalog()
+        val board = repo.observeBoards(reconcileBenchmarks = false).first().single { it.benchmarkId == "test" }
+        assertEquals(linked.id, board.rankings.single().scoreId)
+        assertEquals(17.0, board.rankings.single().score!!, 0.0)
+        assertEquals(before, dao.readCatalog())
+    }
+
     @Test fun detailObservationRepairsOldCacheWithoutOpeningBenchmarkPage() = runBlocking {
         dao.replaceCatalog(oldUnspecifiedSnapshot())
         val detail = RoomCatalogStore(dao).observeModelDetail("lab/a").first()!!
@@ -195,15 +209,25 @@ class BenchmarkRankingDatabaseTest {
         assertEquals(11, boards.map { it.benchmarkId }.toSet().size)
         val models = snapshot.models.filter { LlmInclusionPolicy.includes(it.type, it.inputModalities, it.outputModalities) }.associateBy { it.id }
         val scores = snapshot.scores!!.associateBy { it.id }
+        val definitions = requireNotNull(snapshot.definitions).associateBy { it.id }
         assertTrue(boards.sumOf { it.rankings.size } > 0)
         boards.forEach { board ->
+            val definition = definitions.getValue(board.benchmarkId)
+            assertEquals(definition.version, board.version)
             assertFalse(board.benchmarkId.startsWith("unmapped:"))
             assertEquals(board.rankings.size, board.rankings.map { it.modelId }.toSet().size)
             assertTrue(board.rankings.zipWithNext().all { (a, b) -> a.score!! >= b.score!! })
             board.rankings.forEach { entry ->
                 assertTrue(entry.modelId in models)
                 val source = scores.getValue(entry.scoreId)
-                if (board.version != "unspecified") assertEquals(source.version, board.version)
+                if (board.version != "unspecified") {
+                    val acceptedVersions = definition.compatibleVersions.orEmpty() + definition.version
+                    assertTrue("${source.version} is not an accepted version for ${definition.id}", source.version in acceptedVersions)
+                }
+                assertEquals(source.version, entry.version)
+                assertEquals(source.sourceUrl, entry.source)
+                assertEquals(source.sourceType, entry.sourceType)
+                assertEquals(source.evaluatedAt, entry.date)
                 assertEquals(source.score, entry.score)
                 assertEquals(source.scoreText, entry.scoreText)
             }
