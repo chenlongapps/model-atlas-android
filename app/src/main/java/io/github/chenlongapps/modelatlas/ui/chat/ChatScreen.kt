@@ -110,19 +110,16 @@ import io.github.chenlongapps.modelatlas.ui.components.glass.rememberGlassBackdr
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import kotlinx.coroutines.launch
 
-private val chatSuggestions = listOf(
+private val catalogChatSuggestions = listOf(
+    R.string.chat_suggestion_catalog_search,
+    R.string.chat_suggestion_catalog_detail,
+    R.string.chat_suggestion_catalog_ranking,
+    R.string.chat_suggestion_catalog_prices,
+)
+private val plainChatSuggestions = listOf(
     R.string.chat_suggestion_context,
     R.string.chat_suggestion_price,
     R.string.chat_suggestion_weights,
-    R.string.chat_suggestion_moe,
-    R.string.chat_suggestion_cache,
-    R.string.chat_suggestion_multimodal,
-    R.string.chat_suggestion_benchmarks,
-    R.string.chat_suggestion_latency,
-    R.string.chat_suggestion_quantization,
-    R.string.chat_suggestion_reasoning,
-    R.string.chat_suggestion_tools,
-    R.string.chat_suggestion_structured_output,
 )
 private val chatTopActionSize = 48.dp
 private val chatTopActionGap = 8.dp
@@ -160,7 +157,8 @@ internal fun ChatScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     // 在列表项外抽样，避免滚动、配置面板开合或输入引发的重组换题。
-    val suggestions = remember { chatSuggestions.shuffled().take(3) }
+    val catalogSuggestions = remember { catalogChatSuggestions.shuffled().take(3) }
+    val suggestions = if (uiState.catalogToolsEnabled) catalogSuggestions else plainChatSuggestions
     var followLatest by rememberSaveable { mutableStateOf(true) }
     var confirmNewChat by rememberSaveable(isVisible) { mutableStateOf(false) }
     val scrollConnection = remember(listState) {

@@ -135,6 +135,61 @@ class CatalogToolsTest {
         assertTrue(empty.ids().isEmpty())
     }
 
+    @Test fun byteLimitedPagesUseWholeRowsAndReferencesMatchEachPage() = runTest {
+        val models = (1..5).map { ModelSummary("lab/$it", "$it${"大".repeat(1_900)}") }
+        catalog.models = models
+        val session = ToolSession()
+        suspend fun page(args: String, scope: ToolSession = session) =
+            executor.execute(LlmToolCall("a", "search_models", args), scope) {}
+
+        val first = page("""{"lab":"lab","limit":20}""") as ToolResult.Success
+        val cursor = first.data.jsonObject.getValue("next_cursor").jsonPrimitive.content
+        assertEquals(2, first.count)
+        assertTrue(first.toContent().encodeToByteArray().size <= MAX_TOOL_RESULT_BYTES)
+        assertEquals(listOf("lab/1", "lab/2"), first.data.jsonObject.ids())
+        val continuation = """{"lab":"lab","cursor":"$cursor","limit":2}"""
+        assertEquals(ToolResult.Failure(ToolError.INVALID_CURSOR), page(continuation, ToolSession()))
+        assertEquals(ToolResult.Failure(ToolError.INVALID_CURSOR), page("""{"lab":"other","cursor":"$cursor"}"""))
+        assertEquals(ToolResult.Failure(ToolError.INVALID_CURSOR),
+            executor.execute(LlmToolCall("b", "get_benchmark_ranking", """{"cursor":"$cursor"}"""), session) {})
+
+        catalog.models = emptyList()
+        val second = page(continuation) as ToolResult.Success
+        val secondData = second.data.jsonObject
+        assertEquals(listOf("lab/3", "lab/4"), secondData.ids())
+        val show = """{"component_type":"model_list","data_refs":["${second.dataRef}"]}"""
+        val displayed = executor.execute(LlmToolCall("show", "show_data", show), session) {} as ToolResult.Displayed
+        assertEquals(secondData.ids(), (displayed.component as AssistantDataComponent.ModelList).models.map { it.id })
+        val next = secondData.getValue("next_cursor").jsonPrimitive.content
+        val last = page("""{"lab":"lab","cursor":"$next"}""") as ToolResult.Success
+        assertEquals(listOf("lab/5"), last.data.jsonObject.ids())
+        assertEquals(JsonPrimitive(5), last.data.jsonObject["total_matches"])
+        assertFalse(last.truncated)
+        assertFalse("next_cursor" in last.data.jsonObject)
+        assertEquals(1, catalog.searches)
+    }
+
+    @Test fun everyCatalogListCanContinueFromItsFirstPage() = runTest {
+        catalog.detail = catalog.detail.copy(benchmarks = catalog.detail.benchmarks.orEmpty() +
+            ModelBenchmark("Other Eval", 1.0, benchmarkId = "other"))
+        val session = ToolSession()
+        for ((tool, filters, field, id, expected) in listOf(
+            PageCase("get_benchmark_ranking", "\"category\":\"coding\"", "benchmarks", "benchmark_id", "coding-v2"),
+            PageCase("get_benchmark_ranking", "\"benchmark\":\"coding-v1\"", "rankings", "model_id", "deepseek/r1"),
+            PageCase("get_model_benchmarks", "\"id\":\"deepseek/v3\"", "benchmarks", "benchmark_id", "other"),
+            PageCase("get_model_prices", "\"id\":\"deepseek/v3\"", "offerings", "offering_id", "unpriced"),
+        )) {
+            suspend fun call(args: String) =
+                (executor.execute(LlmToolCall(tool, tool, args), session) {} as ToolResult.Success).data.jsonObject
+            val first = call("""{$filters,"limit":1}""")
+            val cursor = first.getValue("next_cursor").jsonPrimitive.content
+            val second = call("""{$filters,"limit":1,"cursor":"$cursor"}""")
+            assertEquals(JsonPrimitive(expected), second.rows(field).single()[id])
+        }
+        assertEquals(1, catalog.detailReads)
+        assertEquals(listOf(false), benchmarks.reconcileBenchmarks)
+    }
+
     @Test fun detailReturnsTechnicalFieldsAndReadsWithBenchmarkReconciliationDisabled() = runTest {
         val result = executor.execute(LlmToolCall("a", "get_model_detail", """{"id":"deepseek/v3"}""")) {}
             as ToolResult.Success
@@ -290,6 +345,8 @@ class CatalogToolsTest {
     private fun JsonObject.rows(field: String) = getValue(field).jsonArray.map { it.jsonObject }
     private fun JsonObject.ids() =
         getValue("models").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+
+    private data class PageCase(val tool: String, val filters: String, val field: String, val id: String, val second: String)
 }
 
 internal fun catalogExecutor(catalog: ModelRepository, benchmarks: BenchmarkRepository = FakeToolBenchmarks()) =
@@ -329,6 +386,7 @@ internal class FakeToolCatalog : ModelRepository {
             inputModalities = emptyList()),
     )
     var search: suspend () -> List<ModelSummary> = { models }
+    var beforeDetailRead: suspend () -> Unit = {}
     var searches = 0
     var detailReads = 0
     val reconcileBenchmarks = mutableListOf<Boolean>()
@@ -355,11 +413,11 @@ internal class FakeToolCatalog : ModelRepository {
             benchmarks = listOf(ModelBenchmark("Coding Eval", 91.123456, benchmarkId = "coding-v1")),
     )
 
-    override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf(
-        detail.takeIf { it.id == id },
-    ).also {
+    override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flow {
         detailReads++
-        this.reconcileBenchmarks += reconcileBenchmarks
+        this@FakeToolCatalog.reconcileBenchmarks += reconcileBenchmarks
+        beforeDetailRead()
+        emit(detail.takeIf { it.id == id })
     }
 
     override suspend fun hasLocalCatalog(): Boolean = error("Tools must not initialize the catalog")

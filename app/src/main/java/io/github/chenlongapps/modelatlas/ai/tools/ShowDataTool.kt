@@ -12,8 +12,7 @@ internal class ShowDataTool @Inject constructor() : LlmTool {
         "Insert a native data component at this point in the answer, after any text in this response. " +
             "Use only data_ref values returned earlier in the current turn whose component_type matches. " +
             "Only benchmark_scores and api_price_comparison accept multiple refs, in display order. " +
-            "api_price_comparison displays base input and output prices only. " +
-            "Leave room for this call within the tool budget. Do not repeat the displayed rows in Markdown."
+            "api_price_comparison displays base input and output prices only. Do not repeat the displayed rows in Markdown."
     override val parameters = mapOf(
         "component_type" to ToolParameter.choice("Native component type.", AssistantComponentType.entries.map { it.wireName }),
         "data_refs" to ToolParameter.references(MAX_COMPONENT_REFERENCES),

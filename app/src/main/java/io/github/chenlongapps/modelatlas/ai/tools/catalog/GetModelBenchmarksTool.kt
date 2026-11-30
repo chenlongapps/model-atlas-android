@@ -2,7 +2,7 @@ package io.github.chenlongapps.modelatlas.ai.tools.catalog
 
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.ai.tools.BenchmarkScoreRow
-import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
+import io.github.chenlongapps.modelatlas.ai.tools.ReadOnlyTool
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
 import io.github.chenlongapps.modelatlas.ai.tools.ToolSession
@@ -13,16 +13,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-internal class GetModelBenchmarksTool @Inject constructor(private val repository: ModelRepository) : LlmTool {
+internal class GetModelBenchmarksTool @Inject constructor(private val repository: ModelRepository) : ReadOnlyTool {
     override val name = "get_model_benchmarks"
     override val description = "Get the local Atlas scores for a canonical model, including separate runs and unranked results."
     override val parameters = mapOf(
         "id" to canonicalModelIdParameter,
         "benchmark" to benchmarkParameter,
-        "limit" to catalogLimitParameter,
-    )
+    ) + catalogPageParameters
 
     override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {
+        val page = arguments.catalogPageRequest(session, name) ?: return ToolResult.Failure(ToolError.INVALID_CURSOR)
         val id = requireNotNull(arguments.textArgument("id"))
         val model = session.detail(repository, id)
             ?: return ToolResult.Failure(ToolError.NOT_FOUND)
@@ -32,17 +32,16 @@ internal class GetModelBenchmarksTool @Inject constructor(private val repository
                 it.benchmarkId == benchmark || it.name.equals(benchmark, ignoreCase = true)
             }
         }
-        val limit = arguments.catalogLimit()
-        return catalogPage("benchmarks", scores, limit, {
+        return catalogPage(page, "benchmarks", scores, metadata = {
             put("id", model.id)
             put("name", model.name)
             put("source", model.source)
             put("fetched_at_epoch_millis", model.fetchedAtEpochMillis)
-        }, ModelBenchmark::toToolRow).copy(
-            displayData = AssistantDataComponent.BenchmarkScores(
-                scores.orEmpty().take(limit).map { BenchmarkScoreRow(model.id, model.name, it.copy(description = null)) },
-            ),
-        )
+        }, display = { rows ->
+            AssistantDataComponent.BenchmarkScores(
+                rows.map { BenchmarkScoreRow(model.id, model.name, it.copy(description = null)) },
+            )
+        }, encode = ModelBenchmark::toToolRow)
     }
 }
 

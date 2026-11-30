@@ -15,6 +15,7 @@ internal enum class ChatError { NETWORK, TIMEOUT, HTTP, PROTOCOL, REMOTE, LIMIT,
 internal enum class ChatToolStatus { RUNNING, SUCCEEDED, FAILED, CANCELLED }
 
 internal data class ChatToolActivity(
+    val callId: String,
     val invocation: ToolInvocation,
     val status: ChatToolStatus = ChatToolStatus.RUNNING,
     val count: Int? = null,

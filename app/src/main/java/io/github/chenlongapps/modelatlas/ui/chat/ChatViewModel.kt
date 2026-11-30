@@ -239,15 +239,17 @@ internal class ChatViewModel @Inject constructor(
                                 status = ChatReplyStatus.STREAMING,
                             ))
                         }
-                        is ChatEvent.ToolStarted -> turn.update(reply.copy(tools = reply.tools + ChatToolActivity(event.invocation)))
-                        is ChatEvent.ToolFinished -> turn.update(reply.finishTool(event.result))
+                        is ChatEvent.ToolStarted -> turn.update(reply.copy(
+                            tools = reply.tools + ChatToolActivity(event.callId, event.invocation),
+                        ))
+                        is ChatEvent.ToolFinished -> turn.update(reply.finishTool(event.callId, event.result))
                     }
                 }
                 ensureActive()
                 turn.exchange = completed.exchange
                 turn.update(turn.reply.value.copy(status = ChatReplyStatus.COMPLETE, finishReason = completed.finishReason))
             } catch (cancelled: CancellationException) {
-                turn.update(turn.reply.value.endRunningTool(ChatToolStatus.CANCELLED).copy(status = ChatReplyStatus.STOPPED))
+                turn.update(turn.reply.value.endRunningTools(ChatToolStatus.CANCELLED).copy(status = ChatReplyStatus.STOPPED))
                 throw cancelled
             } catch (error: Exception) {
                 val kind = when (error) {
@@ -261,7 +263,7 @@ internal class ChatViewModel @Inject constructor(
                     else -> ChatError.UNKNOWN
                 }
                 val toolError = if (kind == ChatError.TIMEOUT) ToolError.TIMEOUT else ToolError.QUERY_FAILED
-                turn.update(turn.reply.value.endRunningTool(ChatToolStatus.FAILED, toolError).copy(
+                turn.update(turn.reply.value.endRunningTools(ChatToolStatus.FAILED, toolError).copy(
                     status = ChatReplyStatus.FAILED, error = kind, httpStatus = (error as? LlmException.Http)?.statusCode,
                 ))
             }
@@ -278,17 +280,14 @@ internal class ChatViewModel @Inject constructor(
     }
 }
 
-private fun ChatReply.finishTool(result: ToolResult): ChatReply {
-    val running = tools.last()
-    val completed = when (result) {
-        is ToolResult.Success -> running.copy(status = ChatToolStatus.SUCCEEDED, count = result.count, truncated = result.truncated)
-        is ToolResult.Failure -> running.copy(status = ChatToolStatus.FAILED, error = result.error)
-        is ToolResult.Displayed -> running.copy(status = ChatToolStatus.SUCCEEDED, count = result.rows, truncated = result.truncated)
+private fun ChatReply.finishTool(callId: String, result: ToolResult): ChatReply = copy(tools = tools.map { activity ->
+    if (activity.callId != callId || activity.status != ChatToolStatus.RUNNING) activity
+    else when (result) {
+        is ToolResult.Success -> activity.copy(status = ChatToolStatus.SUCCEEDED, count = result.count, truncated = result.truncated)
+        is ToolResult.Failure -> activity.copy(status = ChatToolStatus.FAILED, error = result.error)
+        is ToolResult.Displayed -> activity.copy(status = ChatToolStatus.SUCCEEDED, count = result.rows, truncated = result.truncated)
     }
-    return copy(tools = tools.dropLast(1) + completed)
-}
+})
 
-private fun ChatReply.endRunningTool(status: ChatToolStatus, error: ToolError? = null): ChatReply {
-    val last = tools.lastOrNull()?.takeIf { it.status == ChatToolStatus.RUNNING } ?: return this
-    return copy(tools = tools.dropLast(1) + last.copy(status = status, error = error))
-}
+private fun ChatReply.endRunningTools(status: ChatToolStatus, error: ToolError? = null): ChatReply =
+    copy(tools = tools.map { if (it.status == ChatToolStatus.RUNNING) it.copy(status = status, error = error) else it })

@@ -7,26 +7,39 @@ import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.data.repository.BenchmarkRepository
 import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
 
-/** 一次生成（含其工具循环）独占；从不从历史消息恢复引用。工具串行执行。 */
+/** 一次生成独占；只读工具共享已获取的投影，展示动作由编排器串行执行。 */
 internal class ToolSession {
-    private val displayData = mutableMapOf<String, AssistantDataComponent>()
+    internal data class PageQuery(val tool: String, val filters: JsonObject)
+    private data class PagePosition(val query: PageQuery, val offset: Int)
+
+    private val displayData = ConcurrentHashMap<String, AssistantDataComponent>()
+    private val cursors = ConcurrentHashMap<String, PagePosition>()
     private var displayedCount = 0
-    private var models: List<ModelSummary>? = null
-    private var boards: List<BenchmarkBoard>? = null
-    private val details = mutableMapOf<String, ModelDetail?>()
+    private val models = SnapshotRead<List<ModelSummary>>()
+    private val boards = SnapshotRead<List<BenchmarkBoard>>()
+    private val details = ConcurrentHashMap<String, SnapshotRead<ModelDetail?>>()
 
     suspend fun models(repository: ModelRepository): List<ModelSummary> =
-        models ?: repository.observeModels().first().also { models = it }
+        models.get { repository.observeModels().first() }
 
     suspend fun boards(repository: BenchmarkRepository): List<BenchmarkBoard> =
-        boards ?: repository.observeBoards(reconcileBenchmarks = false).first().also { boards = it }
+        boards.get { repository.observeBoards(reconcileBenchmarks = false).first() }
 
-    suspend fun detail(repository: ModelRepository, id: String): ModelDetail? {
-        if (details.containsKey(id)) return details[id]
-        return repository.observeModelDetail(id, reconcileBenchmarks = false).first().also { details[id] = it }
-    }
+    suspend fun detail(repository: ModelRepository, id: String): ModelDetail? =
+        details.computeIfAbsent(id) { SnapshotRead() }
+            .get { repository.observeModelDetail(id, reconcileBenchmarks = false).first() }
+
+    fun pageOffset(query: PageQuery, cursor: String): Int? =
+        cursors[cursor]?.takeIf { it.query == query }?.offset
+
+    fun nextCursor(query: PageQuery, offset: Int): String =
+        "page_${UUID.randomUUID()}".also { cursors[it] = PagePosition(query, offset) }
 
     fun referenceFor(data: AssistantDataComponent?): String? =
         data?.takeIf { it.isDisplayable() }?.let { "data_${UUID.randomUUID()}" }
@@ -83,6 +96,19 @@ internal class ToolSession {
             }
         }
         return ToolResult.Displayed(component, rows, truncated = rows < available)
+    }
+}
+
+/** 同一个键只读一次，连 null 也缓存；失败或取消的读取可由后续调用重新执行。 */
+private class SnapshotRead<T> {
+    private class Value<T>(val value: T)
+
+    private val mutex = Mutex()
+    private var cached: Value<T>? = null
+
+    suspend fun get(read: suspend () -> T): T = mutex.withLock {
+        val current = cached ?: Value(read()).also { cached = it }
+        current.value
     }
 }
 

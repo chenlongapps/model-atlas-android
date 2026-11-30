@@ -1,7 +1,7 @@
 package io.github.chenlongapps.modelatlas.ai.tools.catalog
 
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
-import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
+import io.github.chenlongapps.modelatlas.ai.tools.ReadOnlyTool
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolParameter
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
@@ -21,17 +21,18 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlin.coroutines.coroutineContext
 
-internal class SearchModelsTool @Inject constructor(private val repository: ModelRepository) : LlmTool {
+internal class SearchModelsTool @Inject constructor(private val repository: ModelRepository) : ReadOnlyTool {
     override val name = "search_models"
     override val description = """
         Search the local ModelAtlas catalog. All filters must match.
         For relative release dates, resolve the range using the current date in the system message.
         Date filters exclude unknown dates and include year- or month-only dates only if the whole period fits.
-        Results include release_date at its reported precision, or null if unknown. Results are limited; use a returned canonical ID to query details.
+        Results include release_date at its reported precision, or null if unknown. Use a returned canonical ID to query details.
     """.trimIndent()
     override val parameters = mapOf(
         "query" to ToolParameter.text("Model name or canonical ID. Each whitespace-separated term must match.", 160),
@@ -43,10 +44,10 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
         "min_output" to ToolParameter.integer("Inclusive minimum output length in tokens.", 0, Long.MAX_VALUE),
         "input_modalities" to ToolParameter.choices("All required input modality categories.", knownModalityCategories),
         "output_modalities" to ToolParameter.choices("All required output modality categories.", knownModalityCategories),
-        "limit" to catalogLimitParameter,
-    )
+    ) + catalogPageParameters
 
     override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {
+        val page = arguments.catalogPageRequest(session, name) ?: return ToolResult.Failure(ToolError.INVALID_CURSOR)
         val releaseDates = if ("release_date_from" in arguments || "release_date_to" in arguments) {
             arguments.releaseDateFilter()?.takeUnless { it.isEmpty() }
                 ?: return ToolResult.Failure(ToolError.INVALID_ARGUMENTS)
@@ -58,8 +59,6 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
         val minOutput = arguments["min_output"]?.jsonPrimitive?.long
         val inputs = arguments.modalities("input_modalities")
         val outputs = arguments.modalities("output_modalities")
-        val limit = arguments.catalogLimit()
-
         val context = coroutineContext
         val matches = session.models(repository).filter { model ->
             context.ensureActive()
@@ -75,15 +74,10 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
                 } == true)
         }.sortedWith(ModelOrder)
 
-        val models = matches.take(limit).map { model ->
-            model.copy(
-                license = null, price = null,
-                inputModalities = model.inputModalities.toModalityCategories(),
-                outputModalities = model.outputModalities.toModalityCategories(),
-            )
-        }
-        val rows = models.map { model ->
-            SearchRow(
+        return catalogPage(page, "models", matches, display = { models ->
+            AssistantDataComponent.ModelList(models.map { it.toDisplaySummary() })
+        }) { model ->
+            val row = SearchRow(
                 id = model.id,
                 name = model.name,
                 lab = model.lab,
@@ -91,15 +85,11 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
                 openWeights = model.openWeights,
                 context = model.contextLimitTokens,
                 output = model.outputLimitTokens,
-                inputModalities = model.inputModalities,
-                outputModalities = model.outputModalities,
+                inputModalities = model.inputModalities.toModalityCategories(),
+                outputModalities = model.outputModalities.toModalityCategories(),
             )
+            Json.encodeToJsonElement(SearchRow.serializer(), row).jsonObject
         }
-        val result = SearchResult(matches.size, rows.size, matches.size > rows.size, rows)
-        return ToolResult.Success(
-            Json.encodeToJsonElement(SearchResult.serializer(), result), result.total, result.truncated,
-            displayData = AssistantDataComponent.ModelList(models),
-        )
     }
 
     private fun JsonObject.modalities(field: String) = (get(field) as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
@@ -129,12 +119,10 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
     }
 }
 
-@Serializable
-private data class SearchResult(
-    @SerialName("total_matches") val total: Int,
-    @SerialName("returned_count") val returned: Int,
-    val truncated: Boolean,
-    val models: List<SearchRow>,
+private fun ModelSummary.toDisplaySummary() = copy(
+    license = null, price = null,
+    inputModalities = inputModalities.toModalityCategories(),
+    outputModalities = outputModalities.toModalityCategories(),
 )
 
 @Serializable

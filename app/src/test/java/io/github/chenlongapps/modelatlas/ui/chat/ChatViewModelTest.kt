@@ -33,6 +33,7 @@ import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -161,6 +162,35 @@ class ChatViewModelTest {
         runCurrent()
         assertEquals(listOf(ChatContentBlock.Markdown("文字回退")), reply(vm).blocks)
         assertEquals(1, vm.uiState.value.turns.size)
+    }
+
+    @Test fun outOfOrderToolsUpdateTheMatchingRowAndStopCancelsAllPendingRows() = runTest {
+        val cancelled = CompletableDeferred<Unit>()
+        val catalog = FakeToolCatalog().apply {
+            search = {
+                try { awaitCancellation() } finally { cancelled.complete(Unit) }
+            }
+        }
+        val vm = create(executor = catalogExecutor(catalog))
+        send(vm)
+        client.channel.send(LlmChunk(finishReason = "tool_calls", toolCalls = listOf(
+            LlmToolCall("search", "search_models", "{}"),
+            LlmToolCall("detail", "get_model_detail", """{"id":"deepseek/v3"}"""),
+            LlmToolCall("another-search", "search_models", """{"query":"different"}"""),
+        )))
+        client.finish()
+        runCurrent()
+        assertEquals(listOf("search", "detail", "another-search"), reply(vm).tools.map { it.callId })
+        assertEquals(listOf(ChatToolStatus.RUNNING, ChatToolStatus.SUCCEEDED, ChatToolStatus.RUNNING),
+            reply(vm).tools.map { it.status })
+
+        vm.stop()
+        runCurrent()
+        assertTrue(cancelled.isCompleted)
+        assertEquals(ChatReplyStatus.STOPPED, reply(vm).status)
+        assertEquals(listOf(ChatToolStatus.CANCELLED, ChatToolStatus.SUCCEEDED, ChatToolStatus.CANCELLED),
+            reply(vm).tools.map { it.status })
+        assertEquals(1, client.requests.size)
     }
 
     @Test fun emptyDeltasFinishAndUsageDoNotCompleteUntilFlowEnds() = runTest {

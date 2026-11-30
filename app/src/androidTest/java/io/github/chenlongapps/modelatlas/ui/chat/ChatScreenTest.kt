@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.chenlongapps.modelatlas.MainActivity
+import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.LlmChunk
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
 import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
@@ -170,13 +171,20 @@ class ChatScreenTest {
     }
 
     @Test fun suggestionsStayStableAndTapSendsOnlyThatQuestionWithoutChangingDraft() {
-        show()
+        show(tools = setOf(fakeCatalogTool()))
         val suggestions = compose.onAllNodesWithTag("chat-suggestion")
         fun questions() = suggestions.fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].single().text }
 
+        val catalogQuestions = listOf(
+            R.string.chat_suggestion_catalog_search,
+            R.string.chat_suggestion_catalog_detail,
+            R.string.chat_suggestion_catalog_ranking,
+            R.string.chat_suggestion_catalog_prices,
+        ).map { compose.activity.getString(it) }
         val shown = questions()
         assertEquals(3, shown.size)
         assertEquals(3, shown.toSet().size)
+        assertTrue(catalogQuestions.containsAll(shown))
         compose.onNodeWithContentDescription("会话配置").performClick()
         compose.onNodeWithContentDescription("关闭").performClick()
         compose.runOnIdle { vm.setInput("手写草稿") }
@@ -188,6 +196,28 @@ class ChatScreenTest {
         suggestions.assertCountEquals(0)
         assertEquals(listOf(LlmRole.SYSTEM, LlmRole.USER), fake.lastRequest.messages.map { it.role })
         assertEquals(LlmMessage(LlmRole.USER, shown.first()), fake.lastRequest.messages.last())
+        assertEquals(listOf("search_models"), fake.lastRequest.tools.map { it.name })
+    }
+
+    @Test fun disablingCatalogToolsShowsPlainSuggestionsWithoutSending() {
+        show(tools = setOf(fakeCatalogTool()))
+        compose.onNodeWithContentDescription("会话配置").performClick()
+        compose.onNodeWithTag("chat-catalog-tools").performClick()
+        compose.onNodeWithTag("chat-config-apply").performClick()
+
+        val plainQuestions = listOf(
+            R.string.chat_suggestion_context,
+            R.string.chat_suggestion_price,
+            R.string.chat_suggestion_weights,
+        ).map { compose.activity.getString(it) }
+        val suggestions = compose.onAllNodesWithTag("chat-suggestion")
+        assertEquals(plainQuestions, suggestions.fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].single().text })
+        assertEquals(0, fake.calls.get())
+
+        suggestions[0].performClick()
+        compose.waitUntil { fake.calls.get() == 1 }
+        assertEquals(LlmMessage(LlmRole.USER, plainQuestions.first()), fake.lastRequest.messages.last())
+        assertTrue(fake.lastRequest.tools.isEmpty())
     }
 
     @Test fun newChatConfirmsBeforeClearingConversationAndDraft() {
@@ -289,10 +319,10 @@ class ChatScreenTest {
         compose.onNodeWithTag("chat-stop").assertIsEnabled().performClick()
         compose.waitUntil(5_000) { !vm.uiState.value.isGenerating }
         running.assert(hasText("搜索本地模型 · 已取消"))
-        compose.onNodeWithTag("chat-tool-1-0").assert(hasText("搜索本地模型 · 找到 8 个结果"))
+        compose.onNodeWithTag("chat-tool-1-0").assert(hasText("搜索本地模型 · 返回 2 个结果"))
         compose.onNodeWithTag("chat-tool-1-1").assert(hasText("目录工具 · 查询失败"))
         compose.onNodeWithText("部分完成", substring = true).assertExists()
-        compose.onNodeWithText("共 8 个结果", substring = true).assertExists()
+        compose.onNodeWithText("共返回 2 个结果", substring = true).assertExists()
         compose.onNodeWithTag("chat-tool-1-0")
             .assert(hasText("搜索词 · 已指定"))
             .assert(hasText("已返回部分匹配结果。"))
@@ -336,7 +366,7 @@ class ChatScreenTest {
         compose.onNodeWithTag("chat-tool-1-0").assertDoesNotExist()
         group.performClick()
         for ((index, label) in labels.withIndex()) {
-            compose.onNodeWithTag("chat-tool-1-$index").assert(hasText("$label · 找到 1 个结果"))
+            compose.onNodeWithTag("chat-tool-1-$index").assert(hasText("$label · 返回 1 个结果"))
         }
         for (label in listOf("评测", "规范模型 ID", "服务商 ID")) {
             compose.onNodeWithText("$label · 已指定").assertExists()
@@ -364,7 +394,7 @@ class ChatScreenTest {
         override val parameters = mapOf("query" to ToolParameter.text("Search text", 64))
         override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {
             if (arguments["query"]?.jsonPrimitive?.content == "wait") awaitCancellation()
-            return ToolResult.Success(JsonPrimitive("private-result-data"), count = 8, truncated = true)
+            return ToolResult.Success(JsonPrimitive("private-result-data"), count = 2, truncated = true)
         }
     }
 

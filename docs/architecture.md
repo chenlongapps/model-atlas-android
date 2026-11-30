@@ -28,7 +28,7 @@ DTO、本地 Entity／JSON 和应用模型独立。Repository 不触发导航；
 
 ### 助手的目录读取
 
-`ChatViewModel` 持有聊天状态和生成协程。`ChatOrchestrator` 协调 LLM、Hilt 集合注册的工具及有界会话上下文。工具通过 `ModelRepository` 和 `BenchmarkRepository` 读取最新本地缓存的首个投影，同一次生成复用已获取的投影。详情与榜单查询显式跳过旧缓存的评测关联修复，按当前已存关联生成排名，未关联成绩仍可按模型读取。助手使用只读查询。原生组件与查询投影、引用边界见[聊天说明](chat.md#原生数据组件)。
+`ChatViewModel` 持有聊天状态和生成协程。`ChatOrchestrator` 协调 LLM、Hilt 集合注册的工具及有界会话上下文。工具通过 `ModelRepository` 和 `BenchmarkRepository` 读取最新本地缓存的首个投影。同一次生成中的翻页和并行查询复用模型列表、评测榜单和每个规范 ID 的详情，同一个键的在途读取合并。详情与榜单查询显式跳过旧缓存的评测关联修复，按当前已存关联生成排名，未关联成绩仍可按模型读取。助手使用只读查询。原生组件与查询投影、引用边界见[聊天说明](chat.md#原生数据组件)。
 
 ## 顶层分页与子页面
 

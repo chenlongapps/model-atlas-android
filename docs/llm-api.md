@@ -17,7 +17,7 @@
 ## 工具调用
 
 - 工具定义使用 `tools[].type="function"` 和 `function.{name,description,parameters}`，参数需要 JSON Schema 对象。空工具表省略 `tools`。
-- Assistant 的 `tool_calls` 保留调用 ID、函数名和参数 JSON 字符串。每个结果用 `role="tool"`、对应的 `tool_call_id` 和结构化 JSON 文本发送。同一批的调用消息位于所有结果之前。
+- Assistant 的 `tool_calls` 保留调用 ID、函数名和参数 JSON 字符串。每个结果用 `role="tool"`、对应的 `tool_call_id` 和结构化 JSON 文本发送。同一批的调用消息位于所有结果之前；并行查询以原调用顺序回传，与完成顺序无关。触及[工具预算](chat.md#本地目录工具)后的总结请求省略 `tools`，保留此前完整的调用和结果配对。
 - 普通响应直接读取完整的调用数组。SSE 按 `delta.tool_calls[].index` 拼接 ID、名称和参数片段，按索引顺序交付。非空调用数组要求 `finish_reason="tool_calls"`，并校验调用 ID 在当前批中唯一。只有读取 `[DONE]` 才发出完整调用，且编排必须等流正常结束才交给执行器校验和执行。
 - 声明工具时，针对 HTTP 400／422／501 至多查看 8 KiB 错误体，用已知错误码和兼容服务的拒绝特征识别工具不受支持。符合特征的 SSE 内联错误同样转为 `ToolsUnsupported`。普通聊天从会话模式切换，服务端错误不触发自动重发。协议结构参考 [OpenAI Function Calling](https://developers.openai.com/api/docs/guides/function-calling)。
 

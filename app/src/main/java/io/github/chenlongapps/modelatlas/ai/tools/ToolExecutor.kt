@@ -15,6 +15,15 @@ import kotlinx.serialization.json.JsonPrimitive
 internal data class ToolArgumentSummary(val field: String, val value: String?)
 internal data class ToolInvocation(val name: String?, val arguments: List<ToolArgumentSummary> = emptyList())
 
+internal class PreparedToolCall(
+    val call: LlmToolCall,
+    val tool: LlmTool?,
+    val arguments: JsonObject?,
+    val invocation: ToolInvocation,
+) {
+    val canRunInParallel get() = tool is ReadOnlyTool
+}
+
 internal class ToolExecutor @Inject constructor(
     private val registry: ToolRegistry,
     @IoDispatcher private val dispatcher: CoroutineDispatcher,
@@ -26,6 +35,12 @@ internal class ToolExecutor @Inject constructor(
         session: ToolSession = ToolSession(),
         onStart: (ToolInvocation) -> Unit,
     ): ToolResult {
+        val prepared = prepare(call)
+        onStart(prepared.invocation)
+        return execute(prepared, session)
+    }
+
+    fun prepare(call: LlmToolCall): PreparedToolCall {
         val tool = registry[call.name]
         val arguments = tool?.let { validate(it, call.arguments) }
         val summary = arguments?.map { (key, value) ->
@@ -37,9 +52,12 @@ internal class ToolExecutor @Inject constructor(
             } else null
             ToolArgumentSummary(key, display)
         }.orEmpty()
-        onStart(ToolInvocation(tool?.name, summary))
-        if (tool == null) return ToolResult.Failure(ToolError.UNKNOWN_TOOL)
-        if (arguments == null) return ToolResult.Failure(ToolError.INVALID_ARGUMENTS)
+        return PreparedToolCall(call, tool, arguments, ToolInvocation(tool?.name, summary))
+    }
+
+    suspend fun execute(prepared: PreparedToolCall, session: ToolSession): ToolResult {
+        val tool = prepared.tool ?: return ToolResult.Failure(ToolError.UNKNOWN_TOOL)
+        val arguments = prepared.arguments ?: return ToolResult.Failure(ToolError.INVALID_ARGUMENTS)
         return try {
             val result = withTimeoutOrNull(TOOL_TIMEOUT_MILLIS) {
                 withContext(dispatcher) {
@@ -47,7 +65,7 @@ internal class ToolExecutor @Inject constructor(
                     val result = if (raw is ToolResult.Success) {
                         raw.copy(dataRef = session.referenceFor(raw.displayData))
                     } else raw
-                    if (result.toContent().encodeToByteArray().size > MAX_RESULT_BYTES) {
+                    if (result.toContent().encodeToByteArray().size > MAX_TOOL_RESULT_BYTES) {
                         ToolResult.Failure(ToolError.RESULT_TOO_LARGE)
                     } else result
                 }
@@ -77,8 +95,9 @@ internal class ToolExecutor @Inject constructor(
     }
 
     private companion object {
-        const val TOOL_TIMEOUT_MILLIS = 5_000L
+        const val TOOL_TIMEOUT_MILLIS = 15_000L
         const val MAX_ARGUMENT_CHARS = 4_096
-        const val MAX_RESULT_BYTES = 16 * 1024
     }
 }
+
+internal const val MAX_TOOL_RESULT_BYTES = 16 * 1024

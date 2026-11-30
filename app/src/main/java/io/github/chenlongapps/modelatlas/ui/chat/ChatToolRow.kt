@@ -213,6 +213,7 @@ private fun String.argumentLabel(): Int = when (this) {
     "input_modalities" -> R.string.chat_tool_arg_inputs
     "output_modalities" -> R.string.chat_tool_arg_outputs
     "limit" -> R.string.chat_tool_arg_limit
+    "cursor" -> R.string.chat_tool_arg_cursor
     "benchmark" -> R.string.chat_tool_arg_benchmark
     "category" -> R.string.chat_tool_arg_category
     "provider_id" -> R.string.chat_tool_arg_provider
@@ -221,7 +222,7 @@ private fun String.argumentLabel(): Int = when (this) {
 
 private fun ToolError.toolErrorLabel(): Int = when (this) {
     ToolError.UNKNOWN_TOOL -> R.string.chat_tool_unknown
-    ToolError.INVALID_ARGUMENTS -> R.string.chat_tool_invalid
+    ToolError.INVALID_ARGUMENTS, ToolError.INVALID_CURSOR -> R.string.chat_tool_invalid
     ToolError.NOT_FOUND -> R.string.chat_tool_not_found
     ToolError.QUERY_FAILED -> R.string.chat_tool_query_failed
     ToolError.TIMEOUT -> R.string.chat_tool_timeout

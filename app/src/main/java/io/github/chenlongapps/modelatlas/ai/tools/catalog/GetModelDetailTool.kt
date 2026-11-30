@@ -1,7 +1,7 @@
 package io.github.chenlongapps.modelatlas.ai.tools.catalog
 
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
-import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
+import io.github.chenlongapps.modelatlas.ai.tools.ReadOnlyTool
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolParameter
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-internal class GetModelDetailTool @Inject constructor(private val repository: ModelRepository) : LlmTool {
+internal class GetModelDetailTool @Inject constructor(private val repository: ModelRepository) : ReadOnlyTool {
     override val name = "get_model_detail"
     override val description = "Look up a local model by its exact canonical ID. Returns model specifications, capabilities and provenance."
     override val parameters = mapOf(

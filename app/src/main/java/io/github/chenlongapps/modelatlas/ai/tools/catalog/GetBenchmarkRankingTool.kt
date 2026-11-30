@@ -1,7 +1,8 @@
 package io.github.chenlongapps.modelatlas.ai.tools.catalog
 
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
-import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
+import io.github.chenlongapps.modelatlas.ai.tools.ReadOnlyTool
+import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolParameter
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
 import io.github.chenlongapps.modelatlas.ai.tools.ToolSession
@@ -13,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-internal class GetBenchmarkRankingTool @Inject constructor(private val repository: BenchmarkRepository) : LlmTool {
+internal class GetBenchmarkRankingTool @Inject constructor(private val repository: BenchmarkRepository) : ReadOnlyTool {
     override val name = "get_benchmark_ranking"
     override val description = "Look up the local ranking for a benchmark ID or full name. Omit benchmark to discover boards, optionally by category. An ambiguous name returns board candidates."
     override val parameters = mapOf(
@@ -21,27 +22,26 @@ internal class GetBenchmarkRankingTool @Inject constructor(private val repositor
         "category" to ToolParameter.text(
             "Exact benchmark category, e.g. coding, multimodal, reasoning, science, agent, or composite.", 120,
         ),
-        "limit" to catalogLimitParameter,
-    )
+    ) + catalogPageParameters
 
     override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {
+        val page = arguments.catalogPageRequest(session, name) ?: return ToolResult.Failure(ToolError.INVALID_CURSOR)
         val benchmark = arguments.textArgument("benchmark")
         val category = arguments.textArgument("category")
-        val limit = arguments.catalogLimit()
         val boards = session.boards(repository).filter {
             category == null || it.category.equals(category, ignoreCase = true)
         }
-        if (benchmark == null) return catalogPage("benchmarks", boards, limit, encode = BenchmarkBoard::toToolRow)
+        if (benchmark == null) return catalogPage(page, "benchmarks", boards, encode = BenchmarkBoard::toToolRow)
 
         val exactId = boards.find { it.benchmarkId == benchmark }
         val matches = exactId?.let(::listOf) ?: boards.filter { it.name.equals(benchmark, ignoreCase = true) }
         val board = matches.singleOrNull()
-            ?: return catalogPage("benchmarks", matches, limit, encode = BenchmarkBoard::toToolRow)
-        return catalogPage("rankings", board.rankings, limit, {
+            ?: return catalogPage(page, "benchmarks", matches, encode = BenchmarkBoard::toToolRow)
+        return catalogPage(page, "rankings", board.rankings, metadata = {
             put("benchmark", board.toToolRow())
-        }, BenchmarkBoardEntry::toToolRow).copy(
-            displayData = AssistantDataComponent.BenchmarkRanking(board.copy(rankings = board.rankings.take(limit))),
-        )
+        }, display = { rows ->
+            AssistantDataComponent.BenchmarkRanking(board.copy(rankings = rows))
+        }, encode = BenchmarkBoardEntry::toToolRow)
     }
 }
 
