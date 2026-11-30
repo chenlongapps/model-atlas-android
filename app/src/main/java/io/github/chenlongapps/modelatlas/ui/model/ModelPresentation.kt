@@ -211,11 +211,12 @@ internal fun ModelCoreMetrics(
     outputLimitTokens: Long?,
     modifier: Modifier = Modifier,
     prominent: Boolean = false,
+    showReleaseDate: Boolean = true,
 ) {
     val noData = stringResource(R.string.no_data)
-    val metrics = listOf(
-        CoreMetric(R.drawable.ic_calendar, stringResource(R.string.model_list_release_date_label),
-            releaseDate ?: noData, releaseDate ?: noData, "release-date"),
+    val metrics = listOfNotNull(
+        if (showReleaseDate) CoreMetric(R.drawable.ic_calendar, stringResource(R.string.model_list_release_date_label),
+            releaseDate ?: noData, releaseDate ?: noData, "release-date") else null,
         CoreMetric(R.drawable.ic_context_window, stringResource(R.string.model_list_context_label),
             contextLimitTokens?.let(::formatCompactTokenCount) ?: noData,
             contextLimitTokens?.let { "${formatTokenCount(it)} ${stringResource(R.string.model_list_token_unit)}" } ?: noData,
@@ -229,7 +230,7 @@ internal fun ModelCoreMetrics(
         val minimumWidth = 88.dp * LocalDensity.current.fontScale
         val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         BoxWithConstraints(modifier) {
-            val columns = (maxWidth / minimumWidth).toInt().coerceIn(1, 3)
+            val columns = (maxWidth / minimumWidth).toInt().coerceIn(1, metrics.size)
             FlowRow(
                 Modifier.fillMaxWidth(), maxItemsInEachRow = columns,
                 verticalArrangement = Arrangement.spacedBy(16.dp),

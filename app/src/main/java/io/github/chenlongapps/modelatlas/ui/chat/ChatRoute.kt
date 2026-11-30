@@ -13,6 +13,7 @@ internal fun ChatRoute(
     bottomOverlayPadding: Dp = 0.dp,
     isVisible: Boolean = true,
     onBack: (() -> Unit)? = null,
+    onOpenModel: ((String) -> Unit)? = null,
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -23,6 +24,7 @@ internal fun ChatRoute(
         bottomOverlayPadding = bottomOverlayPadding,
         isVisible = isVisible,
         onBack = onBack,
+        onOpenModel = onOpenModel,
         onSendSuggestion = viewModel::sendSuggestion,
         onRetry = viewModel::retry,
         onUsePlainChat = viewModel::usePlainChat,

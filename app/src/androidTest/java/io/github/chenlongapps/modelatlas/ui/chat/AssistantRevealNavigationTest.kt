@@ -253,7 +253,7 @@ private fun RevealContent(
         Box(modifier.testTag("reveal-host")) {
             ModelAtlasScaffold(
                 onChatClosed = onClosed,
-                chatContent = { _, _, onBack ->
+                chatContent = { _, _, onBack, _ ->
                     onBackAvailable(onBack)
                     DisposableEffect(Unit) {
                         onAssistantChange(true)

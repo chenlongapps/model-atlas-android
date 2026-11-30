@@ -111,7 +111,7 @@ private data class OverviewField(
 )
 
 @Composable
-private fun OverviewMetrics(metadata: ModelDetailMetadata, parameters: ModelParameters?) {
+internal fun OverviewMetrics(metadata: ModelDetailMetadata, parameters: ModelParameters?) {
     val noData = stringResource(R.string.no_data)
     val parameterCount = formatParameterCount(parameters)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -227,7 +227,7 @@ private fun OverviewModalities(label: String, semanticLabel: String, modalities:
 }
 
 @Composable
-private fun OverviewDates(metadata: ModelDetailMetadata) {
+internal fun OverviewDates(metadata: ModelDetailMetadata) {
     val noData = stringResource(R.string.no_data)
     OverviewFields(listOf(
         OverviewField("release", stringResource(R.string.model_list_release_date_label),

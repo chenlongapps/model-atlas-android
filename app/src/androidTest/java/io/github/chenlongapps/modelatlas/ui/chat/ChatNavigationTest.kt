@@ -71,6 +71,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
+import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.data.model.AppearanceSettings
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.data.model.ThemeColorSource
@@ -110,6 +111,53 @@ class ChatNavigationTest {
         compose.onNodeWithTag("nav-indicator").assertIsDisplayed()
     }
 
+    @Test fun modelCardOpensDetailAndBackRestoresTheConversationAndSource() {
+        val restoration = StateRestorationTester(compose)
+        val model = ModelSummary("lab/canonical", "目录模型")
+        val turn = ChatTurn(1, "目录问题").also {
+            it.update(ChatReply(
+                listOf(ChatContentBlock.Data(AssistantDataComponent.ModelList(listOf(model)))),
+                ChatReplyStatus.COMPLETE,
+            ))
+        }
+        val closes = AtomicInteger()
+        restoration.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelAtlasScaffold(
+                    onChatClosed = { closes.incrementAndGet() },
+                    chatContent = { padding, visible, onBack, openModel ->
+                        ChatScreen(ChatUiState(turns = listOf(turn), modelId = "model"),
+                            bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, onOpenModel = openModel)
+                    },
+                    assistantDetailContent = { id, back ->
+                        Button(onClick = back, modifier = Modifier.testTag("assistant-detail-back")) { Text(id) }
+                    },
+                ) { _, _, _ -> }
+            }
+        }
+        compose.onNodeWithTag("nav-settings").performClick()
+        compose.onNodeWithTag("nav-chat").performClick()
+        val card = compose.onNodeWithTag("model:${model.id}")
+        val anchor = card.fetchSemanticsNode().boundsInRoot
+        card.performClick()
+        compose.onNodeWithText(model.id).assertIsDisplayed()
+        compose.onNodeWithTag("chat-screen").assertDoesNotExist()
+        compose.onNodeWithTag("chat-exit").assertDoesNotExist()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText(model.id).assertIsDisplayed()
+        pressBack()
+        card.assertIsDisplayed()
+        assertEquals(anchor, card.fetchSemanticsNode().boundsInRoot)
+        assertEquals(0, closes.get())
+
+        card.performClick()
+        compose.onNodeWithTag("assistant-detail-back").performClick()
+        card.assertIsDisplayed()
+        compose.onNodeWithTag("chat-back").performClick()
+        compose.onNodeWithTag("nav-settings").assertIsSelected()
+        assertEquals(1, closes.get())
+    }
+
     @Test fun assistantRouteKeepsBottomBarGeometryWhileMorphingAndRestoring() {
         compose.setContent { Content() }
         val navCapsule = compose.onNodeWithTag("glass-navigation-capsule").fetchSemanticsNode().boundsInRoot
@@ -141,7 +189,7 @@ class ChatNavigationTest {
         } }
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelAtlasScaffold(chatContent = { padding, visible, onBack ->
+                ModelAtlasScaffold(chatContent = { padding, visible, onBack, _ ->
                     list = rememberLazyListState()
                     ChatScreen(ChatUiState(modelId = "example-model", turns = turns),
                         bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, listState = list)
@@ -313,7 +361,7 @@ class ChatNavigationTest {
         } }
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelAtlasScaffold(chatContent = { padding, visible, onBack ->
+                ModelAtlasScaffold(chatContent = { padding, visible, onBack, _ ->
                     list = rememberLazyListState()
                     ChatScreen(ChatUiState(modelId = "model", turns = turns), bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, listState = list)
                 }) { _, _, _ -> }
@@ -367,7 +415,7 @@ class ChatNavigationTest {
         lateinit var closeRoute: () -> Unit
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelAtlasScaffold(chatContent = { _, _, onBack ->
+                ModelAtlasScaffold(chatContent = { _, _, onBack, _ ->
                     closeRoute = onBack
                     Box(Modifier.fillMaxSize()) {
                         Button(onClick = { clicks++ }, modifier = Modifier.testTag("route-exit-action")) { Text("测试操作") }
@@ -412,7 +460,7 @@ class ChatNavigationTest {
                     onChatSend = vm::send,
                     onChatStop = vm::stop,
                     onChatClosed = vm::stop,
-                    chatContent = { padding, visible, onBack ->
+                    chatContent = { padding, visible, onBack, _ ->
                         ChatRoute(bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, viewModel = vm)
                     },
                 ) { _, _, _ -> }
@@ -511,7 +559,7 @@ class ChatNavigationTest {
                         val chat = ChatUiState(modelId = "model", input = "第一行\n第二行")
                         ModelAtlasScaffold(
                             chatUiState = rememberUpdatedState(chat),
-                            chatContent = { padding, visible, onBack ->
+                            chatContent = { padding, visible, onBack, _ ->
                                 ChatScreen(chat, bottomOverlayPadding = padding, isVisible = visible, onBack = onBack)
                             },
                         ) { _, _, _ -> }
@@ -539,7 +587,7 @@ class ChatNavigationTest {
             ) {
                 ModelAtlasScaffold(
                     chatUiState = rememberUpdatedState(chat),
-                    chatContent = { padding, visible, onBack ->
+                    chatContent = { padding, visible, onBack, _ ->
                         ChatScreen(chat, bottomOverlayPadding = padding, isVisible = visible, onBack = onBack)
                     },
                 ) { _, _, _ -> }
@@ -628,7 +676,7 @@ class ChatNavigationTest {
                 chatUiState = latestChat,
                 onChatInput = setInput,
                 onChatClosed = { onVisibility(false) },
-                chatContent = { padding, visible, onBack ->
+                chatContent = { padding, visible, onBack, _ ->
                     LaunchedEffect(visible) { onVisibility(visible) }
                     ChatScreen(chat, bottomOverlayPadding = padding, isVisible = visible, onBack = onBack)
                 },

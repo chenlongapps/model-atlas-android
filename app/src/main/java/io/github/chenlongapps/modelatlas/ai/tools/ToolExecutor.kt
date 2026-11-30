@@ -21,7 +21,11 @@ internal class ToolExecutor @Inject constructor(
 ) {
     val definitions get() = registry.definitions
 
-    suspend fun execute(call: LlmToolCall, onStart: (ToolInvocation) -> Unit): ToolResult {
+    suspend fun execute(
+        call: LlmToolCall,
+        session: ToolSession = ToolSession(),
+        onStart: (ToolInvocation) -> Unit,
+    ): ToolResult {
         val tool = registry[call.name]
         val arguments = tool?.let { validate(it, call.arguments) }
         val summary = arguments?.map { (key, value) ->
@@ -37,14 +41,19 @@ internal class ToolExecutor @Inject constructor(
         if (tool == null) return ToolResult.Failure(ToolError.UNKNOWN_TOOL)
         if (arguments == null) return ToolResult.Failure(ToolError.INVALID_ARGUMENTS)
         return try {
-            withTimeoutOrNull(TOOL_TIMEOUT_MILLIS) {
+            val result = withTimeoutOrNull(TOOL_TIMEOUT_MILLIS) {
                 withContext(dispatcher) {
-                    val result = tool.execute(arguments)
+                    val raw = tool.execute(arguments, session)
+                    val result = if (raw is ToolResult.Success) {
+                        raw.copy(dataRef = session.referenceFor(raw.displayData))
+                    } else raw
                     if (result.toContent().encodeToByteArray().size > MAX_RESULT_BYTES) {
                         ToolResult.Failure(ToolError.RESULT_TOO_LARGE)
                     } else result
                 }
             } ?: ToolResult.Failure(ToolError.TIMEOUT)
+            session.record(result)
+            result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

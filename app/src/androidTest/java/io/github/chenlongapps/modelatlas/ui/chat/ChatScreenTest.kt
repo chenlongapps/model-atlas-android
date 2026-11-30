@@ -79,6 +79,7 @@ import io.github.chenlongapps.modelatlas.ai.tools.ToolParameter
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
 import io.github.chenlongapps.modelatlas.ai.tools.ToolExecutor
 import io.github.chenlongapps.modelatlas.ai.tools.ToolRegistry
+import io.github.chenlongapps.modelatlas.ai.tools.ToolSession
 import io.github.chenlongapps.modelatlas.ai.LlmClient
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
@@ -281,7 +282,8 @@ class ChatScreenTest {
                 override val name = call.name
                 override val description = call.name
                 override val parameters = mapOf(field to ToolParameter.text("Query", 120))
-                override suspend fun execute(arguments: JsonObject): ToolResult = ToolResult.Success(JsonObject(emptyMap()), 1)
+                override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult =
+                    ToolResult.Success(JsonObject(emptyMap()), 1)
             }
         }.toSet()
         show(tools = tools)
@@ -326,7 +328,7 @@ class ChatScreenTest {
         override val name = "search_models"
         override val description = "Local model search"
         override val parameters = mapOf("query" to ToolParameter.text("Search text", 64))
-        override suspend fun execute(arguments: JsonObject): ToolResult {
+        override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {
             if (arguments["query"]?.jsonPrimitive?.content == "wait") awaitCancellation()
             return ToolResult.Success(JsonPrimitive("private-result-data"), count = 8, truncated = true)
         }
@@ -579,7 +581,7 @@ class ChatScreenTest {
                 ModelAtlasTheme(dynamicColor = false) {
                     ModelAtlasScaffold(
                         chatUiState = rememberUpdatedState(state),
-                        chatContent = { padding, visible, onBack ->
+                        chatContent = { padding, visible, onBack, _ ->
                             ChatScreen(state, bottomOverlayPadding = padding, isVisible = visible, onBack = onBack)
                         },
                     ) { _, _, _ -> }
@@ -608,7 +610,7 @@ class ChatScreenTest {
                         onChatInput = vm::setInput,
                         onChatSend = vm::send,
                         onChatStop = vm::stop,
-                        chatContent = { padding, visible, onBack ->
+                        chatContent = { padding, visible, onBack, _ ->
                             ChatRoute(bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, viewModel = vm)
                         },
                     ) { _, _, _ -> }
@@ -733,7 +735,7 @@ class ChatScreenTest {
                     Box(Modifier.size(if (landscape) 640.dp else 320.dp, if (landscape) 320.dp else 600.dp)) {
                         ModelAtlasScaffold(
                             chatUiState = rememberUpdatedState(chat),
-                            chatContent = { padding, visible, onBack ->
+                            chatContent = { padding, visible, onBack, _ ->
                                 ChatScreen(chat, bottomOverlayPadding = padding, isVisible = visible, onBack = onBack)
                             },
                         ) { _, _, _ -> }
@@ -853,7 +855,7 @@ class ChatScreenTest {
                     onChatSend = vm::send,
                     onChatStop = vm::stop,
                     onChatClosed = { exits++; vm.stop() },
-                    chatContent = { padding, visible, onBack ->
+                    chatContent = { padding, visible, onBack, _ ->
                         ChatRoute(bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, viewModel = vm)
                     },
                 ) { _, _, _ -> }

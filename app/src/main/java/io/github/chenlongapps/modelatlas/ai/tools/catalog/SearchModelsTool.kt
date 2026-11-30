@@ -1,15 +1,16 @@
 package io.github.chenlongapps.modelatlas.ai.tools.catalog
 
+import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
 import io.github.chenlongapps.modelatlas.ai.tools.ToolParameter
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
+import io.github.chenlongapps.modelatlas.ai.tools.ToolSession
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.data.model.knownModalityCategories
 import io.github.chenlongapps.modelatlas.data.model.toModalityCategories
 import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
 import javax.inject.Inject
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -31,10 +32,10 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
         "min_output" to ToolParameter.integer("Inclusive minimum output length in tokens.", 0, Long.MAX_VALUE),
         "input_modalities" to ToolParameter.choices("All required input modality categories.", knownModalityCategories),
         "output_modalities" to ToolParameter.choices("All required output modality categories.", knownModalityCategories),
-        "limit" to ToolParameter.integer("Maximum number of returned models. Defaults to 10.", 1, 20),
+        "limit" to catalogLimitParameter,
     )
 
-    override suspend fun execute(arguments: JsonObject): ToolResult {
+    override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {
         val terms = arguments["query"]?.jsonPrimitive?.content?.trim()?.split(Whitespace).orEmpty()
         val lab = arguments["lab"]?.jsonPrimitive?.content?.trim()
         val weights = arguments["open_weights"]?.jsonPrimitive?.boolean
@@ -42,10 +43,10 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
         val minOutput = arguments["min_output"]?.jsonPrimitive?.long
         val inputs = arguments.modalities("input_modalities")
         val outputs = arguments.modalities("output_modalities")
-        val limit = arguments["limit"]?.jsonPrimitive?.long?.toInt() ?: 10
+        val limit = arguments.catalogLimit()
 
         val context = coroutineContext
-        val matches = repository.observeModels().first().filter { model ->
+        val matches = session.models(repository).filter { model ->
             context.ensureActive()
             terms.all { model.name.contains(it, ignoreCase = true) || model.id.contains(it, ignoreCase = true) } &&
                 (lab == null || model.lab.equals(lab, ignoreCase = true)) &&
@@ -56,7 +57,14 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
                 (outputs.isEmpty() || model.outputModalities.toModalityCategories()?.containsAll(outputs) == true)
         }.sortedWith(ModelOrder)
 
-        val rows = matches.take(limit).map { model ->
+        val models = matches.take(limit).map { model ->
+            model.copy(
+                releaseDate = null, license = null, price = null,
+                inputModalities = model.inputModalities.toModalityCategories(),
+                outputModalities = model.outputModalities.toModalityCategories(),
+            )
+        }
+        val rows = models.map { model ->
             SearchRow(
                 id = model.id,
                 name = model.name,
@@ -64,12 +72,15 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
                 openWeights = model.openWeights,
                 context = model.contextLimitTokens,
                 output = model.outputLimitTokens,
-                inputModalities = model.inputModalities.toModalityCategories(),
-                outputModalities = model.outputModalities.toModalityCategories(),
+                inputModalities = model.inputModalities,
+                outputModalities = model.outputModalities,
             )
         }
         val result = SearchResult(matches.size, rows.size, matches.size > rows.size, rows)
-        return ToolResult.Success(Json.encodeToJsonElement(SearchResult.serializer(), result), result.total, result.truncated)
+        return ToolResult.Success(
+            Json.encodeToJsonElement(SearchResult.serializer(), result), result.total, result.truncated,
+            displayData = AssistantDataComponent.ModelList(models),
+        )
     }
 
     private fun JsonObject.modalities(field: String) = (get(field) as? JsonArray).orEmpty().map { it.jsonPrimitive.content }

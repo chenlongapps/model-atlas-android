@@ -84,8 +84,8 @@ import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.html.HtmlGenerator
 
 @Composable
-internal fun AssistantMarkdown(reply: ChatReply, modifier: Modifier = Modifier) {
-    val markdown by rememberAssistantMarkdown(reply)
+internal fun AssistantMarkdown(text: String, streaming: Boolean, modifier: Modifier = Modifier) {
+    val markdown by rememberAssistantMarkdown(text, streaming)
     // 历史项重新入屏时等后台解析；仅保存高度，避免零高度把长回复内的阅读偏移截断。
     var measuredHeight by rememberSaveable { mutableIntStateOf(0) }
     val scheme = MaterialTheme.colorScheme
@@ -94,7 +94,7 @@ internal fun AssistantMarkdown(reply: ChatReply, modifier: Modifier = Modifier) 
     val body = type.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp)
     val uriHandler = LocalUriHandler.current
     val safeUriHandler = remember(uriHandler) { assistantUriHandler(uriHandler) }
-    val highlightCode = reply.status != ChatReplyStatus.STREAMING
+    val highlightCode = !streaming
     val components = remember(highlightCode) {
         markdownComponents(
             codeFence = { AssistantCodeBlock(it.node, it.content, it.typography.code, highlightCode) },
@@ -184,7 +184,7 @@ internal fun AssistantMarkdown(reply: ChatReply, modifier: Modifier = Modifier) 
                         }
                     }
                 },
-                error = { Text(reply.text, modifier = it.onSizeChanged { size -> measuredHeight = size.height }, style = body) },
+                error = { Text(text, modifier = it.onSizeChanged { size -> measuredHeight = size.height }, style = body) },
             )
         }
     }
@@ -201,29 +201,31 @@ private val AssistantAnnotator = markdownAnnotator(markdownAnnotatorConfig(eolAs
     true
 }
 
+private data class MarkdownSnapshot(val text: String, val streaming: Boolean)
+
 @Composable
-private fun rememberAssistantMarkdown(reply: ChatReply): androidx.compose.runtime.State<State> {
-    val latest by rememberUpdatedState(reply)
+private fun rememberAssistantMarkdown(text: String, isStreaming: Boolean): androidx.compose.runtime.State<State> {
+    val latest by rememberUpdatedState(MarkdownSnapshot(text, isStreaming))
     var reset by remember { mutableIntStateOf(0) }
     val streaming = key(reset) { rememberStreamingMarkdownState(flavour = AssistantMarkdownFlavour) }
     val result = remember { mutableStateOf<State>(State.Loading()) }
     LaunchedEffect(streaming) {
         var appended = ""
-        var rendered: ChatReply? = null
+        var rendered: MarkdownSnapshot? = null
         var streamFailed = false
         var links = emptyMap<String, String?>()
         var linkHandler = SnapshotLinks(links)
         snapshotFlow { latest }.collect { observed ->
             if (observed == rendered) return@collect
             // 合并一小段时间内的快照；不取消在途解析，慢解析期间的新快照也自然合并。
-            if (observed.status == ChatReplyStatus.STREAMING && appended.isNotEmpty()) delay(StreamBatchMillis)
+            if (observed.streaming && appended.isNotEmpty()) delay(StreamBatchMillis)
             val current = latest
             if (current == rendered) return@collect
-            val text = current.text
-            if (current.status != ChatReplyStatus.STREAMING) {
+            val (text, streamingActive) = current
+            if (!streamingActive) {
                 val final = withContext(Dispatchers.Default) { parseMarkdown(text, flavour = AssistantMarkdownFlavour) }
                 if (latest == current) result.value = final
-            } else if (rendered?.status?.let { it != ChatReplyStatus.STREAMING } == true) {
+            } else if (rendered?.streaming == false) {
                 result.value = State.Loading()
                 reset++
                 return@collect

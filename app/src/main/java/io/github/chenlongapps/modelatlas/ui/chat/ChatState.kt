@@ -3,6 +3,7 @@ package io.github.chenlongapps.modelatlas.ui.chat
 import io.github.chenlongapps.modelatlas.ai.LlmConfigField
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatExchange
+import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolInvocation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,14 +22,24 @@ internal data class ChatToolActivity(
     val error: ToolError? = null,
 )
 
+internal sealed interface ChatContentBlock {
+    data class Markdown(val text: String) : ChatContentBlock
+    data class Data(val component: AssistantDataComponent) : ChatContentBlock
+}
+
 internal data class ChatReply(
-    val text: String = "",
+    val blocks: List<ChatContentBlock> = emptyList(),
     val status: ChatReplyStatus = ChatReplyStatus.WAITING,
     val error: ChatError? = null,
     val httpStatus: Int? = null,
     val finishReason: String? = null,
     val tools: List<ChatToolActivity> = emptyList(),
-)
+) {
+    constructor(text: String, status: ChatReplyStatus, error: ChatError? = null, tools: List<ChatToolActivity> = emptyList()) :
+        this(if (text.isEmpty()) emptyList() else listOf(ChatContentBlock.Markdown(text)), status, error, tools = tools)
+
+    val text: String get() = blocks.filterIsInstance<ChatContentBlock.Markdown>().joinToString("\n\n") { it.text }
+}
 
 /** 稳定条目；增量仅更新当前回复，避免逐 token 复制整个历史列表。 */
 internal class ChatTurn(val id: Long, val user: String) {

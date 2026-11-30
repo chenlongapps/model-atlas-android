@@ -1,5 +1,6 @@
 package io.github.chenlongapps.modelatlas.ai.tools.catalog
 
+import io.github.chenlongapps.modelatlas.ai.tools.MAX_CATALOG_ROWS
 import io.github.chenlongapps.modelatlas.ai.tools.ToolParameter
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
 import kotlinx.serialization.json.JsonArray
@@ -18,7 +19,7 @@ internal val canonicalModelIdParameter = ToolParameter.text(
 )
 internal val benchmarkParameter = ToolParameter.text("Benchmark definition ID or full benchmark name.", 256)
 internal val catalogLimitParameter = ToolParameter.integer(
-    "Maximum number of returned rows. Defaults to $DEFAULT_LIMIT.", 1, 20,
+    "Maximum number of returned rows. Defaults to $DEFAULT_LIMIT.", 1, MAX_CATALOG_ROWS.toLong(),
 )
 
 internal fun JsonObject.textArgument(key: String) = get(key)?.jsonPrimitive?.content?.trim()

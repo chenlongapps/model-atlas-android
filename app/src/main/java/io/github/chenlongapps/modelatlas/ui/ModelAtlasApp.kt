@@ -150,8 +150,15 @@ fun ModelAtlasApp(
         onChatInput = chatViewModel::setInput,
         onChatSend = chatViewModel::send,
         onChatStop = chatViewModel::stop,
-        chatContent = { padding, visible, onBack ->
-            ChatRoute(bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, viewModel = chatViewModel)
+        chatContent = { padding, visible, onBack, onOpenModel ->
+            ChatRoute(bottomOverlayPadding = padding, isVisible = visible, onBack = onBack,
+                onOpenModel = onOpenModel, viewModel = chatViewModel)
+        },
+        assistantDetailContent = { id, onBack ->
+            ModelDetailRoute(id, onBack,
+                viewModel = hiltViewModel(key = "assistant-model-detail"),
+                favoriteViewModel = hiltViewModel(key = "assistant-model-favorite"),
+            )
         },
         onChatClosed = chatViewModel::stop,
         debugContent = { isVisible, onBack, onOpen -> DebugFeature.Content(isVisible, onBack, onOpen) },
@@ -192,9 +199,10 @@ internal fun ModelAtlasScaffold(
     appearanceContent: @Composable (onBack: () -> Unit) -> Unit = { onBack ->
         AppearanceScreen(AppearanceUiState(isLoading = false, startupComplete = true), onBack)
     },
-    chatContent: @Composable (bottomOverlayPadding: Dp, isVisible: Boolean, onBack: () -> Unit) -> Unit = { padding, visible, onBack ->
-        ChatScreen(ChatUiState(), bottomOverlayPadding = padding, isVisible = visible, onBack = onBack)
+    chatContent: @Composable (Dp, Boolean, () -> Unit, (String) -> Unit) -> Unit = { padding, visible, onBack, onOpenModel ->
+        ChatScreen(ChatUiState(), bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, onOpenModel = onOpenModel)
     },
+    assistantDetailContent: @Composable (modelId: String, onBack: () -> Unit) -> Unit = detailContent,
     chatUiState: State<ChatUiState> = remember { mutableStateOf(ChatUiState()) },
     onChatInput: (String) -> Unit = {},
     onChatSend: () -> Unit = {},
@@ -244,7 +252,8 @@ internal fun ModelAtlasScaffold(
         canReturnFromComposer = { chatUiState.value.canReturnFromComposer },
         sampleNavigationBackdrop = { sampleNavigationBackdrop },
         revealAnchor = { actionAnchor },
-        chatContent = { visible, onBack -> chatContent(chatBarHeight.dp + 32.dp, visible, onBack) },
+        chatContent = { visible, onBack, onOpenModel -> chatContent(chatBarHeight.dp + 32.dp, visible, onBack, onOpenModel) },
+        modelDetailContent = assistantDetailContent,
         mainContent = { isActive ->
             MainAtlasScaffold(
                 isActive = isActive,

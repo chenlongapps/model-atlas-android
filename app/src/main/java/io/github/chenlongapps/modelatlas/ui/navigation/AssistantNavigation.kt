@@ -72,8 +72,11 @@ private data object MainDestination : NavKey
 @Serializable
 private data object AssistantDestination : NavKey
 
+@Serializable
+private data class AssistantModelDestination(val modelId: String) : NavKey
+
 /**
- * 只管理主界面与助手的独立路由，不接管既有详情／榜单共享转场。
+ * 管理助手入口和由回复打开的详情；Main 内部保留既有共享转场。
  * 共享底栏绘制在 NavDisplay 之外，路由切换时容器不会重建或闪烁。
  */
 @Composable
@@ -84,7 +87,8 @@ internal fun AssistantNavigation(
     sampleNavigationBackdrop: () -> Boolean,
     revealAnchor: () -> AssistantRevealAnchor?,
     mainContent: @Composable (isActive: Boolean) -> Unit,
-    chatContent: @Composable (isVisible: Boolean, onBack: () -> Unit) -> Unit,
+    chatContent: @Composable (isVisible: Boolean, onBack: () -> Unit, onOpenModel: (String) -> Unit) -> Unit,
+    modelDetailContent: @Composable (modelId: String, onBack: () -> Unit) -> Unit,
     bottomBar: @Composable BoxScope.(
         isChatOpen: Boolean,
         chatOnStack: Boolean,
@@ -102,17 +106,22 @@ internal fun AssistantNavigation(
         return
     }
     val backStack = rememberNavBackStack(MainDestination)
-    val chatOnStack = backStack.last() == AssistantDestination
-    val activeBackdrop = backdrop.takeIf { chatOnStack || sampleNavigationBackdrop() }
+    val destination = backStack.last()
+    val chatOnStack = destination != MainDestination
+    val detailVisible = destination is AssistantModelDestination
+    val activeBackdrop = backdrop.takeIf { !detailVisible && (chatOnStack || sampleNavigationBackdrop()) }
     // 只保存已确认的退出意图，不保存入场或手势进度。重建时停在对应端点。
     var closing by rememberSaveable { mutableStateOf(false) }
     val reveal = remember { AssistantReveal(chatOnStack, closing) }
-    val chatVisible = chatOnStack && !closing
+    val chatVisible = destination == AssistantDestination && !closing
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val view = LocalView.current
     // 弹出助手路由后仍保留阅读／跟随位置；不存对话、草稿或配置。
     val chatReadingState = rememberSaveableStateHolder()
+    val closeModel: () -> Unit = {
+        if (backStack.last() is AssistantModelDestination) backStack.removeAt(backStack.lastIndex)
+    }
     val closeChat: () -> Unit = {
         if (backStack.last() == AssistantDestination && !closing) {
             closing = true
@@ -142,7 +151,13 @@ internal fun AssistantNavigation(
     val currentBackground by rememberUpdatedState(background)
     val latestChatContent by rememberUpdatedState(chatContent)
     val latestMainContent by rememberUpdatedState(mainContent)
+    val latestDetailContent by rememberUpdatedState(modelDetailContent)
     val latestCloseChat by rememberUpdatedState(closeChat)
+    val openModel: (String) -> Unit = { id ->
+        if (backStack.last() == AssistantDestination && !closing && reveal.phase != RevealPhase.Dragging) {
+            backStack.add(AssistantModelDestination(id))
+        }
+    }
     val entries = rememberDecoratedNavEntries(
         backStack = backStack,
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
@@ -162,7 +177,7 @@ internal fun AssistantNavigation(
                         .then(if (!visible) Modifier.focusProperties { canFocus = false }.clearAndSetSemantics {} else Modifier),
                 ) {
                     chatReadingState.SaveableStateProvider("assistant-reading") {
-                        latestChatContent(visible) { latestCloseChat() }
+                        latestChatContent(visible, latestCloseChat, openModel)
                     }
                     if (!visible) Box(Modifier.matchParentSize().pointerInput(Unit) {
                         awaitPointerEventScope {
@@ -171,10 +186,14 @@ internal fun AssistantNavigation(
                     })
                 }
             }
+            entry<AssistantModelDestination> { key ->
+                latestDetailContent(key.modelId, closeModel)
+            }
         },
     )
     val strategies = remember(reveal) { listOf(AssistantSceneStrategy(reveal)) }
-    val scene = rememberSceneState(entries, strategies, onBack = closeChat)
+    val goBack = if (detailVisible) closeModel else closeChat
+    val scene = rememberSceneState(entries, strategies, onBack = goBack)
     val back = rememberNavigationEventState(scene)
     // 使用 Navigation 3 的场景返回处理器；拖动只寻址圆形裁剪，不切到上一场景。
     NavigationBackHandler(
@@ -183,7 +202,7 @@ internal fun AssistantNavigation(
         onBackCancelled = {
             if (reveal.phase == RevealPhase.Dragging) reveal.phase = RevealPhase.Restoring
         },
-        onBackCompleted = closeChat,
+        onBackCompleted = goBack,
     )
     LaunchedEffect(back) {
         snapshotFlow { back.transitionState }.collect { state ->
@@ -204,7 +223,7 @@ internal fun AssistantNavigation(
             transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
             popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
         )
-        bottomBar(chatVisible, chatOnStack, {
+        if (!detailVisible) bottomBar(chatVisible, chatOnStack, {
             // 读取实时方向，两个点击落在同一次重组前也能反转；预测性返回独占进度。
             if (back.transitionState !is NavigationEventTransitionState.InProgress) {
                 when {
@@ -230,12 +249,14 @@ private data class AssistantScene(
     override val content: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize()) {
             val chat = entries.getOrNull(1)
+            val detail = entries.getOrNull(2)
             Box(Modifier.fillMaxSize().drawWithContent {
-                if (chat == null || reveal.progress < 1f) drawContent()
+                if (detail == null && (chat == null || reveal.progress < 1f)) drawContent()
             }) {
                 entries.first().Content()
             }
-            chat?.Content()
+            // 保存助手的阅读状态；详情全屏覆盖时不组合聊天或输入栏。
+            (detail ?: chat)?.Content()
         }
     }
 }

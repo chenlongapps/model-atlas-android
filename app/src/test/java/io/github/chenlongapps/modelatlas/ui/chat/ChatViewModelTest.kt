@@ -18,6 +18,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmMessage
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmRole
+import io.github.chenlongapps.modelatlas.ai.LlmToolCall
 import io.github.chenlongapps.modelatlas.ai.LlmUsage
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
@@ -34,6 +35,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.TestScope
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -103,6 +107,53 @@ class ChatViewModelTest {
         runCurrent()
         assertEquals("普通回复", reply(vm).text)
         assertEquals(ChatReplyStatus.COMPLETE, reply(vm).status)
+        assertEquals(1, vm.uiState.value.turns.size)
+    }
+
+    @Test fun nativeBlocksAreOrderedStableAndKeptOnStopButReferencesExpireOnRetry() = runTest {
+        val catalog = FakeToolCatalog()
+        val vm = create(executor = catalogExecutor(catalog))
+        send(vm)
+        client.call(LlmToolCall("query", "search_models", """{"limit":1}"""))
+        runCurrent()
+        val dataRef = Json.parseToJsonElement(client.requests.last().messages.last().content!!)
+            .jsonObject.getValue("data_ref").jsonPrimitive.content
+        val show = LlmToolCall("show", "show_data", """{"component_type":"model_list","data_refs":["$dataRef"]}""")
+        client.delta("引言")
+        client.channel.send(LlmChunk(finishReason = "tool_calls", toolCalls = listOf(show)))
+        runCurrent()
+        assertEquals(listOf(ChatContentBlock.Markdown("引言")), reply(vm).blocks)
+        client.finish()
+        runCurrent()
+        val firstBlocks = reply(vm).blocks
+        assertEquals(2, firstBlocks.size)
+        assertTrue(firstBlocks.last() is ChatContentBlock.Data)
+        client.delta("中间")
+        client.call(show.copy(id = "show-again"))
+        runCurrent()
+        val secondBlocks = reply(vm).blocks
+        assertEquals(ChatContentBlock.Markdown("中间"), secondBlocks[2])
+        assertTrue(secondBlocks[3] is ChatContentBlock.Data)
+        assertSame(firstBlocks[1], secondBlocks[1])
+        client.delta("结尾")
+        runCurrent()
+        assertEquals(ChatContentBlock.Markdown("结尾"), reply(vm).blocks.last())
+        assertSame(secondBlocks[3], reply(vm).blocks[3])
+        assertEquals(1, reply(vm).tools.size)
+        assertEquals(1, catalog.searches)
+
+        vm.stop(); runCurrent()
+        assertEquals(5, reply(vm).blocks.size)
+        assertEquals(ChatReplyStatus.STOPPED, reply(vm).status)
+        vm.retry(); runCurrent()
+        assertTrue(reply(vm).blocks.isEmpty())
+        client.call(show)
+        runCurrent()
+        assertTrue(client.requests.last().messages.last().content!!.contains("invalid_data_reference"))
+        client.delta("文字回退")
+        client.finish()
+        runCurrent()
+        assertEquals(listOf(ChatContentBlock.Markdown("文字回退")), reply(vm).blocks)
         assertEquals(1, vm.uiState.value.turns.size)
     }
 
@@ -503,6 +554,10 @@ class ChatViewModelTest {
             try { for (chunk in input) emit(chunk) } finally { active--; released++; input.cancel() }
         }
         suspend fun delta(text: String) { channel.send(LlmChunk(text)) }
+        suspend fun call(call: LlmToolCall) {
+            channel.send(LlmChunk(finishReason = "tool_calls", toolCalls = listOf(call)))
+            finish()
+        }
         fun finish() { channel.close() }
     }
 }

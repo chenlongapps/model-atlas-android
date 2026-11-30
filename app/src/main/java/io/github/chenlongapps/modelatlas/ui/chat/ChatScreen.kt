@@ -53,6 +53,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -152,6 +153,7 @@ internal fun ChatScreen(
     listState: LazyListState = rememberLazyListState(),
     onEditCatalogTools: (Boolean) -> Unit = {},
     onUsePlainChat: () -> Unit = {},
+    onOpenModel: ((String) -> Unit)? = null,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -199,6 +201,9 @@ internal fun ChatScreen(
     val title = stringResource(R.string.chat_title)
     val background = MaterialTheme.colorScheme.surfaceContainerLowest
     val openConfig = { focus.clearFocus(); keyboard?.hide(); onOpenConfig() }
+    val openModel = onOpenModel?.takeIf { isVisible }?.let { open ->
+        { id: String -> focus.clearFocus(); keyboard?.hide(); open(id) }
+    }
     val navigateBack: (() -> Unit)? = onBack?.let { back ->
         {
             // 点击可能早于 IME inset 引起的重组，按此时的窗口状态决定是否退页。
@@ -251,7 +256,7 @@ internal fun ChatScreen(
                         ChatTurnContent(
                             turn, canRetry = isVisible && turn === uiState.turns.lastOrNull() && uiState.canStartRequest,
                             onRetry = onRetry, interactive = isVisible, catalogToolsEnabled = uiState.catalogToolsEnabled,
-                            onUsePlainChat = onUsePlainChat,
+                            onUsePlainChat = onUsePlainChat, onOpenModel = openModel,
                         )
                     }
                     if (uiState.turns.isEmpty()) item(key = "welcome") {
@@ -485,6 +490,7 @@ private fun ChatTurnContent(
     interactive: Boolean,
     catalogToolsEnabled: Boolean,
     onUsePlainChat: () -> Unit,
+    onOpenModel: ((String) -> Unit)?,
 ) {
     val reply by turn.reply.collectAsStateWithLifecycle()
     val showRetry = canRetry && (reply.status == ChatReplyStatus.FAILED || reply.status == ChatReplyStatus.STOPPED)
@@ -497,13 +503,26 @@ private fun ChatTurnContent(
                     modifier = Modifier.testTag("chat-tool-group-${turn.id}"),
                 )
             }
-            if (reply.text.isNotEmpty()) {
-                AssistantMarkdown(reply, modifier = Modifier.testTag("chat-reply-${turn.id}"))
+            val blocks = reply.blocks
+            if (blocks.isNotEmpty()) {
+                Column(Modifier.testTag("chat-reply-${turn.id}"), verticalArrangement = Arrangement.spacedBy(chatTurnSpacing)) {
+                    blocks.forEachIndexed { index, block ->
+                        // 位置只追加；将组件与仍在增长的 Markdown 隔离。
+                        key(index) {
+                            when (block) {
+                                is ChatContentBlock.Markdown -> AssistantMarkdown(
+                                    block.text, streaming = index == blocks.lastIndex && reply.status == ChatReplyStatus.STREAMING,
+                                )
+                                is ChatContentBlock.Data -> AssistantDataRenderer(block.component, onOpenModel)
+                            }
+                        }
+                    }
+                }
             }
             val toolRunning = reply.tools.lastOrNull()?.status == ChatToolStatus.RUNNING
             val showPlainChat = showRetry && catalogToolsEnabled && reply.error == ChatError.TOOLS_UNSUPPORTED
             if (!toolRunning && reply.status != ChatReplyStatus.STREAMING &&
-                (reply.status != ChatReplyStatus.COMPLETE || reply.text.isEmpty())
+                (reply.status != ChatReplyStatus.COMPLETE || blocks.isEmpty())
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ChatReplyStatusNotice(reply, catalogToolsEnabled)

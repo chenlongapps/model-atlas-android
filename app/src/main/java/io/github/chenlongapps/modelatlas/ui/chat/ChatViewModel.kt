@@ -217,8 +217,20 @@ internal class ChatViewModel @Inject constructor(
                     val reply = turn.reply.value
                     when (event) {
                         is ChatEvent.TextDelta -> {
+                            val blocks = reply.blocks
+                            val prefix = if (blocks.lastOrNull() is ChatContentBlock.Markdown) blocks.dropLast(1) else blocks
                             text.append(event.text)
-                            turn.update(reply.copy(text = text.toString(), status = ChatReplyStatus.STREAMING))
+                            turn.update(reply.copy(
+                                blocks = prefix + ChatContentBlock.Markdown(text.toString()),
+                                status = ChatReplyStatus.STREAMING,
+                            ))
+                        }
+                        is ChatEvent.DataComponent -> {
+                            text.clear()
+                            turn.update(reply.copy(
+                                blocks = reply.blocks + ChatContentBlock.Data(event.component),
+                                status = ChatReplyStatus.STREAMING,
+                            ))
                         }
                         is ChatEvent.ToolStarted -> turn.update(reply.copy(tools = reply.tools + ChatToolActivity(event.invocation)))
                         is ChatEvent.ToolFinished -> turn.update(reply.finishTool(event.result))
@@ -264,6 +276,7 @@ private fun ChatReply.finishTool(result: ToolResult): ChatReply {
     val completed = when (result) {
         is ToolResult.Success -> running.copy(status = ChatToolStatus.SUCCEEDED, count = result.count, truncated = result.truncated)
         is ToolResult.Failure -> running.copy(status = ChatToolStatus.FAILED, error = result.error)
+        is ToolResult.Displayed -> running.copy(status = ChatToolStatus.SUCCEEDED, count = result.rows, truncated = result.truncated)
     }
     return copy(tools = tools.dropLast(1) + completed)
 }

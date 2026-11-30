@@ -1,13 +1,14 @@
 package io.github.chenlongapps.modelatlas.ai.tools.catalog
 
+import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolParameter
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
+import io.github.chenlongapps.modelatlas.ai.tools.ToolSession
 import io.github.chenlongapps.modelatlas.data.model.toModalityCategories
 import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
 import javax.inject.Inject
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -21,9 +22,9 @@ internal class GetModelDetailTool @Inject constructor(private val repository: Mo
         "id" to ToolParameter.text("Exact canonical model ID from search_models, including its lab prefix when present.", 256, required = true),
     )
 
-    override suspend fun execute(arguments: JsonObject): ToolResult {
+    override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {
         val id = arguments.getValue("id").jsonPrimitive.content.trim()
-        val detail = repository.observeModelDetail(id, reconcileBenchmarks = false).first()
+        val detail = session.detail(repository, id)
             ?: return ToolResult.Failure(ToolError.NOT_FOUND)
 
         val metadata = detail.metadata
@@ -60,7 +61,16 @@ internal class GetModelDetailTool @Inject constructor(private val repository: Mo
                 )
             },
         )
-        return ToolResult.Success(Json.encodeToJsonElement(DetailResult.serializer(), result))
+        return ToolResult.Success(
+            Json.encodeToJsonElement(DetailResult.serializer(), result),
+            displayData = AssistantDataComponent.ModelDetail(
+                detail.id, detail.name, metadata.copy(
+                    description = null, sourceLastUpdated = null,
+                    inputModalities = result.inputModalities, outputModalities = result.outputModalities,
+                ),
+                detail.license, detail.parameters?.copy(sources = null, notes = null, components = null),
+            ),
+        )
     }
 }
 

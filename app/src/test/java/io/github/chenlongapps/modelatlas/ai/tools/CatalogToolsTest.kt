@@ -108,7 +108,7 @@ class CatalogToolsTest {
 
     @Test fun rejectsUnknownToolsAndInvalidInputsBeforeReadingAndKeepsFreeTextOutOfUi() = runTest {
         val invocations = mutableListOf<ToolInvocation>()
-        val unknown = executor.execute(LlmToolCall("secret-id", "secret-tool", "{}"), { invocations += it })
+        val unknown = executor.execute(LlmToolCall("secret-id", "secret-tool", "{}")) { invocations += it }
         assertEquals(ToolResult.Failure(ToolError.UNKNOWN_TOOL), unknown)
         assertEquals(ToolInvocation(null), invocations.single())
         for (raw in listOf(
@@ -119,13 +119,13 @@ class CatalogToolsTest {
             " ".repeat(4_097) + "{}",
         )) {
             assertEquals(raw.take(80), ToolResult.Failure(ToolError.INVALID_ARGUMENTS),
-                executor.execute(LlmToolCall("x", "search_models", raw), { invocations += it }))
+                executor.execute(LlmToolCall("x", "search_models", raw)) { invocations += it })
         }
         assertEquals(ToolResult.Failure(ToolError.INVALID_ARGUMENTS),
-            executor.execute(LlmToolCall("x", "get_model_detail", "{}"), { invocations += it }))
+            executor.execute(LlmToolCall("x", "get_model_detail", "{}")) { invocations += it })
         assertEquals(0, catalog.searches)
         assertEquals(0, catalog.detailReads)
-        executor.execute(LlmToolCall("secret-id", "search_models", """{"query":"secret","min_context":1024}"""), { invocations += it })
+        executor.execute(LlmToolCall("secret-id", "search_models", """{"query":"secret","min_context":1024}""")) { invocations += it }
         assertEquals(ToolInvocation("search_models", listOf(ToolArgumentSummary("query", null), ToolArgumentSummary("min_context", "1024"))),
             invocations.last())
     }
@@ -243,7 +243,7 @@ class CatalogToolsTest {
 internal fun catalogExecutor(catalog: ModelRepository, benchmarks: BenchmarkRepository = FakeToolBenchmarks()) =
     ToolExecutor(ToolRegistry(setOf(
         SearchModelsTool(catalog), GetModelDetailTool(catalog), GetModelBenchmarksTool(catalog),
-        GetBenchmarkRankingTool(benchmarks), GetModelPricesTool(catalog),
+        GetBenchmarkRankingTool(benchmarks), GetModelPricesTool(catalog), ShowDataTool(),
     )), Dispatchers.Unconfined)
 
 internal class FakeToolBenchmarks : BenchmarkRepository {

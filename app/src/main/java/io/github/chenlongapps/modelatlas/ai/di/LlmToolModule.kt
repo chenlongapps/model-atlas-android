@@ -6,6 +6,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
+import io.github.chenlongapps.modelatlas.ai.tools.ShowDataTool
 import io.github.chenlongapps.modelatlas.ai.tools.catalog.GetBenchmarkRankingTool
 import io.github.chenlongapps.modelatlas.ai.tools.catalog.GetModelBenchmarksTool
 import io.github.chenlongapps.modelatlas.ai.tools.catalog.GetModelDetailTool
@@ -29,4 +30,7 @@ internal abstract class LlmToolModule {
 
     @Binds @IntoSet
     abstract fun getModelPrices(tool: GetModelPricesTool): LlmTool
+
+    @Binds @IntoSet
+    abstract fun showData(tool: ShowDataTool): LlmTool
 }

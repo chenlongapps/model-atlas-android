@@ -50,6 +50,7 @@ internal fun ModelCard(
     modifier: Modifier = Modifier,
     onOpenDetail: (() -> Unit)? = null,
     isFavorite: Boolean = false,
+    showCatalogExtras: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     Card(
@@ -79,13 +80,15 @@ internal fun ModelCard(
                         modifier = Modifier.size(18.dp).testTag("model-favorite:${model.id}"), tint = colors.primary)
                 }
             }
-            ModelCoreMetrics(model.releaseDate, model.contextLimitTokens, model.outputLimitTokens)
+            ModelCoreMetrics(model.releaseDate, model.contextLimitTokens, model.outputLimitTokens, showReleaseDate = showCatalogExtras)
             ModelModalities(model.inputModalities, model.outputModalities)
-            HorizontalDivider(
-                modifier = Modifier.testTag("model-price-divider"),
-                color = colors.outlineVariant.copy(alpha = 0.5f),
-            )
-            PriceSection(model.price)
+            if (showCatalogExtras) {
+                HorizontalDivider(
+                    modifier = Modifier.testTag("model-price-divider"),
+                    color = colors.outlineVariant.copy(alpha = 0.5f),
+                )
+                PriceSection(model.price)
+            }
         }
     }
 }

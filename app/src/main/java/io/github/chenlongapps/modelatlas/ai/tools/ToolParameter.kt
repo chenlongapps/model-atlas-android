@@ -19,6 +19,7 @@ internal class ToolParameter private constructor(
 ) {
     companion object {
         private val IntegerLiteral = Regex("-?(0|[1-9][0-9]*)")
+        private val DataReference = Regex("data_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
         fun text(description: String, maxLength: Int, required: Boolean = false) = ToolParameter(buildJsonObject {
             put("type", "string")
@@ -59,6 +60,29 @@ internal class ToolParameter private constructor(
         }, showValue = true) { value ->
             value is JsonArray && value.size <= options.size && value.distinct().size == value.size &&
                 value.all { it is JsonPrimitive && it.isString && it.content in options }
+        }
+
+        fun choice(description: String, options: List<String>) = ToolParameter(buildJsonObject {
+            put("type", "string")
+            put("description", description)
+            put("enum", buildJsonArray { options.forEach { add(it) } })
+        }, required = true) { value ->
+            value is JsonPrimitive && value.isString && value.content in options
+        }
+
+        fun references(max: Int) = ToolParameter(buildJsonObject {
+            put("type", "array")
+            put("description", "Ordered data_ref values from earlier tool results in this turn.")
+            put("minItems", 1)
+            put("maxItems", max)
+            put("uniqueItems", true)
+            put("items", buildJsonObject {
+                put("type", "string")
+                put("pattern", "^${DataReference.pattern}$")
+            })
+        }, required = true) { value ->
+            value is JsonArray && value.size in 1..max && value.distinct().size == value.size &&
+                value.all { it is JsonPrimitive && it.isString && DataReference.matches(it.content) }
         }
     }
 }

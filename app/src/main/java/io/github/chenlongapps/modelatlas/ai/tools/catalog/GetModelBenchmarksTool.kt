@@ -1,12 +1,14 @@
 package io.github.chenlongapps.modelatlas.ai.tools.catalog
 
+import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
+import io.github.chenlongapps.modelatlas.ai.tools.BenchmarkScoreRow
 import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
+import io.github.chenlongapps.modelatlas.ai.tools.ToolSession
 import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
 import javax.inject.Inject
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -20,9 +22,9 @@ internal class GetModelBenchmarksTool @Inject constructor(private val repository
         "limit" to catalogLimitParameter,
     )
 
-    override suspend fun execute(arguments: JsonObject): ToolResult {
+    override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {
         val id = requireNotNull(arguments.textArgument("id"))
-        val model = repository.observeModelDetail(id, reconcileBenchmarks = false).first()
+        val model = session.detail(repository, id)
             ?: return ToolResult.Failure(ToolError.NOT_FOUND)
         val benchmark = arguments.textArgument("benchmark")
         val scores = model.benchmarks?.let { rows ->
@@ -30,12 +32,17 @@ internal class GetModelBenchmarksTool @Inject constructor(private val repository
                 it.benchmarkId == benchmark || it.name.equals(benchmark, ignoreCase = true)
             }
         }
-        return catalogPage("benchmarks", scores, arguments.catalogLimit(), {
+        val limit = arguments.catalogLimit()
+        return catalogPage("benchmarks", scores, limit, {
             put("id", model.id)
             put("name", model.name)
             put("source", model.source)
             put("fetched_at_epoch_millis", model.fetchedAtEpochMillis)
-        }, ModelBenchmark::toToolRow)
+        }, ModelBenchmark::toToolRow).copy(
+            displayData = AssistantDataComponent.BenchmarkScores(
+                scores.orEmpty().take(limit).map { BenchmarkScoreRow(model.id, model.name, it.copy(description = null)) },
+            ),
+        )
     }
 }
 

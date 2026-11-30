@@ -23,17 +23,34 @@ internal interface LlmTool {
         })
 
     /** 仅接收通过参数规范校验的对象。 */
-    suspend fun execute(arguments: JsonObject): ToolResult
+    suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult
 }
 
 internal sealed interface ToolResult {
-    data class Success(val data: JsonElement, val count: Int? = null, val truncated: Boolean = false) : ToolResult
+    data class Success(
+        val data: JsonElement,
+        val count: Int? = null,
+        val truncated: Boolean = false,
+        val displayData: AssistantDataComponent? = null,
+        val dataRef: String? = null,
+    ) : ToolResult
+    data class Displayed(val component: AssistantDataComponent, val rows: Int, val truncated: Boolean) : ToolResult
     data class Failure(val error: ToolError) : ToolResult
 
     fun toContent(): String = buildJsonObject {
-        put("ok", this@ToolResult is Success)
+        put("ok", this@ToolResult !is Failure)
         when (val result = this@ToolResult) {
-            is Success -> put("data", result.data)
+            is Success -> {
+                put("data", result.data)
+                result.dataRef?.let {
+                    put("data_ref", it)
+                    put("component_type", requireNotNull(result.displayData).type.wireName)
+                }
+            }
+            is Displayed -> put("data", buildJsonObject {
+                put("displayed_rows", result.rows)
+                put("truncated", result.truncated)
+            })
             is Failure -> put("error", buildJsonObject {
                 put("code", result.error.name.lowercase())
                 put("message", result.error.description)
@@ -49,4 +66,7 @@ internal enum class ToolError(val description: String) {
     QUERY_FAILED("The local query failed."),
     TIMEOUT("The local query timed out."),
     RESULT_TOO_LARGE("The result exceeded the size limit. Narrow the query or lower the limit."),
+    INVALID_DATA_REFERENCE("Use data_ref values from successful displayable queries in this turn."),
+    INCOMPATIBLE_DATA("All references must match the requested component_type."),
+    DISPLAY_LIMIT("No more native data components can be inserted in this turn; continue with text."),
 }

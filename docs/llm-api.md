@@ -21,6 +21,16 @@
 - 普通响应直接读取完整的调用数组。SSE 按 `delta.tool_calls[].index` 拼接 ID、名称和参数片段，按索引顺序交付。非空调用数组要求 `finish_reason="tool_calls"`，并校验调用 ID 在当前批中唯一。只有读取 `[DONE]` 才发出完整调用，且编排必须等流正常结束才交给执行器校验和执行。
 - 声明工具时，针对 HTTP 400／422／501 至多查看 8 KiB 错误体，用已知错误码和兼容服务的拒绝特征识别工具不受支持。符合特征的 SSE 内联错误同样转为 `ToolsUnsupported`。普通聊天从会话模式切换，服务端错误不触发自动重发。协议结构参考 [OpenAI Function Calling](https://developers.openai.com/api/docs/guides/function-calling)。
 
+### `show_data`
+
+展示工具沿用同一套函数消息。查询响应附带 `data_ref` 和 `component_type` 后，助手可在本轮后续响应中调用：
+
+```json
+{"component_type":"model_list","data_refs":["data_01234567-89ab-cdef-0123-456789abcdef"],"limit":3}
+```
+
+工具成功返回 `{"ok":true,"data":{"displayed_rows":3,"truncated":false}}`，不把原始数据再发送一次。完整接收并校验该次流后，组件按 `tool_calls` 顺序插入该次响应已流出的正文之后；下次响应可继续 Markdown 或插入组件。不从 Markdown 或残缺的 SSE 分片解释组件指令。查询结果及引用校验见[原生数据组件](chat.md#原生数据组件)。
+
 ## 响应与取消
 
 - 普通和 SSE 响应只取 index 0。流每次收集都重新请求；`LlmChunk.content` 是增量。忽略纯 role 事件，结束原因之后仍可收到 usage；缺失用量不补零。只有收到 `[DONE]` 并正常结束才算完整。

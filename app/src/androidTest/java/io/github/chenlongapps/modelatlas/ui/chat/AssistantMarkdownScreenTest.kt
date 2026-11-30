@@ -71,7 +71,7 @@ class AssistantMarkdownScreenTest {
         compose.setContent {
             ModelAtlasTheme(darkTheme = dark) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    AssistantMarkdown(ChatReply(source, ChatReplyStatus.COMPLETE))
+                    AssistantMarkdown(source, streaming = false)
                 }
             }
         }
@@ -87,26 +87,27 @@ class AssistantMarkdownScreenTest {
     }
 
     @Test fun batchesStreamingFencesAndTablesAndKeepsHistoryIndependent() {
-        var reply by mutableStateOf(ChatReply("## 新回复\n\n```kotlin\nfun first() = 1", ChatReplyStatus.STREAMING))
+        var text by mutableStateOf("## 新回复\n\n```kotlin\nfun first() = 1")
+        var streaming by mutableStateOf(true)
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    AssistantMarkdown(ChatReply("# 历史回复", ChatReplyStatus.COMPLETE))
-                    AssistantMarkdown(reply)
+                    AssistantMarkdown("# 历史回复", streaming = false)
+                    AssistantMarkdown(text, streaming)
                 }
             }
         }
         awaitText("fun first() = 1")
         compose.onNodeWithContentDescription("复制代码").assertIsDisplayed()
-        val closed = reply.text + "\nfun second() = 2\n```\n\n- 列表尾项\n\n| 标题 |"
-        compose.runOnIdle { reply = reply.copy(text = closed) }
+        val closed = text + "\nfun second() = 2\n```\n\n- 列表尾项\n\n| 标题 |"
+        compose.runOnIdle { text = closed }
         awaitText("fun first() = 1\nfun second() = 2")
         compose.onNodeWithText("列表尾项", substring = true).performScrollTo().assertIsDisplayed()
         compose.runOnIdle {
-            reply = ChatReply("$closed\n| --- |\n| 表格尾项 |", ChatReplyStatus.STREAMING)
+            text = "$closed\n| --- |\n| 表格尾项 |"
         }
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("表格尾项", substring = true)).fetchSemanticsNodes().size == 1 }
-        compose.runOnIdle { reply = reply.copy(text = reply.text + "\n\n结束", status = ChatReplyStatus.COMPLETE) }
+        compose.runOnIdle { text += "\n\n结束"; streaming = false }
         awaitText("结束")
         compose.onNodeWithText("历史回复").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("新回复").assertIsDisplayed()
@@ -115,25 +116,26 @@ class AssistantMarkdownScreenTest {
     @Test fun cjkEmphasisSurvivesSplitMarkersAndCompletionWithoutVisibleSpaces() {
         val closed = "**内容）**"
         val literal = "**代码）**后文"
-        var reply by mutableStateOf(ChatReply(closed.dropLast(1), ChatReplyStatus.STREAMING))
+        var text by mutableStateOf(closed.dropLast(1))
+        var streaming by mutableStateOf(true)
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
                 Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
-                    AssistantMarkdown(reply)
+                    AssistantMarkdown(text, streaming)
                 }
             }
         }
         awaitText("内容）", substring = true)
-        compose.runOnIdle { reply = reply.copy(text = closed) }
+        compose.runOnIdle { text = closed }
         assertEmphasis("内容）", 0, 3, bold = true)
-        compose.runOnIdle { reply = reply.copy(text = "${closed}后续") }
+        compose.runOnIdle { text = "${closed}后续" }
         assertEmphasis("内容）后续", 0, 3, bold = true)
 
         val streamed = "${closed}后续\n\n正文*「日本語」*かな\n\n```md\n$literal"
-        compose.runOnIdle { reply = reply.copy(text = streamed) }
+        compose.runOnIdle { text = streamed }
         assertEmphasis("正文「日本語」かな", 2, 7, bold = false)
         awaitText(literal)
-        compose.runOnIdle { reply = ChatReply("$streamed\n```\n\n已完成", ChatReplyStatus.COMPLETE) }
+        compose.runOnIdle { text = "$streamed\n```\n\n已完成"; streaming = false }
         awaitText("已完成")
         assertEmphasis("内容）后续", 0, 3, bold = true)
         assertEmphasis("正文「日本語」かな", 2, 7, bold = false)
@@ -149,7 +151,7 @@ class AssistantMarkdownScreenTest {
         compose.setContent {
             ModelAtlasTheme(darkTheme = true) {
                 Column(Modifier.width(280.dp).verticalScroll(rememberScrollState()).testTag("narrow-chat")) {
-                    AssistantMarkdown(ChatReply("```\n$code\n```\n\n$table\n\n<$longLink>", ChatReplyStatus.COMPLETE), Modifier.testTag("reply"))
+                    AssistantMarkdown("```\n$code\n```\n\n$table\n\n<$longLink>", streaming = false, Modifier.testTag("reply"))
                 }
             }
         }
@@ -174,7 +176,7 @@ class AssistantMarkdownScreenTest {
         val source = "[前置引用][doc]\n\n[本机文件](file:///data/local/tmp/example)\n\n[doc]: $safe"
         compose.setContent {
             CompositionLocalProvider(LocalUriHandler provides handler) {
-                ModelAtlasTheme { AssistantMarkdown(ChatReply(source, ChatReplyStatus.COMPLETE)) }
+                ModelAtlasTheme { AssistantMarkdown(source, streaming = false) }
             }
         }
         awaitText("前置引用")

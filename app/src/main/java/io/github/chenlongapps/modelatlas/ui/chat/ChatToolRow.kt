@@ -226,4 +226,5 @@ private fun ToolError.toolErrorLabel(): Int = when (this) {
     ToolError.QUERY_FAILED -> R.string.chat_tool_query_failed
     ToolError.TIMEOUT -> R.string.chat_tool_timeout
     ToolError.RESULT_TOO_LARGE -> R.string.chat_tool_result_limit
+    ToolError.INVALID_DATA_REFERENCE, ToolError.INCOMPATIBLE_DATA, ToolError.DISPLAY_LIMIT -> R.string.chat_tool_invalid
 }

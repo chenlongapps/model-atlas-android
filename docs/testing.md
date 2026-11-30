@@ -40,6 +40,7 @@
 | 目录工具 | `CatalogToolsTest`、`ChatOrchestratorTest`（含 MockWebServer）。设备选 `ChatScreenTest` 的工具状态、展开与普通聊天回退，以及 `BenchmarkRankingDatabaseTest` 的只读详情查询。 |
 | 聊天 | `ChatViewModelTest`、`ChatScreenTest`、`ChatNavigationTest`：Fake 请求、真实 IME 两阶段返回、重建／预测性取消不重复发送、退出后旧操作不可用；`AssistantRevealTest`、`AssistantRevealNavigationTest`、`AssistantRevealReducedMotionTest`：圆心／半径、双向中间帧、来源保留和零动画 |
 | 回复排版 | `AssistantMarkdownTest`、`AssistantMarkdownScreenTest`，另选 `ChatScreenTest` 的流式、停止／重试、代码复制及阅读锚点用例 |
+| 回复原生组件 | `ShowDataToolTest`、`ChatViewModelTest` 的块顺序与引用隔离；设备用 `AssistantDataScreenTest` 与 `ChatNavigationTest` 的卡片详情返回链路 |
 | 配置存储 | `LlmConfigRepositoryTest`、`KeystoreConfigTest`、`AppearanceBackupRulesTest`：失败不覆盖、确认清除、真实 Keystore 与备份排除；只用测试别名和文件 |
 
 不默认调用付费 API；[线上冒烟](llm-api.md#线上冒烟)只在显式启用后执行，默认跳过不算通过。

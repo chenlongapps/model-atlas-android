@@ -10,6 +10,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
 import io.github.chenlongapps.modelatlas.ai.openai.OpenAiCompatibleClient
+import io.github.chenlongapps.modelatlas.ai.tools.AssistantComponentType
 import io.github.chenlongapps.modelatlas.ai.tools.FakeToolCatalog
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
@@ -37,6 +38,8 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.Dispatcher
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Test
@@ -82,7 +85,7 @@ class ChatOrchestratorTest {
                 assertEquals(scenario.question, previous.last().string("content"))
                 assertEquals(first["tools"], follow["tools"])
                 assertEquals(listOf("get_benchmark_ranking", "get_model_benchmarks", "get_model_detail",
-                    "get_model_prices", "search_models"),
+                    "get_model_prices", "search_models", "show_data"),
                     first.getValue("tools").jsonArray.map { it.jsonObject.getValue("function").jsonObject.string("name") })
                 assertEquals(history.flatMap { it.messages }.map { it.role.name.lowercase() },
                     previous.drop(1).dropLast(1).map { it.string("role") })
@@ -126,7 +129,7 @@ class ChatOrchestratorTest {
 
             assertEquals(reply, turn.exchange.messages.last().content)
             val first = server.body()
-            assertEquals(5, first.getValue("tools").jsonArray.size)
+            assertEquals(6, first.getValue("tools").jsonArray.size)
             val resultFields = listOf(listOf("benchmarks"), listOf("rankings"), listOf("benchmarks", "offerings"))
             for ((calls, fields) in batches.zip(resultFields)) {
                 val follow = server.body()
@@ -147,7 +150,58 @@ class ChatOrchestratorTest {
                 }
             }
             assertEquals(4, server.requestCount)
-            assertEquals(listOf(false, false), catalog.reconcileBenchmarks)
+            assertEquals(listOf(false), catalog.reconcileBenchmarks)
+        }
+    }
+
+    @Test fun sseDisplaysComponentsInCallOrderBetweenTextAndSendsOnlyAcknowledgementsBack() = runBlocking {
+        val detail = LlmToolCall("detail", "get_model_detail", """{"id":"deepseek/v3"}""")
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val messages = request.bodyJson().messages()
+                    return when (messages.last()["tool_call_id"]) {
+                        null -> sse(toolEvent(listOf(search("""{"limit":1}"""), detail)), finish("tool_calls"))
+                        JsonPrimitive("detail") -> {
+                            val data = messages.takeLast(2).reversed().map { tool ->
+                                Json.parseToJsonElement(tool.string("content")).jsonObject
+                            }
+                            val calls = data.mapIndexed { index, result ->
+                                LlmToolCall("show-$index", "show_data", buildJsonObject {
+                                    put("component_type", result.string("component_type"))
+                                    putJsonArray("data_refs") { add(result.string("data_ref")) }
+                                }.toString())
+                            }
+                            sse(textEvent("先看详情，再看列表。"), toolEvent(calls), finish("tool_calls"))
+                        }
+                        JsonPrimitive("show-1") -> sse(textEvent("以上是目录快照。"), finish("stop"))
+                        else -> MockResponse(code = 500)
+                    }
+                }
+            }
+            server.start()
+            val config = LlmConfig(server.url("/v1/").toString(), "fake", "mock-model")
+            val orchestrator = ChatOrchestrator(OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO), catalogExecutor(catalog))
+            val events = mutableListOf<ChatEvent>()
+            orchestrator.generate(config, emptyList(), "列出模型并显示详情", true) { events += it }
+            val answer = events.mapNotNull {
+                when (it) {
+                    is ChatEvent.TextDelta -> it.text
+                    is ChatEvent.DataComponent -> it.component.type.wireName
+                    else -> null
+                }
+            }
+            assertEquals(listOf("先看详情，再看列表。", AssistantComponentType.MODEL_DETAIL.wireName,
+                AssistantComponentType.MODEL_LIST.wireName, "以上是目录快照。"), answer)
+            assertEquals(3, server.requestCount)
+            repeat(2) { server.takeRequest() }
+            val acknowledgements = server.body().messages().takeLast(2)
+            assertEquals(listOf("show-0", "show-1"), acknowledgements.map { it.string("tool_call_id") })
+            acknowledgements.forEach {
+                assertEquals("""{"ok":true,"data":{"displayed_rows":1,"truncated":false}}""", it.string("content"))
+            }
+            assertEquals(1, catalog.searches)
+            assertEquals(1, catalog.detailReads)
         }
     }
 
@@ -166,18 +220,22 @@ class ChatOrchestratorTest {
     }
 
     @Test fun boundsRoundsAndExecutionsBeforeExecutingAnyOfAnOverBudgetBatch() = runTest {
+        val executed = mutableListOf<ChatEvent>()
         val client = ScriptedClient { attempt, _ -> emitCalls(listOf(search(id = "call-$attempt"))) }
         val orchestrator = ChatOrchestrator(client, catalogExecutor(catalog))
-        assertTrue(runCatching { orchestrator.generate(config, emptyList(), "q", true) {} }.exceptionOrNull() is ChatLimitReached)
+        assertTrue(runCatching { orchestrator.generate(config, emptyList(), "q", true) { executed += it } }.exceptionOrNull() is ChatLimitReached)
         assertEquals(6, client.requests.size)
-        assertEquals(5, catalog.searches)
+        assertEquals(5, executed.filterIsInstance<ChatEvent.ToolFinished>().size)
+        assertEquals(1, catalog.searches)
 
+        executed.clear()
         catalog.searches = 0
         val many = ScriptedClient { attempt, _ -> emitCalls(List(if (attempt == 1) 6 else 5) { search(id = "$attempt-$it") }) }
-        assertTrue(runCatching { ChatOrchestrator(many, catalogExecutor(catalog)).generate(config, emptyList(), "q", true) {} }
+        assertTrue(runCatching { ChatOrchestrator(many, catalogExecutor(catalog)).generate(config, emptyList(), "q", true) { executed += it } }
             .exceptionOrNull() is ChatLimitReached)
         assertEquals(2, many.requests.size)
-        assertEquals(6, catalog.searches)
+        assertEquals(6, executed.filterIsInstance<ChatEvent.ToolFinished>().size)
+        assertEquals(1, catalog.searches)
     }
 
     @Test fun rejectsOversizedActiveContextAndLimitsAggregateToolResults() = runTest {
@@ -188,7 +246,7 @@ class ChatOrchestratorTest {
         catalog.models = listOf(ModelSummary("lab/a", "a".repeat(13_000)))
         assertTrue(runCatching { orchestrator.generate(config, emptyList(), "q", true) {} }.exceptionOrNull() is ChatLimitReached)
         assertEquals(1, client.requests.size)
-        assertEquals(4, catalog.searches)
+        assertEquals(1, catalog.searches)
     }
 
     @Test fun contextTrimsWholeExchangesAndPlainModeSendsOnlyText() = runTest {
@@ -296,7 +354,8 @@ class ChatOrchestratorTest {
     private fun sse(vararg events: JsonObject) = MockResponse.Builder().addHeader("Content-Type", "text/event-stream")
         .body(events.joinToString("") { "data: $it\n\n" } + "data: [DONE]\n\n").build()
 
-    private fun MockWebServer.body() = Json.parseToJsonElement(takeRequest().body!!.utf8()).jsonObject
+    private fun RecordedRequest.bodyJson() = Json.parseToJsonElement(body!!.utf8()).jsonObject
+    private fun MockWebServer.body() = takeRequest().bodyJson()
     private fun JsonObject.messages() = getValue("messages").jsonArray.map { it.jsonObject }
     private fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content
 }

@@ -1,13 +1,14 @@
 package io.github.chenlongapps.modelatlas.ai.tools.catalog
 
+import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
 import io.github.chenlongapps.modelatlas.ai.tools.ToolParameter
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
+import io.github.chenlongapps.modelatlas.ai.tools.ToolSession
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
 import io.github.chenlongapps.modelatlas.data.repository.BenchmarkRepository
 import javax.inject.Inject
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -23,11 +24,11 @@ internal class GetBenchmarkRankingTool @Inject constructor(private val repositor
         "limit" to catalogLimitParameter,
     )
 
-    override suspend fun execute(arguments: JsonObject): ToolResult {
+    override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {
         val benchmark = arguments.textArgument("benchmark")
         val category = arguments.textArgument("category")
         val limit = arguments.catalogLimit()
-        val boards = repository.observeBoards(reconcileBenchmarks = false).first().filter {
+        val boards = session.boards(repository).filter {
             category == null || it.category.equals(category, ignoreCase = true)
         }
         if (benchmark == null) return catalogPage("benchmarks", boards, limit, encode = BenchmarkBoard::toToolRow)
@@ -38,7 +39,9 @@ internal class GetBenchmarkRankingTool @Inject constructor(private val repositor
             ?: return catalogPage("benchmarks", matches, limit, encode = BenchmarkBoard::toToolRow)
         return catalogPage("rankings", board.rankings, limit, {
             put("benchmark", board.toToolRow())
-        }, BenchmarkBoardEntry::toToolRow)
+        }, BenchmarkBoardEntry::toToolRow).copy(
+            displayData = AssistantDataComponent.BenchmarkRanking(board.copy(rankings = board.rankings.take(limit))),
+        )
     }
 }
 
@@ -50,6 +53,8 @@ private fun BenchmarkBoard.toToolRow() = buildJsonObject {
     put("metric", metric)
     put("unit", unit)
     put("higher_is_better", higherIsBetter)
+    put("min_score", minScore)
+    put("max_score", maxScore)
     put("description", description)
     put("ranked_count", rankings.size)
 }
