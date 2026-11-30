@@ -8,18 +8,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
-import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,6 +32,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
@@ -42,7 +41,6 @@ import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.testing.realAtlasModalityFixture
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,7 +49,7 @@ import org.junit.Test
 
 class ModelListScreenTest {
     @get:Rule val compose = createComposeRule()
-    private val appName get() = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.app_name)
+    private val appTitle get() = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.app_title)
 
     @Test fun actualAtlasMimeFormatsUseOneExistingIconPerCategory() {
         val fixture = realAtlasModalityFixture()
@@ -177,7 +175,7 @@ class ModelListScreenTest {
             models = List(40) { ModelSummary("lab/model-$it", "模型 $it") },
             isLoading = false,
         ))
-        val title = compose.onNodeWithText(appName)
+        val title = compose.onNodeWithText(appTitle)
         val initialTitleTop = title.fetchSemanticsNode().boundsInRoot.top
         val header = compose.onNodeWithTag("catalog-header")
         val firstModel = compose.onNodeWithTag("model:lab/model-0")
@@ -206,20 +204,20 @@ class ModelListScreenTest {
             models = List(40) { ModelSummary("lab/model-$it", "模型 $it") },
             isLoading = false,
         ))
-        compose.onNodeWithText(appName).assertIsDisplayed()
+        compose.onNodeWithText(appTitle).assertIsDisplayed()
         compose.onNodeWithTag("model-list")
             .performScrollToNode(hasTestTag("model:lab/model-20"))
             .performTouchInput { swipeUp() }
-        compose.onNodeWithText(appName).assertIsNotDisplayed()
+        compose.onNodeWithText(appTitle).assertIsNotDisplayed()
         compose.onNodeWithContentDescription("数据来源与许可").assertDoesNotExist()
 
         compose.onNodeWithTag("model-list").performTouchInput { swipeDown() }
-        compose.onNodeWithText(appName).assertIsNotDisplayed()
+        compose.onNodeWithText(appTitle).assertIsNotDisplayed()
         compose.onNodeWithContentDescription("数据来源与许可").assertDoesNotExist()
         compose.onNodeWithTag("model:lab/model-0").assertDoesNotExist()
 
         compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("catalog-header"))
-        compose.onNodeWithText(appName).assertIsDisplayed()
+        compose.onNodeWithText(appTitle).assertIsDisplayed()
         compose.onNodeWithText("模型目录 · 40 个模型").assertDoesNotExist()
         compose.onNodeWithText("收藏优先 · 组内按发布时间从新到旧").assertDoesNotExist()
     }
@@ -332,8 +330,8 @@ class ModelListScreenTest {
         listOf(
             "开放权重 · Apache-2.0",
             "开放权重",
-            "权重未公开",
         ).forEach { text -> compose.onNodeWithText(text).performScrollTo().assertIsDisplayed() }
+        compose.onNodeWithText("权重未公开").assertDoesNotExist()
     }
 
     @Test fun listKeepsShortLicenseButOmitsLongLicenseName() {
@@ -377,11 +375,9 @@ class ModelListScreenTest {
                 cacheRead = 0.003,
             ),
         )), isLoading = false))
-        listOf(
-            "API 价格",
-            "美元 / 1M tokens",
-        ).forEach { text -> compose.onNodeWithText(text).assertDoesNotExist() }
-        assertField("price-input", "$0.60")
+        compose.onNodeWithText("API 价格").assertDoesNotExist()
+        compose.onNodeWithText("美元／百万 tokens", useUnmergedTree = true).assertDoesNotExist()
+        assertField("price-input", "$0.6")
         assertField("price-output", "$0.15")
         assertField("price-cache-read", "缓存命中输入")
         assertField("price-cache-read", "$0.003")
@@ -405,8 +401,8 @@ class ModelListScreenTest {
                 output = 1.5,
             ),
         )), isLoading = false))
-        assertField("price-input", "$0.50")
-        assertField("price-output", "$1.50")
+        assertField("price-input", "$0.5")
+        assertField("price-output", "$1.5")
         compose.onNodeWithText("OpenRouter").assertDoesNotExist()
     }
 
@@ -429,8 +425,8 @@ class ModelListScreenTest {
                 output = 0.0,
             ),
         )), isLoading = false))
-        assertField("price-input", "$0.00")
-        assertField("price-output", "$0.00")
+        assertField("price-input", "$0")
+        assertField("price-output", "$0")
     }
 
     @Test fun partialPriceKeepsMissingCategoriesAsNoData() {
@@ -446,13 +442,16 @@ class ModelListScreenTest {
         )), isLoading = false))
         assertModalityIcon("input-modalities", "暂无数据")
         assertField("price-input", "暂无数据")
-        assertField("price-output", "$4.00")
+        assertField("price-output", "$4")
     }
 
-    @Test fun narrowDarkCardWithLargeFontKeepsAllPriceColumnsReadable() {
+    @Test fun narrowDarkRtlCardWithLargeFontKeepsAllPricesReadable() {
         compose.setContent {
             val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
                 ModelAtlasTheme(darkTheme = true, dynamicColor = false) {
                     ModelListScreen(
                         uiState = ModelListUiState(listOf(ModelSummary(
@@ -469,7 +468,7 @@ class ModelListScreenTest {
             }
         }
         listOf(
-            "price-input" to "$0.0000000000000000001", "price-output" to "$123.45", "price-cache-read" to "$0.00",
+            "price-input" to "$0.0000000000000000001", "price-output" to "$123.45", "price-cache-read" to "$0",
         ).forEach { (tag, value) ->
             assertField(tag, value)
             val layouts = mutableListOf<TextLayoutResult>()
@@ -477,7 +476,6 @@ class ModelListScreenTest {
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertNoTextClipping(tag, layouts.single())
         }
-        compose.onNodeWithContentDescription("展开档位价格").assertDoesNotExist()
     }
 
     @Test fun cacheWriteReasoningAndAudioAreShownWhenProvided() {
@@ -498,10 +496,15 @@ class ModelListScreenTest {
             ),
         )), isLoading = false))
         listOf(
-            "缓存写入：$6.25", "推理：$25.00",
-            "音频输入：$1.00", "音频输出：$2.00",
-        ).forEach { text -> compose.onNodeWithText(text).performScrollTo().assertIsDisplayed() }
-        assertField("price-cache-read", "$0.50")
+            Triple("price-cache-write", "缓存写入", "$6.25"),
+            Triple("price-reasoning", "推理", "$25"),
+            Triple("price-input-audio", "音频输入", "$1"),
+            Triple("price-output-audio", "音频输出", "$2"),
+        ).forEach { (tag, label, amount) ->
+            assertField(tag, label)
+            assertField(tag, amount)
+        }
+        assertField("price-cache-read", "$0.5")
     }
 
     @Test fun absentCacheReasoningAndAudioLinesAreNotInvented() {
@@ -522,45 +525,35 @@ class ModelListScreenTest {
         compose.onNodeWithContentDescription("展开档位价格").assertDoesNotExist()
     }
 
-    @Test fun tierPricesExpandOnDemand() {
-        show(ModelListUiState(listOf(ModelSummary(
-            id = "anthropic/claude-x",
-            name = "模型",
-            price = ModelPriceSummary(
-                providerId = "anthropic",
-                providerName = "Anthropic",
-                isOfficial = true,
-                input = 5.0,
-                output = 25.0,
-                tiers = listOf(
-                    ModelPriceTierSummary("context", 272_000, input = 10.0, output = 37.5),
-                ),
-            ),
-        )), isLoading = false))
-        compose.onNodeWithContentDescription("展开档位价格").performScrollTo().assertIsDisplayed()
-        val headerBounds = compose.onNodeWithContentDescription("展开档位价格").getUnclippedBoundsInRoot()
-        assertTrue("Tier header must not reserve 48dp of layout height",
-            headerBounds.bottom - headerBounds.top <= 20.dp)
-        compose.onNodeWithContentDescription("展开档位价格").assertTouchHeightIsEqualTo(48.dp)
-        assertPriceChevronPointsDown(pointsDown = true)
-        compose.onNodeWithText("上下文 ≥ 272,000 tokens：输入 $10.00 · 输出 $37.50").assertDoesNotExist()
-
-        compose.onNodeWithContentDescription("展开档位价格").performScrollTo().performClick()
-        compose.onNodeWithText("上下文 ≥ 272,000 tokens：输入 $10.00 · 输出 $37.50")
-            .performScrollTo().assertIsDisplayed()
-        assertPriceChevronPointsDown(pointsDown = false)
-
-        compose.onNodeWithContentDescription("收起档位价格").performScrollTo().performClick()
-        assertPriceChevronPointsDown(pointsDown = true)
-        compose.onNodeWithText("上下文 ≥ 272,000 tokens：输入 $10.00 · 输出 $37.50").assertDoesNotExist()
-
-        // 实际点击标题布局下方的扩展触摸区域，验证紧凑布局没有缩小可点击范围。
-        val bounds = compose.onNodeWithContentDescription("展开档位价格").fetchSemanticsNode().boundsInRoot
-        val belowHeader = with(compose.density) { 4.dp.toPx() }
-        compose.onRoot().performTouchInput { click(Offset(bounds.center.x, bounds.bottom + belowHeader)) }
-        compose.onNodeWithText("上下文 ≥ 272,000 tokens：输入 $10.00 · 输出 $37.50")
-            .performScrollTo().assertIsDisplayed()
+    @Test fun tieredQuoteShowsOnlyBasePrices() {
+        show(ModelListUiState(listOf(tieredModel(input = 5.0, output = 25.0)), isLoading = false))
+        assertField("price-input", "$5")
+        assertField("price-output", "$25")
+        compose.onNodeWithContentDescription("展开档位价格").assertDoesNotExist()
+        compose.onNodeWithText("档位价格").assertDoesNotExist()
+        compose.onNodeWithText("$37.5").assertDoesNotExist()
     }
+
+    @Test fun tierOnlyQuoteShowsMissingPriceWithoutAUnit() {
+        show(ModelListUiState(listOf(tieredModel()), isLoading = false))
+        compose.onNodeWithText("价格：暂无数据").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("model-price-section", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("美元／百万 tokens").assertDoesNotExist()
+        compose.onNodeWithText("$37.5").assertDoesNotExist()
+    }
+
+    private fun tieredModel(input: Double? = null, output: Double? = null) = ModelSummary(
+        id = "anthropic/claude-x",
+        name = "模型",
+        price = ModelPriceSummary(
+            providerId = "anthropic",
+            providerName = "Anthropic",
+            isOfficial = true,
+            input = input,
+            output = output,
+            tiers = listOf(ModelPriceTierSummary("context", 272_000, input = 10.0, output = 37.5)),
+        ),
+    )
 
     @Test fun modelListNoLongerShowsPriceNoticeOrSourceAction() {
         show(ModelListUiState(listOf(ModelSummary("lab/model", "模型")), isLoading = false))
@@ -575,14 +568,14 @@ class ModelListScreenTest {
         compose.onNodeWithText("同一模型的不同服务商价格不可直接比较", substring = true).assertDoesNotExist()
     }
 
-    @Test fun closedWeightsDoNotShowLicense() {
+    @Test fun closedWeightsHideBadgeAndLicense() {
         show(ModelListUiState(listOf(ModelSummary(
             id = "lab/closed",
             name = "模型",
             openWeights = false,
             license = "proprietary",
         )), isLoading = false))
-        compose.onNodeWithText("权重未公开").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("权重未公开").assertDoesNotExist()
         compose.onNodeWithText("proprietary", substring = true).assertDoesNotExist()
     }
 
@@ -604,29 +597,6 @@ class ModelListScreenTest {
         compose.onNodeWithText("无法连接模型目录，请检查网络后重试。").assertIsDisplayed()
         compose.onNodeWithText("重试").performClick()
         assertEquals(1, retries)
-    }
-
-    @Test fun restoresExpandedPriceDetails() {
-        val restoration = StateRestorationTester(compose)
-        val model = ModelSummary(
-            id = "lab/tiered",
-            name = "有档位的模型",
-            price = ModelPriceSummary(
-                providerId = "p", providerName = "P", isOfficial = false,
-                input = 1.0, output = 2.0,
-                tiers = listOf(ModelPriceTierSummary("context", 128_000, input = 3.0, output = 4.0)),
-            ),
-        )
-        restoration.setContent {
-            ModelAtlasTheme(dynamicColor = false) {
-                ModelListScreen(ModelListUiState(listOf(model), isLoading = false))
-            }
-        }
-        compose.onNodeWithContentDescription("展开档位价格").performScrollTo().performClick()
-        restoration.emulateSavedInstanceStateRestore()
-        compose.onNodeWithContentDescription("收起档位价格").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("上下文 ≥ 128,000 tokens：输入 $3.00 · 输出 $4.00")
-            .performScrollTo().assertIsDisplayed()
     }
 
     @Test fun largeFontKeepsLongNameAndCompactTokensReadableWithExactSemantics() {
@@ -658,31 +628,7 @@ class ModelListScreenTest {
         compose.onNodeWithContentDescription("最大输出：131,072 tokens").assertIsDisplayed()
         assertModalityIcon("input-modalities", "future-modality")
         compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("catalog-header"))
-        compose.onNodeWithText(appName).assertIsDisplayed()
-    }
-
-    private fun assertPriceChevronPointsDown(pointsDown: Boolean) {
-        val pixels = compose.onNodeWithTag("price-chevron", useUnmergedTree = true)
-            .performScrollTo().captureToImage().toPixelMap()
-        val background = pixels[0, 0]
-        val paintedRows = (0 until pixels.height).mapNotNull { y ->
-            val paintedColumns = (0 until pixels.width).filter { x ->
-                val pixel = pixels[x, y]
-                abs(pixel.red - background.red) > 0.1f ||
-                    abs(pixel.green - background.green) > 0.1f ||
-                    abs(pixel.blue - background.blue) > 0.1f
-            }
-            if (paintedColumns.isEmpty()) null else paintedColumns.last() - paintedColumns.first()
-        }
-        assertTrue("Chevron must be painted", paintedRows.isNotEmpty())
-        val topSpan = paintedRows.take((paintedRows.size + 1) / 2).max()
-        val bottomSpan = paintedRows.takeLast((paintedRows.size + 1) / 2).max()
-        // V 形箭头上宽下窄，倒 V 相反；检查实际绘制方向而非仅检查展开状态。
-        if (pointsDown) {
-            assertTrue("Collapsed chevron must point down ($topSpan > $bottomSpan)", topSpan > bottomSpan)
-        } else {
-            assertTrue("Expanded chevron must point up ($topSpan < $bottomSpan)", topSpan < bottomSpan)
-        }
+        compose.onNodeWithText(appTitle).assertIsDisplayed()
     }
 
     private fun assertFlatPriceSection(darkTheme: Boolean) {
@@ -696,9 +642,7 @@ class ModelListScreenTest {
                             input = 0.15, output = 0.60, cacheRead = 0.003,
                         ),
                     ),
-                    priceDetailsExpanded = false,
-                    onTogglePriceDetails = {},
-                    modifier = Modifier.width(320.dp),
+                    modifier = Modifier.width(360.dp),
                 )
             }
         }
@@ -714,11 +658,27 @@ class ModelListScreenTest {
         assertTrue("Divider must precede the price section", dividerBounds.bottom < sectionBounds.top)
 
         // 比较实际绘制背景，避免仅移除 Surface 层级、却遗留独立底色。
-        val cardPixels = compose.onNodeWithTag("model:lab/flat-price").captureToImage().toPixelMap()
+        val card = compose.onNodeWithTag("model:lab/flat-price")
+        val cardBounds = card.getUnclippedBoundsInRoot()
+        val prices = listOf("price-input", "price-output", "price-cache-read")
+            .map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot() }
+        assertTrue("Short prices should fit on one row", prices.all { it.top == prices.first().top })
+        assertTrue("The compact card should be shorter than the previous 219 dp layout",
+            cardBounds.bottom - cardBounds.top < 219.dp)
+
+        val cardPixels = card.captureToImage().toPixelMap()
         val sectionPixels = section.captureToImage().toPixelMap()
         val cardBackground = cardPixels[2, cardPixels.height / 2]
         assertEquals("Prices must share the outer card background", cardBackground,
             sectionPixels[sectionPixels.width - 2, sectionPixels.height / 2])
+        prices.zipWithNext().forEach { (first, second) ->
+            val gapCenter = (first.right + (second.left - first.right) / 2 - sectionBounds.left)
+            val x = with(compose.density) { gapCenter.roundToPx() }
+            val top = with(compose.density) { (first.top - sectionBounds.top).roundToPx() }
+            assertTrue("Price gaps must use the card background", (top until sectionPixels.height).all { y ->
+                sectionPixels[x, y] == cardBackground
+            })
+        }
     }
 
     private fun assertStatusBarShowsScrolledContent(darkTheme: Boolean, fontScale: Float = 1f) {
@@ -742,7 +702,7 @@ class ModelListScreenTest {
             }
         }
         listOf(
-            compose.onNodeWithText(appName),
+            compose.onNodeWithText(appTitle),
             compose.onNodeWithTag("model:lab/model-0"),
         ).forEach { node ->
             assertTrue("Initial content must avoid the top safe area", node.fetchSemanticsNode().boundsInRoot.top >= topInsetPx)
@@ -751,7 +711,7 @@ class ModelListScreenTest {
         compose.onNodeWithTag("model-list")
             .performScrollToNode(hasTestTag("model:lab/model-20"))
             .performTouchInput { swipeUp() }
-        compose.onNodeWithText(appName).assertIsNotDisplayed()
+        compose.onNodeWithText(appTitle).assertIsNotDisplayed()
         val after = compose.onRoot().captureToImage().toPixelMap()
         // 不仅检查列表的布局边界：验证滚动后，安全区内的像素确实来自滚动内容，
         // 而不是仍被 TopAppBar 的实色背景遮挡。避开最顶部渐变最浓的部分。
@@ -760,9 +720,9 @@ class ModelListScreenTest {
         })
 
         compose.onNodeWithTag("model-list").performTouchInput { swipeDown() }
-        compose.onNodeWithText(appName).assertIsNotDisplayed()
+        compose.onNodeWithText(appTitle).assertIsNotDisplayed()
         compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("catalog-header"))
-        compose.onNodeWithText(appName).assertIsDisplayed()
+        compose.onNodeWithText(appTitle).assertIsDisplayed()
         compose.onNodeWithTag("model-list")
             .performScrollToNode(hasTestTag("model:lab/model-39"))
             .performTouchInput { swipeUp() }

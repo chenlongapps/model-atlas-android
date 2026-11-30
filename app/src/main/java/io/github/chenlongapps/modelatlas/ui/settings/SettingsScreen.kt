@@ -1,5 +1,7 @@
 package io.github.chenlongapps.modelatlas.ui.settings
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +42,12 @@ import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 
+internal data class SettingsActionEntry(
+    @param:StringRes val label: Int,
+    @param:DrawableRes val icon: Int,
+    val tag: String,
+)
+
 @Composable
 internal fun SettingsScreen(
     bottomOverlayPadding: Dp,
@@ -51,6 +59,8 @@ internal fun SettingsScreen(
     canEdit: Boolean = true,
     hasReadError: Boolean = false,
     onRetry: () -> Unit = {},
+    debugEntry: SettingsActionEntry? = null,
+    onShowDebug: () -> Unit = {},
 ) {
     val layoutDirection = LocalLayoutDirection.current
     Scaffold(
@@ -59,7 +69,7 @@ internal fun SettingsScreen(
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding),
+            modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding).testTag("settings-content"),
             contentPadding = PaddingValues(
                 start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
                 top = innerPadding.calculateTopPadding() + 28.dp,
@@ -76,22 +86,10 @@ internal fun SettingsScreen(
                 )
             }
             item {
-                Surface(
-                    onClick = onShowAppearance,
-                    modifier = Modifier.fillMaxWidth().testTag("settings-appearance"),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_palette), contentDescription = null)
-                        Text(stringResource(R.string.appearance_title), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null)
-                    }
-                }
+                SettingsActionRow(
+                    R.string.appearance_title, R.drawable.ic_palette, onShowAppearance,
+                    modifier = Modifier.testTag("settings-appearance"),
+                )
             }
             item {
                 Surface(
@@ -132,27 +130,39 @@ internal fun SettingsScreen(
                 }
             }
             item {
-                Surface(
-                    onClick = onShowDataSource,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_info), contentDescription = null)
-                        Text(
-                            stringResource(R.string.data_source_action),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null)
-                    }
-                }
+                SettingsActionRow(R.string.data_source_action, R.drawable.ic_info, onShowDataSource)
             }
+            if (debugEntry != null) item {
+                SettingsActionRow(
+                    debugEntry.label, debugEntry.icon, onShowDebug,
+                    modifier = Modifier.testTag(debugEntry.tag),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    @StringRes label: Int,
+    @DrawableRes icon: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(icon), contentDescription = null)
+            Text(stringResource(label), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null)
         }
     }
 }

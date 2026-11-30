@@ -86,7 +86,7 @@ class BenchmarkScreenTest {
         compose.runOnIdle { assertEquals(boards.first().id, opened) }
     }
 
-    @Test fun matchesModelCardSurfaceLogoInsetsAndPriceTypographyInBothThemes() {
+    @Test fun matchesModelCardSurfaceLogoAndPriceTypographyInBothThemes() {
         val dark = mutableStateOf(false)
         var pixelsPerDp = 0f
         val model = ModelSummary("deepseek/example", "模型卡", price = ModelPriceSummary(
@@ -97,7 +97,7 @@ class BenchmarkScreenTest {
             pixelsPerDp = LocalDensity.current.density
             Column(Modifier.width(400.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                ModelCard(model, false, {}, onOpenDetail = {})
+                ModelCard(model, onOpenDetail = {})
                 BenchmarkCard(board, {})
                 BenchmarkCard(wide, {})
             }
@@ -113,7 +113,7 @@ class BenchmarkScreenTest {
             val card = compose.onNodeWithTag("benchmark-card:${board.id}").fetchSemanticsNode().boundsInRoot
             val logo = compose.onNodeWithTag("benchmark-catalog-logo:${board.benchmarkId}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val logoImage = compose.onNodeWithTag("benchmark-catalog-logo-image:${board.benchmarkId}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            // 模型图形 44dp、总览底座 56dp，统一 6dp 内留白和 16dp 卡片内边距。
+            // 模型与总览共用 56dp 品牌底座和 6dp 图形留白。
             // 使用实际密度，不能用已取整的 44dp 图形高度反推，否则会放大为 88dp 的 1px 误差。
             val dp = pixelsPerDp
             assertEquals(56f * dp, logo.height, 1f)
@@ -128,10 +128,11 @@ class BenchmarkScreenTest {
             val cornerRow = (3f * dp).roundToInt()
             val surface = benchmarkImage[benchmarkImage.width / 2, 1]
             // 同样的白底和圆角；宽字标不能按长边放大圆角。
-            for (image in listOf(modelImage, benchmarkImage)) {
-                assertEquals(surface, image[inset + corner, inset + corner])
-                assertEquals(Color.White, image[inset + insideCorner, inset + cornerRow])
-            }
+            val modelInsetTop = (12f * dp).roundToInt()
+            assertEquals(surface, modelImage[inset + corner, modelInsetTop + corner])
+            assertEquals(Color.White, modelImage[inset + insideCorner, modelInsetTop + cornerRow])
+            assertEquals(surface, benchmarkImage[inset + corner, inset + corner])
+            assertEquals(Color.White, benchmarkImage[inset + insideCorner, inset + cornerRow])
             val first = compose.onNodeWithTag("benchmark-result:a", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             assertEquals(12f * dp, first.top - logo.bottom, 1f)
             val wordmarkNode = compose.onNodeWithTag("benchmark-catalog-logo:${wide.benchmarkId}", useUnmergedTree = true)
@@ -147,7 +148,7 @@ class BenchmarkScreenTest {
             assertEquals(44f * dp, wordmarkImage.height, 1f)
             val priceLayouts = mutableListOf<TextLayoutResult>()
             val scoreLayouts = mutableListOf<TextLayoutResult>()
-            compose.onNodeWithText("$1.00", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(priceLayouts) }
+            compose.onNodeWithText("$1", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(priceLayouts) }
             compose.onNodeWithTag("benchmark-score:a", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(scoreLayouts) }
             val priceStyle = priceLayouts.single().layoutInput.style
             val scoreStyle = scoreLayouts.single().layoutInput.style
@@ -583,7 +584,7 @@ class BenchmarkScreenTest {
                 }
             }
         }
-        for ((tag, label) in listOf("nav-models" to "模型", "nav-benchmarks" to "评测", "nav-compare" to "对比", "nav-settings" to "设置", "nav-debug" to "调试")) {
+        for ((tag, label) in listOf("nav-models" to "模型", "nav-benchmarks" to "评测", "nav-compare" to "对比", "nav-settings" to "设置")) {
             val layouts = mutableListOf<TextLayoutResult>()
             compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }

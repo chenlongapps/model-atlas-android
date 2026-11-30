@@ -33,9 +33,6 @@ import androidx.test.espresso.Espresso.pressBack
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
-import io.github.chenlongapps.modelatlas.ui.debug.DebugDeviceInfo
-import io.github.chenlongapps.modelatlas.ui.debug.DebugScreen
-import io.github.chenlongapps.modelatlas.ui.debug.DebugUiState
 import io.github.chenlongapps.modelatlas.ui.modelcompare.CompareModelState
 import io.github.chenlongapps.modelatlas.ui.modelcompare.CompareReadStatus
 import io.github.chenlongapps.modelatlas.ui.modelcompare.ModelCompareScreen
@@ -145,17 +142,12 @@ class NavigationScrollTest {
         compose.runOnIdle { assertEquals(position, position()) }
     }
 
-    @Test fun comparisonAndDebugUseTheSameScrollBehavior() {
+    @Test fun comparisonScrollHidesAndRevealsNavigation() {
         show()
         compose.onNodeWithTag("nav-compare").performClick()
         scroll("compare-list", forward = true)
         assertHidden()
         scroll("compare-list", forward = false)
-        assertShown()
-        compose.onNodeWithTag("nav-debug").performClick()
-        scroll("debug-content", forward = true)
-        assertHidden()
-        scroll("debug-content", forward = false)
         assertShown()
     }
 
@@ -292,10 +284,6 @@ class NavigationScrollTest {
                                     CompareModelState(details[0].id, CompareReadStatus.CONTENT, details[0]),
                                     CompareModelState(details[1].id, CompareReadStatus.CONTENT, details[1])),
                                     bottomOverlayPadding = padding, isVisible = visible)
-                            },
-                            debugContent = { padding, _, _ ->
-                                DebugScreen(DebugUiState(), DebugDeviceInfo("test", 1, "test", true, "test", "test", "test", 37),
-                                    onReadStatistics = {}, onRefresh = {}, bottomOverlayPadding = padding)
                             },
                             detailContent = { id, back ->
                                 ModelDetailScreen(ModelDetailUiState(id, ModelDetailStatus.CONTENT,

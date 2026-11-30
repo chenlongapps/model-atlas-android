@@ -266,12 +266,11 @@ class ModelAtlasAppTest {
         assertIndicatorMatches("nav-models")
     }
 
-    @Test fun doubleClickPreservesExpandedPriceDetails() {
+    @Test fun doubleClickReturnsToCardWithBasePrice() {
         show(models = listOf(tieredModel) + List(20) { ModelSummary("lab/model-$it", "测试模型 $it") })
-        compose.onNodeWithContentDescription("展开档位价格").performClick()
         scrollCatalogToModel12()
         compose.onNodeWithTag("nav-models").performTouchInput { doubleClick() }
-        compose.onNodeWithText("上下文 ≥ 100 tokens：输入 $0.20 · 输出 $0.30").assertIsDisplayed()
+        compose.onNodeWithText("$0.1").assertIsDisplayed()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -294,7 +293,7 @@ class ModelAtlasAppTest {
         assertIndicatorMatches("nav-models")
     }
 
-    @Test fun selectedTabAndPriceExpansionSurviveStateRestoration() {
+    @Test fun restoresSelectedTabAndBasePriceRemainsVisible() {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             ModelAtlasTheme(dynamicColor = false) {
@@ -307,14 +306,13 @@ class ModelAtlasAppTest {
                 }
             }
         }
-        compose.onNodeWithContentDescription("展开档位价格").performClick()
-        compose.onNodeWithText("上下文 ≥ 100 tokens：输入 $0.20 · 输出 $0.30").assertIsDisplayed()
+        compose.onNodeWithText("$0.1").assertIsDisplayed()
         compose.onNodeWithTag("nav-settings").performClick()
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("nav-settings").assertIsSelected()
         compose.onNodeWithText("数据来源与许可").assertIsDisplayed()
         compose.onNodeWithTag("nav-models").performClick()
-        compose.onNodeWithText("上下文 ≥ 100 tokens：输入 $0.20 · 输出 $0.30").assertIsDisplayed()
+        compose.onNodeWithText("$0.1").assertIsDisplayed()
     }
 
     @Test fun lastModelCanScrollFullyAboveFloatingNavigation() {
@@ -459,7 +457,7 @@ class ModelAtlasAppTest {
         show(fontScale = 2f, direction = LayoutDirection.Rtl)
         assertIndicatorMatches("nav-models")
         compose.onNodeWithContentDescription("AI 助手").assertIsDisplayed()
-        for ((tag, label) in listOf("nav-models" to "模型", "nav-benchmarks" to "评测", "nav-compare" to "对比", "nav-settings" to "设置", "nav-debug" to "调试")) {
+        for ((tag, label) in listOf("nav-models" to "模型", "nav-benchmarks" to "评测", "nav-compare" to "对比", "nav-settings" to "设置")) {
             val results = mutableListOf<TextLayoutResult>()
             compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }

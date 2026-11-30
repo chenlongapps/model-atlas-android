@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Model Atlas Debug</string>
+    <string name="debug_build_tag">Debug</string>
     <string name="debug_title">调试工具</string>
-    <string name="debug_nav_label">调试</string>
+    <string name="debug_settings_label">调试</string>
     <string name="debug_app_info">应用信息</string>
     <string name="debug_device_info">设备信息</string>
     <string name="debug_version_name">版本名称</string>

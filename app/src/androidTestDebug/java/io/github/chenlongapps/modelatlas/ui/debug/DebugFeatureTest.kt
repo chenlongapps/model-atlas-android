@@ -17,8 +17,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -31,11 +32,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
@@ -53,11 +54,11 @@ class DebugFeatureTest {
     )
     private val state = DebugUiState(statistics = DebugCatalogStatistics(1200, 60, 3200))
 
-    @Test fun debugIsTopLevelAndTabSwitchesPreserveCatalogAndDebugScrollPositions() {
+    @Test fun debugOpensFromSettingsAndBackPreservesCatalogScrollPosition() {
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelAtlasScaffold(
-                    debugContent = { padding, _, onOpen -> DebugScreen(state, info, {}, {}, onOpenDatabase = onOpen, bottomOverlayPadding = padding) },
+                    debugContent = { _, back, open -> DebugScreen(state, info, {}, {}, back, onOpenDatabase = open) },
                 ) { padding, list, _ ->
                     ModelListScreen(
                         ModelListUiState(models = List(20) { ModelSummary("lab/$it", "测试模型 $it") }, isLoading = false),
@@ -70,57 +71,63 @@ class DebugFeatureTest {
         compose.onNodeWithTag("model-list").performTouchInput { swipe(center, center + Offset(0f, 100f), 400) }
         compose.onNodeWithTag("glass-navigation").assertIsDisplayed()
         val before = compose.onNodeWithText("测试模型 12").fetchSemanticsNode().boundsInRoot.top
-        compose.onNodeWithTag("nav-debug").performClick().assertIsSelected()
+        compose.onNodeWithTag("nav-debug").assertDoesNotExist()
+        openDebug()
         compose.onNodeWithTag("debug-screen").assertIsDisplayed()
-        compose.onNodeWithTag("main-pager").assertIsDisplayed()
-        compose.onNodeWithTag("glass-navigation").assertIsDisplayed()
-        compose.onNodeWithContentDescription("返回").assertDoesNotExist()
-        assertIndicatorMatches("nav-debug")
-        compose.onNodeWithTag("debug-content").performScrollToNode(hasText("手动刷新目录"))
-        compose.onNodeWithTag("debug-content").performTouchInput { swipe(center, center + Offset(0f, 100f), 400) }
-        compose.onNodeWithTag("glass-navigation").assertIsDisplayed()
-        val debugTop = compose.onNodeWithText("手动刷新目录").fetchSemanticsNode().boundsInRoot.top
-        compose.onNodeWithTag("nav-settings").performClick()
+        compose.onNodeWithTag("main-pager").assertIsNotDisplayed()
+        compose.onNodeWithTag("glass-navigation").assertIsNotDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("nav-settings").assertIsSelected()
-        compose.onNodeWithTag("debug-screen").assertIsNotDisplayed()
-        compose.onNodeWithTag("debug-entry").assertDoesNotExist()
+        compose.onNodeWithTag("settings-debug").assertIsDisplayed()
+        compose.onNodeWithTag("debug-screen").assertDoesNotExist()
         compose.onNodeWithTag("nav-models").performClick()
         assertEquals(before, compose.onNodeWithText("测试模型 12").fetchSemanticsNode().boundsInRoot.top, 1f)
-        compose.onNodeWithTag("nav-debug").performClick()
-        assertEquals(debugTop, compose.onNodeWithText("手动刷新目录").fetchSemanticsNode().boundsInRoot.top, 1f)
+    }
+
+    @Test fun modelPageShowsDebugAsIndependentTagNextToTitle() {
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelListScreen(ModelListUiState(isLoading = false))
+            }
+        }
+        compose.onNodeWithText("Model Atlas").assertIsDisplayed()
+        compose.onNodeWithTag("debug-build-tag").assertIsDisplayed()
+        compose.onNodeWithText("Debug").assertIsDisplayed()
+        compose.onNodeWithText("Model Atlas Debug").assertDoesNotExist()
     }
 
     @Test fun debugDestinationAndScrollSurviveStateRestoration() {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelAtlasScaffold(debugContent = { padding, _, onOpen -> DebugScreen(state, info, {}, {}, onOpenDatabase = onOpen, bottomOverlayPadding = padding) }) { _, _, _ -> }
+                ModelAtlasScaffold(debugContent = { _, back, open ->
+                    DebugScreen(state, info, {}, {}, back, onOpenDatabase = open)
+                }) { _, _, _ -> }
             }
         }
-        compose.onNodeWithTag("nav-debug").performClick()
+        openDebug()
         compose.onNodeWithTag("debug-content").performScrollToNode(hasText("手动刷新目录"))
         val before = compose.onNodeWithText("手动刷新目录").fetchSemanticsNode().boundsInRoot.top
         restoration.emulateSavedInstanceStateRestore()
-        compose.onNodeWithTag("nav-debug").assertIsSelected()
         compose.onNodeWithTag("debug-screen").assertIsDisplayed()
         assertEquals(before, compose.onNodeWithText("手动刷新目录").fetchSemanticsNode().boundsInRoot.top, 1f)
-        compose.onNodeWithTag("glass-navigation").assertIsDisplayed()
+        compose.onNodeWithTag("glass-navigation").assertIsNotDisplayed()
+        pressBack()
+        compose.onNodeWithTag("nav-settings").assertIsSelected()
+        compose.onNodeWithTag("debug-screen").assertDoesNotExist()
     }
 
-    @Test fun fiveTabsSupportSwipesBoundaryPagesAndNavigationDragging() {
+    @Test fun settingsIsLastPagerTabAndDragTargetInDebugBuild() {
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelAtlasScaffold(debugContent = { padding, _, onOpen -> DebugScreen(state, info, {}, {}, onOpenDatabase = onOpen, bottomOverlayPadding = padding) }) { _, _, _ -> }
+                ModelAtlasScaffold { _, _, _ -> }
             }
         }
         compose.onNodeWithTag("nav-settings").performClick()
         compose.onNodeWithTag("main-pager").performTouchInput { swipeLeft() }
-        compose.onNodeWithTag("nav-debug").assertIsSelected()
-        assertIndicatorMatches("nav-debug")
-        compose.onNodeWithTag("main-pager").performTouchInput { swipeLeft() }
-        compose.onNodeWithTag("nav-debug").assertIsSelected()
-        compose.onNodeWithTag("main-pager").performTouchInput { swipeRight() }
         compose.onNodeWithTag("nav-settings").assertIsSelected()
+        assertIndicatorMatches("nav-settings")
+        compose.onNodeWithTag("nav-debug").assertDoesNotExist()
         compose.onNodeWithTag("main-pager").performTouchInput { swipeRight() }
         compose.onNodeWithTag("nav-compare").assertIsSelected()
         compose.onNodeWithTag("main-pager").performTouchInput { swipeRight() }
@@ -129,19 +136,16 @@ class DebugFeatureTest {
         compose.onNodeWithTag("nav-models").assertIsSelected()
         compose.onNodeWithTag("main-pager").performTouchInput { swipeRight() }
         compose.onNodeWithTag("nav-models").assertIsSelected()
-        dragNavigation("nav-models", "nav-debug")
-        compose.onNodeWithTag("nav-debug").assertIsSelected()
-        assertIndicatorMatches("nav-debug")
-        dragNavigation("nav-debug", "nav-settings")
+        dragNavigation("nav-models", "nav-settings")
         compose.onNodeWithTag("nav-settings").assertIsSelected()
         assertIndicatorMatches("nav-settings")
     }
 
-    @Test fun onlySettledVisibleDebugTabReceivesEntrySignal() {
+    @Test fun onlyOpeningDebugFromSettingsReceivesEntrySignal() {
         var entries = 0
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelAtlasScaffold(debugContent = { _, visible, _ ->
+                ModelAtlasScaffold(debugContent = { visible, _, _ ->
                     LaunchedEffect(visible) { if (visible) entries++ }
                 }) { _, _, _ -> }
             }
@@ -149,18 +153,16 @@ class DebugFeatureTest {
         compose.runOnIdle { assertEquals(0, entries) }
         compose.onNodeWithTag("nav-settings").performClick()
         compose.runOnIdle { assertEquals(0, entries) }
-        compose.onNodeWithTag("nav-debug").performClick()
+        compose.onNodeWithTag("settings-debug").performClick()
         compose.runOnIdle { assertEquals(1, entries) }
-        compose.onNodeWithTag("nav-debug").performClick()
-        compose.runOnIdle { assertEquals(1, entries) }
-        compose.onNodeWithTag("nav-models").performClick()
-        compose.onNodeWithTag("nav-debug").performClick()
+        pressBack()
+        compose.onNodeWithTag("settings-debug").performClick()
         compose.runOnIdle { assertEquals(2, entries) }
     }
 
-    @Test fun settingsAndDebugDoubleClicksDoNotResetCatalog() = assertOtherTabsDoNotResetCatalog(LayoutDirection.Ltr)
+    @Test fun settingsAndCompareDoubleClicksDoNotResetCatalog() = assertOtherTabsDoNotResetCatalog(LayoutDirection.Ltr)
 
-    @Test fun rtlSettingsAndDebugDoubleClicksDoNotResetCatalog() = assertOtherTabsDoNotResetCatalog(LayoutDirection.Rtl)
+    @Test fun rtlSettingsAndCompareDoubleClicksDoNotResetCatalog() = assertOtherTabsDoNotResetCatalog(LayoutDirection.Rtl)
 
     private fun assertOtherTabsDoNotResetCatalog(direction: LayoutDirection) {
         compose.setContent {
@@ -188,25 +190,23 @@ class DebugFeatureTest {
             doubleClick(Offset(width * if (direction == LayoutDirection.Ltr) 0.15f else 0.85f, centerY))
         }
         compose.onNodeWithTag("nav-settings").assertIsSelected()
-        compose.onNodeWithTag("nav-debug").performTouchInput { doubleClick() }
-        compose.onNodeWithTag("nav-debug").assertIsSelected()
         compose.onNodeWithTag("nav-models").performClick()
         assertEquals(before, compose.onNodeWithText("测试模型 12").fetchSemanticsNode().boundsInRoot.top, 1f)
     }
 
-    @Test fun lastDiagnosticActionCanScrollFullyAboveFloatingNavigation() {
+    @Test fun lastDiagnosticActionIsReachableWithBottomBarHidden() {
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelAtlasScaffold(debugContent = { padding, _, onOpen -> DebugScreen(state, info, {}, {}, onOpenDatabase = onOpen, bottomOverlayPadding = padding) }) { _, _, _ -> }
+                ModelAtlasScaffold(debugContent = { _, back, open ->
+                    DebugScreen(state, info, {}, {}, back, onOpenDatabase = open)
+                }) { _, _, _ -> }
             }
         }
-        compose.onNodeWithTag("nav-debug").performClick()
-        val navigationTop = compose.onNodeWithTag("glass-navigation").fetchSemanticsNode().boundsInRoot.top
-        compose.onNodeWithTag("debug-content").performScrollToNode(hasText("复制诊断信息"))
-        compose.onNodeWithTag("debug-content").performTouchInput { swipeUp() }
-        val action = compose.onNodeWithText("复制诊断信息").fetchSemanticsNode().boundsInRoot
-        // 底栏已按滚动规则隐藏，但内容仍须避让其显示时的位置。
-        assertTrue(action.bottom <= navigationTop)
+        openDebug()
+        val content = compose.onNodeWithTag("debug-content").performScrollToNode(hasText("复制诊断信息"))
+        val action = compose.onNodeWithText("复制诊断信息").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(action.bottom <= content.fetchSemanticsNode().boundsInRoot.bottom)
+        compose.onNodeWithTag("glass-navigation").assertIsNotDisplayed()
     }
 
     @Test fun readingAndRefreshingDisableBothOperationsAndShowProgress() {
@@ -215,7 +215,7 @@ class DebugFeatureTest {
         var reads = 0
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                DebugScreen(uiState.value, info, { reads++ }, { refreshes++ })
+                DebugScreen(uiState.value, info, { reads++ }, { refreshes++ }, onBack = {})
             }
         }
         compose.onNodeWithTag("debug-content").performScrollToNode(hasText("手动刷新目录"))
@@ -236,7 +236,7 @@ class DebugFeatureTest {
     @Test fun unreadStatisticsAreNotInventedAndFailuresRemainVisibleAlongsideOldCounts() {
         val uiState = mutableStateOf(DebugUiState(statisticsError = true))
         compose.setContent {
-            ModelAtlasTheme(dynamicColor = false) { DebugScreen(uiState.value, info, {}, {}) }
+            ModelAtlasTheme(dynamicColor = false) { DebugScreen(uiState.value, info, {}, {}, onBack = {}) }
         }
         compose.onNodeWithTag("debug-content").performScrollToNode(hasText("本地目录"))
         compose.onNodeWithText("规范模型数").assertDoesNotExist()
@@ -250,7 +250,7 @@ class DebugFeatureTest {
 
     @Test fun copiesOnlyDisplayedDiagnosticInformation() {
         compose.setContent {
-            ModelAtlasTheme(dynamicColor = false) { DebugScreen(state, info, {}, {}) }
+            ModelAtlasTheme(dynamicColor = false) { DebugScreen(state, info, {}, {}, onBack = {}) }
         }
         compose.onNodeWithTag("debug-content").performScrollToNode(hasText("复制诊断信息"))
         compose.onNodeWithText("复制诊断信息").performClick()
@@ -275,15 +275,16 @@ class DebugFeatureTest {
             ) {
                 ModelAtlasTheme(darkTheme = true, dynamicColor = false) {
                     Box(Modifier.width(320.dp)) {
-                        ModelAtlasScaffold(debugContent = { padding, _, onOpen -> DebugScreen(state, info, {}, {}, onOpenDatabase = onOpen, bottomOverlayPadding = padding) }) { _, _, _ -> }
+                        ModelAtlasScaffold(debugContent = { _, back, open ->
+                            DebugScreen(state, info, {}, {}, back, onOpenDatabase = open)
+                        }) { _, _, _ -> }
                     }
                 }
             }
         }
-        compose.onNodeWithTag("nav-debug").performClick().assertIsSelected()
-        compose.onNodeWithTag("glass-navigation").assertIsDisplayed()
-        assertIndicatorMatches("nav-debug")
-        compose.onNodeWithContentDescription("返回").assertDoesNotExist()
+        openDebug()
+        compose.onNodeWithTag("glass-navigation").assertIsNotDisplayed()
+        compose.onNodeWithContentDescription("返回").assertIsDisplayed()
         for (text in listOf(info.applicationId, "手动刷新目录", "复制诊断信息")) {
             compose.onNodeWithTag("debug-content").performScrollToNode(hasText(text))
             val layouts = mutableListOf<TextLayoutResult>()
@@ -297,6 +298,12 @@ class DebugFeatureTest {
             }
             assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1))
         }
+    }
+
+    private fun openDebug() {
+        compose.onNodeWithTag("nav-settings").performClick().assertIsSelected()
+        compose.onNodeWithTag("settings-content").performScrollToNode(hasTestTag("settings-debug"))
+        compose.onNodeWithTag("settings-debug").assertIsDisplayed().performClick()
     }
 
     private fun assertIndicatorMatches(tag: String) {

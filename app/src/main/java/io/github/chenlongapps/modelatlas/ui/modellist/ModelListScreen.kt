@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -75,6 +76,7 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceTierSummary
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
+import io.github.chenlongapps.modelatlas.ui.debug.DebugFeature
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
@@ -130,8 +132,6 @@ internal fun ModelListScreen(
     val backgroundColor = MaterialTheme.colorScheme.surfaceContainerLowest
     val showSkeletons = uiState.isLoading && uiState.models.isEmpty()
     val shimmerProgress = rememberModelSkeletonShimmer(showSkeletons)
-    // 展开状态提到列表层，避免滚动回收卡片后丢失，同时便于状态恢复。
-    var expandedPriceModelId by rememberSaveable { mutableStateOf<String?>(null) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val isVisible = LocalModelListVisible.current
     val sharedTransition = LocalModelSharedTransition.current
@@ -266,7 +266,7 @@ internal fun ModelListScreen(
                     end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
                     bottom = innerPadding.calculateBottomPadding() + bottomOverlayPadding + 16.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "catalog-header") {
                     Column {
@@ -336,11 +336,6 @@ internal fun ModelListScreen(
                             ))
                             onModelClick(model.id)
                         },
-                        priceDetailsExpanded = expandedPriceModelId == model.id,
-                        onTogglePriceDetails = {
-                            expandedPriceModelId =
-                                if (expandedPriceModelId == model.id) null else model.id
-                        },
                         isFavorite = entry.favorite != null,
                     )
                     else entry.favorite?.let { favorite ->
@@ -349,7 +344,7 @@ internal fun ModelListScreen(
                                 removal?.pin(entry.id, entries.indexOfFirst { it.id == entry.id })
                                 onModelClick(entry.id)
                             }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.padding(ModelCardContentPadding), verticalArrangement = Arrangement.spacedBy(ModelCardSectionSpacing)) {
                                 FavoriteHistoricalIdentity(favorite.identity)
                                 Text(stringResource(R.string.favorite_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -387,11 +382,17 @@ private fun CatalogHeader(uiState: ModelListUiState, skeletonProgress: State<Flo
             .padding(start = 4.dp, top = 12.dp, end = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.app_title),
+                modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            DebugFeature.TitleBadge()
+        }
         if (uiState.error == null && uiState.query.isActive && (!uiState.isLoading || skeletonProgress != null)) {
             Text(
                 text = stringResource(R.string.model_query_count, uiState.visibleModels.size, uiState.models.size),

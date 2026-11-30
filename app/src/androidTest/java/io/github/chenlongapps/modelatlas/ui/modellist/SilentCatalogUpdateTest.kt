@@ -61,14 +61,13 @@ class SilentCatalogUpdateTest {
         compose.runOnIdle { assertEquals(1, repository.requests) }
     }
 
-    @Test fun tabSwitchAndRecompositionKeepFrozenCountQueryAndExpandedPrices() {
+    @Test fun tabSwitchAndRecompositionKeepFrozenCountQueryAndBasePrices() {
         show()
         compose.runOnIdle { viewModel.setQuery(ModelListQuery(search = "Cached")) }
-        compose.onNodeWithContentDescription("展开档位价格").performClick()
         finishBackground()
         compose.onNodeWithTag("nav-settings").performClick()
         compose.onNodeWithTag("nav-models").performClick()
-        compose.onNodeWithContentDescription("收起档位价格").assertIsDisplayed()
+        compose.onNodeWithText("$1").assertIsDisplayed()
         compose.onNodeWithText("Cached 0").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(40, viewModel.uiState.value.models.size)

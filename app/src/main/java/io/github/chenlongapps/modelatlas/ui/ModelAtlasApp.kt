@@ -154,7 +154,7 @@ fun ModelAtlasApp(
             ChatRoute(bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, viewModel = chatViewModel)
         },
         onChatClosed = chatViewModel::stop,
-        debugContent = { bottomPadding, isVisible, onOpen -> DebugFeature.Content(bottomPadding, isVisible, onOpen) },
+        debugContent = { isVisible, onBack, onOpen -> DebugFeature.Content(isVisible, onBack, onOpen) },
         databaseContent = { onClose -> DebugFeature.DatabaseContent(onClose) },
         compareContent = { bottomPadding, isVisible -> ModelCompareRoute(bottomPadding, isVisible) },
         benchmarkContent = { bottomPadding, isVisible, onOpen -> BenchmarkRoute(bottomPadding, isVisible, onOpen) },
@@ -175,7 +175,7 @@ fun ModelAtlasApp(
 internal fun ModelAtlasScaffold(
     modifier: Modifier = Modifier,
     detailContent: @Composable (modelId: String, onBack: () -> Unit) -> Unit = { id, onBack -> ModelDetailRoute(id, onBack) },
-    debugContent: @Composable (bottomOverlayPadding: Dp, isVisible: Boolean, onOpenDatabase: () -> Unit) -> Unit = { _, _, _ -> },
+    debugContent: @Composable (isVisible: Boolean, onBack: () -> Unit, onOpenDatabase: () -> Unit) -> Unit = { _, _, _ -> },
     databaseContent: @Composable (onClose: () -> Unit) -> Unit = {},
     benchmarkContent: @Composable (bottomOverlayPadding: Dp, isVisible: Boolean, onOpen: (String) -> Unit) -> Unit = { padding, _, onOpen ->
         BenchmarkScreen(BenchmarkUiState(isLoading = false), onOpen, bottomOverlayPadding = padding)
@@ -210,7 +210,7 @@ internal fun ModelAtlasScaffold(
     modelContent: @Composable (bottomOverlayPadding: Dp, listState: LazyListState, onModelClick: (String) -> Unit) -> Unit,
 ) {
     val navigationItems = remember {
-        listOf(GlassNavigationItem.Models, GlassNavigationItem.Benchmarks, GlassNavigationItem.Compare, GlassNavigationItem.Settings) + listOfNotNull(DebugFeature.navigationItem)
+        listOf(GlassNavigationItem.Models, GlassNavigationItem.Benchmarks, GlassNavigationItem.Compare, GlassNavigationItem.Settings)
     }
     val pagerState = rememberPagerState(pageCount = { navigationItems.size })
     val modelListState = rememberLazyListState()
@@ -294,7 +294,7 @@ internal fun ModelAtlasScaffold(
                         if (chatOnStack || retainClosingImeInsets) Modifier.windowInsetsPadding(
                             ime.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                         ) else Modifier,
-                    ).padding(horizontal = if (navigationItems.size >= 5) 4.dp else 16.dp, vertical = 16.dp)
+                    ).padding(16.dp)
                         .widthIn(max = 400.dp)
                         .fillMaxWidth(),
                 ) {
@@ -336,7 +336,7 @@ private fun MainAtlasScaffold(
     bottomOverlayPadding: Dp,
     onNavigationHiddenChange: (Boolean) -> Unit,
     detailContent: @Composable (String, () -> Unit) -> Unit,
-    debugContent: @Composable (Dp, Boolean, () -> Unit) -> Unit,
+    debugContent: @Composable (Boolean, () -> Unit, () -> Unit) -> Unit,
     databaseContent: @Composable (() -> Unit) -> Unit,
     benchmarkContent: @Composable (Dp, Boolean, (String) -> Unit) -> Unit,
     leaderboardContent: @Composable (String, () -> Unit) -> Unit,
@@ -365,6 +365,8 @@ private fun MainAtlasScaffold(
     var showDataSource by rememberSaveable { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showDatabase by rememberSaveable { mutableStateOf(false) }
+    // 旧版本可能只保存了数据库子页；返回时仍应显示调试页。
+    var showDebug by rememberSaveable { mutableStateOf(showDatabase) }
     var selectedBenchmarkId by rememberSaveable { mutableStateOf<String?>(null) }
     var retainedBenchmarkId by remember { mutableStateOf(selectedBenchmarkId) }
     val benchmarkTransition = remember { RetainedPageTransitionController(selectedBenchmarkId != null) }
@@ -392,7 +394,7 @@ private fun MainAtlasScaffold(
         transitionSpec = { tween(ModelTransitionDurationMillis) }, label = "model-container-expansion",
     ) { if (it == EnterExitState.Visible) 1f else 0f }
     val expansion = remember { { expansionProgress } }
-    val subpageVisible = showDataSource || showAppearance || showDatabase || retainedBenchmarkId != null || retainedModelId != null
+    val subpageVisible = showDataSource || showAppearance || showDebug || retainedBenchmarkId != null || retainedModelId != null
     // 共享底栏不再位于主页面树内，需要显式上报主界面的隐藏条件（子页与向下滚动）。
     val barHiddenByMain = subpageVisible || (autoHideEnabled && navigationScroll.isHidden)
     SideEffect { onNavigationHiddenChange(barHiddenByMain) }
@@ -420,6 +422,7 @@ private fun MainAtlasScaffold(
                 if (retainedModelId != null) detailTransition.exit()
                 else if (retainedBenchmarkId != null) benchmarkTransition.exit()
                 else if (showAppearance) showAppearance = false
+                else if (showDebug) showDebug = false
                 else showDataSource = false
             },
         )
@@ -434,7 +437,7 @@ private fun MainAtlasScaffold(
             benchmarkMainVisibility.transition.currentState != benchmarkMainVisibility.transition.targetState ||
             leaderboardVisibility.transition.currentState != leaderboardVisibility.transition.targetState ||
             benchmarkMainVisibility.transition.isRunning || leaderboardVisibility.transition.isRunning || isTransitionActive
-        val placeMain = !showDataSource && !showAppearance && !showDatabase &&
+        val placeMain = !showDataSource && !showAppearance && !showDebug &&
             (selectedBenchmarkId == null || benchmarkTransitioning) && (selectedModelId == null || transitioning)
         LaunchedEffect(selectedBenchmarkId, benchmarkTransitioning, leaderboardVisibility.transition.currentState) {
             if (selectedBenchmarkId == null && !benchmarkTransitioning &&
@@ -512,13 +515,14 @@ private fun MainAtlasScaffold(
                                 bottomOverlayPadding = bottomOverlayPadding,
                                 onShowDataSource = { showDataSource = true },
                                 onShowAppearance = { showAppearance = true },
+                                debugEntry = DebugFeature.settingsEntry,
+                                onShowDebug = { showDebug = true },
                                 navigationAutoHideEnabled = navigationAutoHideEnabled,
                                 onNavigationAutoHideChange = onNavigationAutoHideChange,
                                 canEdit = settingsEditable,
                                 hasReadError = settingsReadError,
                                 onRetry = onRetrySettings,
                             )
-                            else -> debugContent(bottomOverlayPadding, isActive && !subpageVisible && pagerState.settledPage == page) { showDatabase = true }
                         }
                     }
                 }
@@ -530,8 +534,14 @@ private fun MainAtlasScaffold(
         if (showAppearance) {
             appearanceContent { showAppearance = false }
         }
-        if (showDatabase) {
-            databaseContent { showDatabase = false }
+        if (showDebug) {
+            val debugVisible = !showDatabase
+            RetainedPage(placed = debugVisible, interactive = isActive && debugVisible) {
+                debugContent(isActive && debugVisible, { showDebug = false }, { showDatabase = true })
+            }
+            if (showDatabase) {
+                databaseContent { showDatabase = false }
+            }
         }
         retainedBenchmarkId?.let { id ->
             RetainedPage(placed = true, interactive = selectedBenchmarkId != null && benchmarkTransition.interactive) {

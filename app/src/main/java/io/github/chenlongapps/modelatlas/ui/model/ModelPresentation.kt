@@ -60,6 +60,7 @@ internal fun ModelIdentity(
     centered: Boolean = false,
     modelId: String? = null,
     sharedElementsEnabled: Boolean = true,
+    showClosedWeights: Boolean = true,
 ) {
     val logo = logoModifier.then(modelSharedModifier(modelId, ModelIdentityRole.LOGO, sharedElementsEnabled))
     val nameElement = modelSharedModifier(modelId, ModelIdentityRole.NAME, sharedElementsEnabled)
@@ -71,7 +72,8 @@ internal fun ModelIdentity(
             Text(name, Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
                 .then(nameModifier).then(nameElement).testTag("model-name").semantics { heading() },
                 style = nameStyle, textAlign = TextAlign.Center)
-            ModelLabAndWeights(lab, openWeights, license, labModifier = labElement, weightsModifier = weights, centered = true)
+            ModelLabAndWeights(lab, openWeights, license, labModifier = labElement, weightsModifier = weights, centered = true,
+                showClosedWeights = showClosedWeights)
         }
         return
     }
@@ -79,7 +81,8 @@ internal fun ModelIdentity(
         LabLogo(lab, logo)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(name, nameModifier.then(nameElement).testTag("model-name").semantics { heading() }, style = nameStyle)
-            ModelLabAndWeights(lab, openWeights, license, labModifier = labElement, weightsModifier = weights)
+            ModelLabAndWeights(lab, openWeights, license, labModifier = labElement, weightsModifier = weights,
+                showClosedWeights = showClosedWeights)
         }
     }
 }
@@ -91,6 +94,7 @@ private fun ModelLabAndWeights(
     labModifier: Modifier = Modifier,
     weightsModifier: Modifier = Modifier,
     centered: Boolean = false,
+    showClosedWeights: Boolean = true,
 ) {
     FlowRow(
         modifier = modifier.then(if (centered) Modifier.fillMaxWidth() else Modifier),
@@ -100,12 +104,19 @@ private fun ModelLabAndWeights(
     ) {
         Text(lab?.let(::labDisplayName) ?: stringResource(R.string.no_data), labModifier.testTag("model-lab"),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-        ModelWeightsBadge(openWeights, license, weightsModifier)
+        ModelWeightsBadge(openWeights, license, weightsModifier, showClosedWeights)
     }
 }
 
+/** 卡片可省略「权重未公开」标签；公开与未知状态仍按原样展示。 */
 @Composable
-internal fun ModelWeightsBadge(openWeights: Boolean?, license: String?, modifier: Modifier = Modifier) {
+internal fun ModelWeightsBadge(
+    openWeights: Boolean?,
+    license: String?,
+    modifier: Modifier = Modifier,
+    showClosedWeights: Boolean = true,
+) {
+    if (openWeights == false && !showClosedWeights) return
     val status = when (openWeights) {
         true -> stringResource(R.string.model_list_open_weights_yes)
         false -> stringResource(R.string.model_list_open_weights_no)

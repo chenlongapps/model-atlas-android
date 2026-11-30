@@ -7,9 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +18,8 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -30,11 +31,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -42,7 +44,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import kotlinx.coroutines.launch
@@ -64,11 +65,10 @@ internal fun DebugScreen(
     info: DebugDeviceInfo,
     onReadStatistics: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenDatabase: () -> Unit = {},
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    bottomOverlayPadding: Dp = 0.dp,
+    onOpenDatabase: () -> Unit = {},
 ) {
-    val layoutDirection = LocalLayoutDirection.current
     val appRows = listOf(
         stringResource(R.string.debug_version_name) to info.versionName,
         stringResource(R.string.debug_version_code) to info.versionCode.toString(),
@@ -104,77 +104,81 @@ internal fun DebugScreen(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding).testTag("debug-content"),
-            contentPadding = PaddingValues(
-                start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                top = innerPadding.calculateTopPadding() + 28.dp,
-                end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + bottomOverlayPadding + 16.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item(key = "header") {
+        Column(Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
+                }
                 Text(
                     title,
-                    Modifier.padding(horizontal = 4.dp).semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge,
                 )
             }
-            item(key = "app") {
-                DebugSection(stringResource(R.string.debug_app_info)) { InfoRows(appRows) }
-            }
-            item(key = "device") {
-                DebugSection(stringResource(R.string.debug_device_info)) { InfoRows(deviceRows) }
-            }
-            item(key = "catalog") {
-                DebugSection(stringResource(R.string.debug_catalog)) {
-                    Text(stringResource(R.string.debug_statistics_notice), style = MaterialTheme.typography.bodySmall)
-                    InfoRows(statisticsRows)
-                    if (uiState.statistics == null && !uiState.statisticsError && !uiState.isReading) {
-                        StatusText(stringResource(R.string.debug_statistics_not_read))
-                    }
-                    if (uiState.isReading) StatusText(stringResource(R.string.debug_statistics_reading))
-                    if (uiState.statisticsError) StatusText(stringResource(R.string.debug_statistics_failed), error = true)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onReadStatistics, enabled = !uiState.busy) {
-                            Text(stringResource(R.string.debug_read_statistics))
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().testTag("debug-content"),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item(key = "app") {
+                    DebugSection(stringResource(R.string.debug_app_info)) { InfoRows(appRows) }
+                }
+                item(key = "device") {
+                    DebugSection(stringResource(R.string.debug_device_info)) { InfoRows(deviceRows) }
+                }
+                item(key = "catalog") {
+                    DebugSection(stringResource(R.string.debug_catalog)) {
+                        Text(stringResource(R.string.debug_statistics_notice), style = MaterialTheme.typography.bodySmall)
+                        InfoRows(statisticsRows)
+                        if (uiState.statistics == null && !uiState.statisticsError && !uiState.isReading) {
+                            StatusText(stringResource(R.string.debug_statistics_not_read))
+                        }
+                        if (uiState.isReading) StatusText(stringResource(R.string.debug_statistics_reading))
+                        if (uiState.statisticsError) StatusText(stringResource(R.string.debug_statistics_failed), error = true)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onReadStatistics, enabled = !uiState.busy) {
+                                Text(stringResource(R.string.debug_read_statistics))
+                            }
                         }
                     }
                 }
-            }
-            item(key = "database") {
-                DebugSection(stringResource(R.string.debug_database_entry)) {
-                    Text(stringResource(R.string.debug_database_entry_notice), style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = onOpenDatabase, modifier = Modifier.testTag("debug-database-entry")) {
-                        Text(stringResource(R.string.debug_database_entry))
-                    }
-                }
-            }
-            item(key = "refresh") {
-                DebugSection(stringResource(R.string.debug_data_tools)) {
-                    Text(stringResource(R.string.debug_refresh_notice), style = MaterialTheme.typography.bodySmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onRefresh, enabled = !uiState.busy, modifier = Modifier.testTag("debug-refresh")) {
-                            Text(stringResource(R.string.debug_refresh))
+                item(key = "database") {
+                    DebugSection(stringResource(R.string.debug_database_entry)) {
+                        Text(stringResource(R.string.debug_database_entry_notice), style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = onOpenDatabase, modifier = Modifier.testTag("debug-database-entry")) {
+                            Text(stringResource(R.string.debug_database_entry))
                         }
                     }
-                    if (uiState.isRefreshing) StatusText(stringResource(R.string.debug_refreshing))
-                    uiState.refreshResult?.let {
-                        StatusText(stringResource(it.messageResource()), error = it != DebugRefreshResult.UPDATED && it != DebugRefreshResult.UNCHANGED)
+                }
+                item(key = "refresh") {
+                    DebugSection(stringResource(R.string.debug_data_tools)) {
+                        Text(stringResource(R.string.debug_refresh_notice), style = MaterialTheme.typography.bodySmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onRefresh, enabled = !uiState.busy, modifier = Modifier.testTag("debug-refresh")) {
+                                Text(stringResource(R.string.debug_refresh))
+                            }
+                        }
+                        if (uiState.isRefreshing) StatusText(stringResource(R.string.debug_refreshing))
+                        uiState.refreshResult?.let {
+                            StatusText(stringResource(it.messageResource()), error = it != DebugRefreshResult.UPDATED && it != DebugRefreshResult.UNCHANGED)
+                        }
                     }
                 }
-            }
-            item(key = "copy") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.debug_copy_notice), style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = {
-                        scope.launch {
-                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(title, diagnostics)))
-                            copied = true
-                        }
-                    }) { Text(stringResource(R.string.debug_copy)) }
-                    if (copied) StatusText(stringResource(R.string.debug_copied))
+                item(key = "copy") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.debug_copy_notice), style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(title, diagnostics)))
+                                copied = true
+                            }
+                        }) { Text(stringResource(R.string.debug_copy)) }
+                        if (copied) StatusText(stringResource(R.string.debug_copied))
+                    }
                 }
             }
         }
@@ -234,7 +238,7 @@ private fun DebugScreenPreview() {
         DebugScreen(
             DebugUiState(statistics = DebugCatalogStatistics(1200, 60, 3200)),
             DebugDeviceInfo("1.0-debug", 1, "io.github.chenlongapps.modelatlas.debug", true, "Google", "Pixel", "17", 37),
-            onReadStatistics = {}, onRefresh = {}, bottomOverlayPadding = 96.dp,
+            onReadStatistics = {}, onRefresh = {}, onBack = {},
         )
     }
 }

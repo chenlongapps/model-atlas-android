@@ -6,8 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,16 +17,26 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.model.ModelInfoBadge
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListViewModel
-import io.github.chenlongapps.modelatlas.ui.navigation.GlassNavigationItem
+import io.github.chenlongapps.modelatlas.ui.settings.SettingsActionEntry
 
 internal object DebugFeature {
-    val navigationItem: GlassNavigationItem? = GlassNavigationItem(
-        R.string.debug_nav_label, R.drawable.ic_debug, R.drawable.ic_debug_filled, "nav-debug",
+    val settingsEntry: SettingsActionEntry? = SettingsActionEntry(
+        R.string.debug_settings_label, R.drawable.ic_debug, "settings-debug",
     )
 
+    /** 模型页标题旁的构建标识，只有 Debug 包含标签与文案。 */
     @Composable
-    fun Content(bottomOverlayPadding: Dp, isVisible: Boolean, onOpenDatabase: () -> Unit) {
+    fun TitleBadge() {
+        ModelInfoBadge(
+            text = stringResource(R.string.debug_build_tag),
+            modifier = Modifier.testTag("debug-build-tag"),
+        )
+    }
+
+    @Composable
+    fun Content(isVisible: Boolean, onBack: () -> Unit, onOpenDatabase: () -> Unit) {
         val viewModel: DebugViewModel = hiltViewModel()
         val catalogViewModel: ModelListViewModel = hiltViewModel()
         val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -42,13 +54,13 @@ internal object DebugFeature {
                 apiLevel = Build.VERSION.SDK_INT,
             )
         }
-        // 预组合离屏页不读库；每次切入并停稳后读取，不自动联网。
+        // 只在调试页可见时读取本地统计，不自动联网。
         LaunchedEffect(viewModel, isVisible) { if (isVisible) viewModel.readStatistics() }
         DebugScreen(
             state, info, viewModel::readStatistics,
             onRefresh = { viewModel.refresh(onRefreshed = catalogViewModel::onCatalogRefreshedExternally) },
+            onBack = onBack,
             onOpenDatabase = onOpenDatabase,
-            bottomOverlayPadding = bottomOverlayPadding,
         )
     }
 

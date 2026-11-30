@@ -11,10 +11,10 @@
 | Version Name | 基础版本 | 基础版本加 `-debug` |
 | 可调试 | 否 | 是 |
 | 图标 | 原版 | 普通／圆形／单色均有 DEBUG 绶带 |
-| 底栏 | 模型／评测／对比／设置 | 追加同级调试，不放设置入口 |
+| 调试入口 | 无 | 设置 → 调试 |
 
 - Debug 用 `applicationIdSuffix = ".debug"`、`versionNameSuffix = "-debug"`，不改 namespace、Kotlin 包名或 Release 安装身份。
-- `main` 只依赖统一 `ui.debug.DebugFeature` 接口；Debug source set 提供导航条目／Route／Screen／ViewModel／数据库工具与专用资源，Release 同签名空实现、条目 null。没有 `BuildConfig.DEBUG` 运行时分支，Release 不编译真实工具／专用资源。
+- `main` 只依赖统一 `ui.debug.DebugFeature` 接口；Debug source set 提供设置入口／Route／Screen／ViewModel／数据库工具与专用资源，Release 同签名空实现、入口为 null。没有 `BuildConfig.DEBUG` 运行时分支，Release 不编译真实工具／专用资源。
 - 两 Application ID 各自沙盒，Room 无需改名或 Schema。旧原包名 Debug 的数据仍属原应用，不自动迁移到新 Debug；不能为了安装而卸载旧应用或清数据。
 - 检查合并 Manifest 的 Provider authorities；自定义项应使用 `${applicationId}`，不要写死 Release 包名。两套沙盒不等于已验证备份或迁移。
 

@@ -35,7 +35,7 @@ class ModelCardFavoriteLayoutTest {
         val dark = mutableStateOf(false)
         compose.setContent {
             ModelAtlasTheme(darkTheme = dark.value, dynamicColor = false) {
-                ModelCard(ModelSummary("lab/a", "Alpha"), false, {}, modifier = Modifier.width(320.dp),
+                ModelCard(ModelSummary("lab/a", "Alpha"), modifier = Modifier.width(320.dp),
                     onOpenDetail = { opened = true }, isFavorite = true)
             }
         }
@@ -60,7 +60,7 @@ class ModelCardFavoriteLayoutTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f),
                 LocalLayoutDirection provides LayoutDirection.Rtl) {
                 ModelAtlasTheme(dynamicColor = false) {
-                    ModelCard(ModelSummary("lab/a", name), false, {}, modifier = Modifier.width(320.dp), isFavorite = true)
+                    ModelCard(ModelSummary("lab/a", name), modifier = Modifier.width(320.dp), isFavorite = true)
                 }
             }
         }

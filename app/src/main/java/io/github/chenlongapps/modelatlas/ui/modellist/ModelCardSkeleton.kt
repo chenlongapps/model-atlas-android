@@ -101,8 +101,8 @@ internal fun ModelCardSkeleton(
         colors = CardDefaults.cardColors(containerColor = colors.surface),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(ModelCardContentPadding),
+            verticalArrangement = Arrangement.spacedBy(ModelCardSectionSpacing),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SkeletonBlock(shimmerProgress, Modifier.size(BrandLogoSize), shape = BrandLogoShape)
@@ -111,7 +111,6 @@ internal fun ModelCardSkeleton(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.9f).height(titleHeight))
-                    SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.4f).height(labelHeight))
                     SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.65f).height(labelHeight))
                 }
             }
@@ -129,15 +128,12 @@ internal fun ModelCardSkeleton(
                 }
             }
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                repeat(3) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.6f).height(labelHeight))
-                        SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.85f).height(titleHeight))
-                    }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(64.dp, 64.dp, 112.dp).forEach { width ->
+                    SkeletonBlock(shimmerProgress, Modifier.width(width).height(titleHeight))
                 }
             }
         }

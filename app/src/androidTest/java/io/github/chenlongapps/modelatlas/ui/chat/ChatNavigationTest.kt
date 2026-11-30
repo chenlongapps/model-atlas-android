@@ -471,7 +471,7 @@ class ChatNavigationTest {
                 Box(Modifier.requiredSize(320.dp, 760.dp)) { Content() }
             }
         }
-        for (tag in listOf("nav-models", "nav-benchmarks", "nav-compare", "nav-chat", "nav-settings", "nav-debug")) {
+        for (tag in listOf("nav-models", "nav-benchmarks", "nav-compare", "nav-chat", "nav-settings")) {
             val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
             assertTrue("$tag width < 48dp", bounds.width >= minimumPixels - 1f)
             assertTrue("$tag height < 48dp", bounds.height >= minimumPixels - 1f)

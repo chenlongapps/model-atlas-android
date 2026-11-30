@@ -31,11 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
@@ -83,7 +80,6 @@ internal fun FavoritesScreen(
 ) {
     val listState = rememberLazyListState()
     val statusState = rememberLazyListState()
-    var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     val direction = LocalLayoutDirection.current
     val shared = LocalModelSharedTransition.current
     val background = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -162,8 +158,7 @@ internal fun FavoritesScreen(
                             }
                         } else Modifier)) {
                         val model = favorite.model
-                        if (model != null) ModelCard(model, expandedId == model.id,
-                            onTogglePriceDetails = { if (!isRetained) expandedId = if (expandedId == model.id) null else model.id },
+                        if (model != null) ModelCard(model,
                             onOpenDetail = if (isRetained) null else {
                                 {
                                     shared?.captureIdentity(ModelIdentitySnapshot(model.id, model.name, model.lab, model.openWeights, model.license))

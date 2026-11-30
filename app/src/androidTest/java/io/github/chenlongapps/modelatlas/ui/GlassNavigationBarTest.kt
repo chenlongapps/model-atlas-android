@@ -60,7 +60,7 @@ import org.junit.Rule
 import org.junit.Test
 import kotlin.math.roundToInt
 
-/** Debug 测试宿主显式传 Release 的四项胶囊，避免只验证带调试条目的布局。 */
+/** 主底栏四项胶囊与独立助手按钮的布局和交互。 */
 class GlassNavigationBarTest {
     @get:Rule val compose = createComposeRule()
 

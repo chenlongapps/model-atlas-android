@@ -159,14 +159,14 @@ class FavoritesScreenTest {
         compose.onNodeWithTag("model-favorite:lab/a", useUnmergedTree = true).assertDoesNotExist()
     }
 
-    @Test fun scrolledExpandedSourceKeepsItsExactBoundsDuringRemovalReturn() {
+    @Test fun scrolledSourceKeepsItsExactBoundsDuringRemovalReturn() {
         fun other(index: Int) = FavoriteModel(FavoriteIdentity("lab/$index", "Other $index", "lab"), index.toLong(),
             ModelSummary("lab/$index", "Other $index"))
         repository.items.value = List(8, ::other) + favorite() + List(8) { other(it + 8) }
         catalog.value = repository.items.value.mapNotNull { it.model }
         show()
-        compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("model:lab/a"))
-        compose.onNode(hasContentDescription("展开档位价格") and hasAnyAncestor(hasTestTag("model-list"))).performClick()
+        // 页头、搜索与前八张卡片之后是转场来源，将其放到可触摸的视口上部。
+        compose.onNodeWithTag("model-list").performScrollToIndex(10)
         val source = sourceModel("model-list").fetchSemanticsNode().boundsInRoot
         val neighbor = compose.onNodeWithTag("model:lab/8").fetchSemanticsNode().boundsInRoot
         sourceModel("model-list").performClick()
@@ -182,7 +182,7 @@ class FavoritesScreenTest {
         }
         compose.mainClock.advanceTimeUntil(1_500) { !removal.awaitingReturn }
         compose.waitForIdle()
-        // 共享元素的中间帧本来就会变换根坐标；交接后才核对原卡与已展开报价的精确尺寸。
+        // 共享元素的中间帧本来就会变换根坐标；交接后才核对原卡的精确尺寸。
         val retainedBounds = compose.onNode(hasTestTag("model:lab/a") and hasAnyAncestor(hasTestTag("model-list")),
             useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertEquals(source, retainedBounds)
@@ -193,7 +193,7 @@ class FavoritesScreenTest {
         compose.onNodeWithTag("nav-models").assertIsSelected()
         compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("model:lab/a"))
         sourceModel("model-list").assertIsDisplayed()
-        compose.onNodeWithContentDescription("收起档位价格").assertIsDisplayed()
+        compose.onNodeWithText("$0").assertIsDisplayed()
     }
 
     @Test fun lateListEmissionStillPlaysCardExitOnlyAfterReturn() {
@@ -218,19 +218,18 @@ class FavoritesScreenTest {
         compose.mainClock.autoAdvance = true
     }
 
-    @Test fun buttonAndSystemBackKeepFavoritePriceExpansionAndCatalogSource() {
+    @Test fun buttonAndSystemBackKeepFavoritePriceAndCatalogSource() {
         repository.items.value = listOf(favorite())
         show()
-        compose.onNodeWithContentDescription("展开档位价格").performClick()
         sourceModel("model-list").performClick()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("nav-models").assertIsSelected()
-        compose.onNodeWithContentDescription("收起档位价格").assertIsDisplayed()
+        compose.onNodeWithText("$0").assertIsDisplayed()
         sourceModel("model-list").performClick()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithTag("nav-models").assertIsSelected()
         sourceModel("model-list").assertIsDisplayed()
-        compose.onNodeWithContentDescription("收起档位价格").assertIsDisplayed()
+        compose.onNodeWithText("$0").assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf(favorite()), repository.items.value) }
     }
 
@@ -271,7 +270,7 @@ class FavoritesScreenTest {
         compose.onNodeWithTag("model-favorite:lab/a", useUnmergedTree = true).assertDoesNotExist()
     }
 
-    @Test fun priceExpansionAndFavoriteScrollSurviveSwitchAndAsyncRestoration() {
+    @Test fun favoriteScrollSurvivesSwitchAndAsyncRestoration() {
         val restoration = StateRestorationTester(compose)
         val state = mutableStateOf(FavoritesUiState(false, listOf(favorite()) + List(20) { index ->
             FavoriteModel(FavoriteIdentity("lab/$index", "Other $index", "lab"), index.toLong(),
@@ -287,7 +286,6 @@ class FavoritesScreenTest {
                 }
             }
         }
-        compose.onNodeWithContentDescription("展开档位价格").performClick()
         compose.onNodeWithTag("model-list").performScrollToNode(hasText("Other 12"))
         val before = compose.onNodeWithText("Other 12").fetchSemanticsNode().boundsInRoot.top
         compose.onNodeWithTag("nav-settings").performClick()
@@ -299,7 +297,7 @@ class FavoritesScreenTest {
         compose.runOnIdle { state.value = loaded }
         assertEquals(before, compose.onNodeWithText("Other 12").fetchSemanticsNode().boundsInRoot.top, 1f)
         compose.onNodeWithTag("model-list").performScrollToIndex(0)
-        compose.onNodeWithContentDescription("收起档位价格").assertIsDisplayed()
+        compose.onNodeWithText("$0").assertIsDisplayed()
     }
 
     @Test fun arbitraryModelIdDoesNotCollideWithHeaderAndFavoriteReadFailureKeepsCatalogThenRetriesLocally() {
@@ -326,7 +324,7 @@ class FavoritesScreenTest {
         compose.runOnIdle { assertEquals(1, retries) }
     }
 
-    @Test fun fiveTabsAndHistoricalIdentityFitNarrowLargeFontDarkRtl() {
+    @Test fun navigationLabelsAndHistoricalIdentityFitNarrowLargeFontDarkRtl() {
         val state = FavoritesUiState(false, listOf(favorite(false)))
         compose.setContent {
             val density = LocalDensity.current
@@ -344,7 +342,7 @@ class FavoritesScreenTest {
         }
         compose.onNodeWithTag("nav-models").assertIsSelected()
         compose.onNodeWithTag("nav-favorites").assertDoesNotExist()
-        for ((tag, label) in listOf("nav-models" to "模型", "nav-benchmarks" to "评测", "nav-compare" to "对比", "nav-settings" to "设置", "nav-debug" to "调试")) {
+        for ((tag, label) in listOf("nav-models" to "模型", "nav-benchmarks" to "评测", "nav-compare" to "对比", "nav-settings" to "设置")) {
             val results = mutableListOf<TextLayoutResult>()
             compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }

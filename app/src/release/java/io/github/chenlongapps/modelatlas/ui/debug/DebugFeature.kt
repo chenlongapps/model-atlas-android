@@ -1,15 +1,18 @@
 package io.github.chenlongapps.modelatlas.ui.debug
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.Dp
-import io.github.chenlongapps.modelatlas.ui.navigation.GlassNavigationItem
+import io.github.chenlongapps.modelatlas.ui.settings.SettingsActionEntry
 
 /** Release 不包含调试入口、页面、ViewModel 或专用资源。 */
 internal object DebugFeature {
-    val navigationItem: GlassNavigationItem? = null
+    val settingsEntry: SettingsActionEntry? = null
+
+    /** Release 不显示构建标签。 */
+    @Composable
+    fun TitleBadge() = Unit
 
     @Composable
-    fun Content(bottomOverlayPadding: Dp, isVisible: Boolean, onOpenDatabase: () -> Unit) = Unit
+    fun Content(isVisible: Boolean, onBack: () -> Unit, onOpenDatabase: () -> Unit) = Unit
 
     @Composable
     fun DatabaseContent(onClose: () -> Unit) = Unit

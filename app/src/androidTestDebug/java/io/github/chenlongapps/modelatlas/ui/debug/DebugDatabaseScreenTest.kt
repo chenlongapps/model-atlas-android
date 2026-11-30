@@ -22,9 +22,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -100,8 +97,10 @@ class DebugDatabaseScreenTest {
         await { it.destination == DatabaseDestination.OVERVIEW && !it.loading }
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("debug-screen").assertIsDisplayed()
-        // 返回保留进入数据库前的滚动显隐，像用户一样反向轻滑唤回导航。
-        compose.onNodeWithTag("debug-content").performTouchInput { swipe(center, center + Offset(0f, 100f), 400) }
+        compose.onNodeWithTag("debug-database-entry").assertIsDisplayed()
+        compose.onNodeWithTag("glass-navigation").assertIsNotDisplayed()
+        pressBack()
+        compose.onNodeWithTag("settings-debug").assertIsDisplayed()
         compose.onNodeWithTag("glass-navigation").assertIsDisplayed()
     }
 
@@ -299,7 +298,7 @@ class DebugDatabaseScreenTest {
         val content: @androidx.compose.runtime.Composable () -> Unit = {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelAtlasScaffold(
-                    debugContent = { padding, _, open -> DebugScreen(DebugUiState(), info, {}, {}, onOpenDatabase = open, bottomOverlayPadding = padding) },
+                    debugContent = { _, back, open -> DebugScreen(DebugUiState(), info, {}, {}, back, onOpenDatabase = open) },
                     databaseContent = { close ->
                         val state by vm.state.collectAsStateWithLifecycle()
                         LaunchedEffect(vm) { if (vm.state.value.overview == null) vm.loadOverview() }
@@ -319,7 +318,9 @@ class DebugDatabaseScreenTest {
     }
 
     private fun openDatabase() {
-        compose.onNodeWithTag("nav-debug").performClick()
+        compose.onNodeWithTag("nav-settings").performClick()
+        compose.onNodeWithTag("settings-content").performScrollToNode(androidx.compose.ui.test.hasTestTag("settings-debug"))
+        compose.onNodeWithTag("settings-debug").performClick()
         compose.onNodeWithTag("debug-content").performScrollToNode(androidx.compose.ui.test.hasTestTag("debug-database-entry"))
         compose.onNodeWithTag("debug-database-entry").performClick()
         await { it.overview != null && !it.loading }

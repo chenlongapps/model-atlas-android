@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.espresso.Espresso.pressBack
@@ -29,7 +30,8 @@ class ModelDetailNavigationTest {
 
     @Test fun opensFromCardHidesMainContentAndBothBackActionsRestorePosition() {
         show()
-        compose.onNodeWithTag("model-list").performScrollToNode(hasText("Model 8"))
+        // 页头与搜索各占一项，将第八个索引的模型放到视口起始侧，避开悬浮底栏。
+        compose.onNodeWithTag("model-list").performScrollToIndex(10)
         val before = compose.onNodeWithTag("model:lab/8").fetchSemanticsNode().boundsInRoot.top
         compose.onNodeWithText("Model 8").performClick()
         compose.onNodeWithTag("model-detail-screen").assertIsDisplayed()
@@ -58,14 +60,13 @@ class ModelDetailNavigationTest {
         compose.onNodeWithText("Model 0").assertIsDisplayed()
     }
 
-    @Test fun tierControlDoesNotNavigateAndExpandedListPriceSurvivesDetail() {
+    @Test fun tappingBasePriceOpensDetailAndBackRestoresTheQuote() {
         show()
-        compose.onNodeWithContentDescription("展开档位价格").performClick()
-        compose.onNodeWithTag("model-detail-screen").assertDoesNotExist()
-        compose.onNodeWithContentDescription("收起档位价格").assertIsDisplayed()
-        compose.onNodeWithText("Model 0").performClick()
+        val quote = compose.onNodeWithText("$1").performScrollTo().assertIsDisplayed()
+        quote.performClick()
+        compose.onNodeWithTag("model-detail-screen").assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithContentDescription("收起档位价格").assertIsDisplayed()
+        quote.assertIsDisplayed()
     }
 
     private fun show(restoration: StateRestorationTester? = null) {
