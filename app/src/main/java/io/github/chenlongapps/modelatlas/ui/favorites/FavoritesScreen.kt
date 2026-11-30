@@ -130,7 +130,7 @@ internal fun FavoritesScreen(
             ), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "header") {
-                Column(Modifier.padding(horizontal = 4.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(start = 4.dp, top = 12.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.nav_favorites), Modifier.semantics { heading() },
                         style = MaterialTheme.typography.headlineMedium)
                     Text(stringResource(R.string.favorites_order), style = MaterialTheme.typography.bodyMedium,

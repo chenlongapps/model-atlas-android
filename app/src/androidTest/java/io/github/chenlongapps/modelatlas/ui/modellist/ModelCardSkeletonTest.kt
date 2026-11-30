@@ -148,7 +148,7 @@ class ModelCardSkeletonTest {
             .performTouchInput { click() }
         compose.onAllNodes(isFocused()).assertCountEquals(0)
         compose.onNodeWithTag("model-filter-sheet").assertDoesNotExist()
-        compose.onNodeWithText("筛选 · 0").assertDoesNotExist()
+        compose.onNodeWithContentDescription("筛选模型").assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, queryChanges) }
     }
 

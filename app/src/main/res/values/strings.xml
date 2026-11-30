@@ -45,7 +45,7 @@
     <string name="model_search_hint">搜索模型名称或研发机构…</string>
     <string name="model_search_clear">清空搜索</string>
     <string name="model_filter_title">筛选模型</string>
-    <string name="model_filter_action">筛选 · %1$d</string>
+    <string name="model_filter_applied_count">已应用 %1$d 个筛选条件</string>
     <string name="model_filter_reset">重置</string>
     <string name="model_query_reset">清除全部条件</string>
     <string name="model_query_count">匹配 %1$d / %2$d 个模型</string>

@@ -191,14 +191,14 @@ internal fun ModelCompareScreen(
                 contentPadding = PaddingValues(
                     start = start,
                     end = end,
-                    top = topInset - viewportTop + 20.dp,
+                    top = topInset - viewportTop + 28.dp,
                     bottom = bottomPadding,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item("title", contentType = "title") {
                     Text(stringResource(R.string.compare_title), style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp).semantics { heading() })
                 }
                 if (selectionLayout == null) {
                     item("selection-restore", contentType = "message") {

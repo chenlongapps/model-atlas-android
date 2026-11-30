@@ -21,13 +21,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -78,60 +79,64 @@ internal fun ModelCatalogControls(
     val focusManager = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
     val searchLabel = stringResource(R.string.model_search_label)
+    val filterCount = query.filterCount
+    val filterState = if (filterCount > 0) {
+        stringResource(R.string.model_filter_applied_count, filterCount)
+    } else null
     val labModelCounts = remember(models) { countModelsByLab(models) }
     Column(modifier = Modifier.testTag("catalog-query"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextField(
-            value = query.search,
-            enabled = enabled,
-            onValueChange = { onQueryChange(query.copy(search = it)) },
-            placeholder = { Text(stringResource(R.string.model_search_hint)) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-            trailingIcon = if (query.search.isNotEmpty()) {
-                {
-                    IconButton(enabled = enabled, onClick = { onQueryChange(query.copy(search = "")) }) {
-                        Icon(painterResource(R.drawable.ic_close), stringResource(R.string.model_search_clear))
-                    }
-                }
-            } else null,
-            shape = CircleShape,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = colors.surfaceContainerLow,
-                unfocusedContainerColor = colors.surfaceContainerLow,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-            ),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("model-search")
-                .modelSkeletonPlaceholder(skeletonProgress, CircleShape)
-                .semantics { contentDescription = searchLabel },
-        )
-        FilledTonalButton(
-            enabled = enabled,
-            modifier = Modifier.testTag("model-filter")
-                .modelSkeletonPlaceholder(skeletonProgress, CircleShape),
-            onClick = {
-                focusManager.clearFocus()
-                onShowFilters()
-            },
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = if (query.filterCount > 0) colors.secondaryContainer else colors.surfaceContainerLow,
-                contentColor = if (query.filterCount > 0) colors.onSecondaryContainer else colors.onSurface,
-            ),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painterResource(R.drawable.ic_filter), contentDescription = null,
-                modifier = Modifier.padding(end = 8.dp).size(20.dp),
+            TextField(
+                value = query.search,
+                enabled = enabled,
+                onValueChange = { onQueryChange(query.copy(search = it)) },
+                placeholder = { Text(stringResource(R.string.model_search_hint)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                trailingIcon = if (query.search.isNotEmpty()) {
+                    {
+                        IconButton(enabled = enabled, onClick = { onQueryChange(query.copy(search = "")) }) {
+                            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.model_search_clear))
+                        }
+                    }
+                } else null,
+                shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = colors.surfaceContainerLow,
+                    unfocusedContainerColor = colors.surfaceContainerLow,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                ),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("model-search")
+                    .modelSkeletonPlaceholder(skeletonProgress, CircleShape)
+                    .semantics { contentDescription = searchLabel },
             )
-            Text(stringResource(R.string.model_filter_action, query.filterCount))
-            Icon(
-                painterResource(R.drawable.ic_expand_more), contentDescription = null,
-                modifier = Modifier.padding(start = 8.dp).size(18.dp),
-            )
+            FilledTonalIconButton(
+                enabled = enabled,
+                modifier = Modifier.size(56.dp).testTag("model-filter")
+                    .modelSkeletonPlaceholder(skeletonProgress, CircleShape)
+                    .semantics { filterState?.let { stateDescription = it } },
+                onClick = {
+                    focusManager.clearFocus()
+                    onShowFilters()
+                },
+                shape = CircleShape,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = if (filterCount > 0) colors.secondaryContainer else colors.surfaceContainerLow,
+                    contentColor = if (filterCount > 0) colors.onSecondaryContainer else colors.onSurface,
+                ),
+            ) {
+                Icon(painterResource(R.drawable.ic_filter), stringResource(R.string.model_filter_title))
+            }
         }
-        if (query.filterCount > 0) {
+        if (filterCount > 0) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 activeFilters(query, labModelCounts).forEach { filter ->
                     InputChip(

@@ -2,13 +2,26 @@ package io.github.chenlongapps.modelatlas.ui.modellist
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -21,11 +34,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.pressBack
+import io.github.chenlongapps.modelatlas.data.model.AppearanceSettings
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
+import io.github.chenlongapps.modelatlas.data.model.ThemeColorSource
+import io.github.chenlongapps.modelatlas.data.model.ThemeMode
 import io.github.chenlongapps.modelatlas.testing.realAtlasModalityFixture
-import androidx.compose.ui.test.assertCountEquals
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import org.junit.Assert.assertEquals
@@ -42,7 +58,7 @@ class ModelCatalogControlsTest {
         compose.setContent { ModelAtlasTheme(dynamicColor = false) {
             ModelListScreen(state.value, onQueryChange = { state.value = state.value.copy(query = it) })
         } }
-        compose.onNodeWithText("筛选 · 1").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         listOf("text", "image", "audio", "video", "pdf").forEach {
             compose.onAllNodes(hasTestTag("filter-input:$it")).assertCountEquals(1)
             compose.onNodeWithTag("filter-input:$it").performScrollTo().assertIsDisplayed()
@@ -69,6 +85,102 @@ class ModelCatalogControlsTest {
         ModelSummary("unknown/model", "Unknown Model"),
     )
 
+    @Test fun compactHeaderPlacesFilterBesideSearchAndBringsModelsUp() {
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelListScreen(
+                    ModelListUiState(models, isLoading = false),
+                    modifier = Modifier.width(360.dp),
+                    windowInsets = WindowInsets(0),
+                )
+            }
+        }
+        val header = compose.onNodeWithTag("catalog-header").getUnclippedBoundsInRoot()
+        val search = compose.onNodeWithTag("model-search").getUnclippedBoundsInRoot()
+        val filter = compose.onNodeWithTag("model-filter")
+            .assertContentDescriptionEquals("筛选模型")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+            .getUnclippedBoundsInRoot()
+        val firstCard = compose.onNodeWithTag("model:alpha/vision").getUnclippedBoundsInRoot()
+
+        assertEquals(16f, (search.top - header.bottom).value, 1f)
+        assertEquals(8f, (filter.left - search.right).value, 1f)
+        assertEquals(((search.top + search.bottom) / 2).value, ((filter.top + filter.bottom) / 2).value, 1f)
+        assertEquals(56f, (filter.right - filter.left).value, 1f)
+        assertEquals(56f, (filter.bottom - filter.top).value, 1f)
+        assertEquals(16f, (firstCard.top - search.bottom).value, 1f)
+    }
+
+    @Test fun narrowRtlLargeFontKeepsSearchClearAndFilterIndependentlyUsable() {
+        val initial = ModelListQuery(search = "atlas", weights = WeightFilter.OPEN)
+        val state = mutableStateOf(ModelListUiState(models, isLoading = false, query = initial))
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                ModelAtlasTheme(darkTheme = true, dynamicColor = false) {
+                    ModelListScreen(
+                        state.value,
+                        modifier = Modifier.width(320.dp),
+                        windowInsets = WindowInsets(0),
+                        onQueryChange = { state.value = state.value.copy(query = it) },
+                    )
+                }
+            }
+        }
+        val search = compose.onNodeWithTag("model-search").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val filter = compose.onNodeWithTag("model-filter").assertIsDisplayed()
+            .assertContentDescriptionEquals("筛选模型")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已应用 1 个筛选条件"))
+        val filterBounds = filter.getUnclippedBoundsInRoot()
+        assertEquals(8f, (search.left - filterBounds.right).value, 1f)
+        assertEquals(
+            ((search.top + search.bottom) / 2).value,
+            ((filterBounds.top + filterBounds.bottom) / 2).value,
+            1f,
+        )
+
+        compose.onNodeWithContentDescription("清空搜索").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(initial.copy(search = ""), state.value.query) }
+        filter.performClick()
+        compose.onNodeWithTag("model-filter-sheet").assertIsDisplayed()
+    }
+
+    @Test fun filterButtonReflectsAppliedStateInEachTheme() {
+        val light = AppearanceSettings(mode = ThemeMode.Light)
+        val dark = AppearanceSettings(mode = ThemeMode.Dark)
+        val custom = light.copy(colorSource = ThemeColorSource.Custom, customHue = 180f)
+        val appearance = mutableStateOf(light)
+        val dynamic = mutableStateOf(false)
+        val query = mutableStateOf(ModelListQuery())
+        var expectedFill = Color.Unspecified
+        compose.setContent {
+            ModelAtlasTheme(appearance = appearance.value, dynamicColor = dynamic.value) {
+                val colors = MaterialTheme.colorScheme
+                val fill = if (query.value.filterCount > 0) colors.secondaryContainer else colors.surfaceContainerLow
+                SideEffect { expectedFill = fill }
+                ModelListScreen(
+                    ModelListUiState(models, isLoading = false, query = query.value),
+                    windowInsets = WindowInsets(0),
+                )
+            }
+        }
+        for ((theme, dynamicColor) in listOf(light to false, dark to false, light to true, custom to false)) {
+            for (weights in listOf(WeightFilter.ALL, WeightFilter.OPEN)) {
+                compose.runOnIdle {
+                    appearance.value = theme
+                    dynamic.value = dynamicColor
+                    query.value = ModelListQuery(weights = weights)
+                }
+                val pixels = compose.onNodeWithTag("model-filter").captureToImage().toPixelMap()
+                val fill = pixels[pixels.width / 2, pixels.height / 5].toArgb()
+                compose.runOnIdle { assertEquals(expectedFill.toArgb(), fill) }
+            }
+        }
+    }
+
     @Test fun searchUpdatesCountAndClearSearchKeepsFilters() {
         val state = mutableStateOf(ModelListUiState(models, isLoading = false, query = ModelListQuery(weights = WeightFilter.OPEN)))
         compose.setContent {
@@ -82,7 +194,7 @@ class ModelCatalogControlsTest {
         compose.onNodeWithText("没有匹配的模型").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("catalog-query"))
         compose.onNodeWithContentDescription("清空搜索").performClick()
-        compose.onNodeWithText("筛选 · 1").assertIsDisplayed()
+        compose.onNodeWithTag("model-filter").assertIsDisplayed()
         compose.onNodeWithText("匹配 1 / 3 个模型").assertIsDisplayed()
         compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("model:alpha/vision"))
         compose.onNodeWithText("Atlas Vision").assertIsDisplayed()
@@ -101,7 +213,7 @@ class ModelCatalogControlsTest {
         compose.onNodeWithText("清除全部条件").performScrollTo().performClick()
         compose.onNodeWithText("模型目录 · 3 个模型").assertDoesNotExist()
         compose.onNodeWithText("匹配 0 / 3 个模型").assertDoesNotExist()
-        compose.onNodeWithText("筛选 · 0").assertIsDisplayed()
+        compose.onNodeWithTag("model-filter").assertIsDisplayed()
         compose.runOnIdle { state.value = state.value.copy(models = emptyList()) }
         compose.onNodeWithText("目录暂时为空").assertIsDisplayed()
         compose.onNodeWithText("没有匹配的模型").assertDoesNotExist()
@@ -114,7 +226,7 @@ class ModelCatalogControlsTest {
                 ModelListScreen(state.value, onQueryChange = { state.value = state.value.copy(query = it) })
             }
         }
-        compose.onNodeWithText("筛选 · 0").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         compose.onNodeWithTag("filter-lab:alpha").performScrollTo().performClick()
         compose.onNodeWithTag("filter-lab:beta").performScrollTo().performClick()
         compose.onNodeWithTag("filter-result-count").assertTextContains("预览匹配 2 / 3 个模型")
@@ -144,7 +256,7 @@ class ModelCatalogControlsTest {
                 }
             }
         }
-        compose.onNodeWithText("筛选 · 0").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         compose.onNodeWithTag("filter-lab:alpha").performScrollTo().performClick()
         // 目录变化不会自动丢弃正在使用的条件，消失的选项仍可取消。
         compose.runOnIdle { state.value = state.value.copy(models = models.drop(1)) }
@@ -156,7 +268,7 @@ class ModelCatalogControlsTest {
         compose.onNodeWithText("列表报价").assertDoesNotExist()
         compose.onNodeWithTag("filter-reset").assertIsDisplayed().performClick()
         compose.onNodeWithTag("filter-apply").assertIsDisplayed().performClick()
-        compose.onNodeWithText("筛选 · 0").assertIsDisplayed()
+        compose.onNodeWithTag("model-filter").assertIsDisplayed()
     }
 
     @Test fun tabSwitchAndUiRestorationKeepQueryAndSheetSelection() {
@@ -177,7 +289,7 @@ class ModelCatalogControlsTest {
         compose.onNodeWithTag("nav-settings").performClick()
         compose.onNodeWithTag("nav-models").performClick()
         compose.onNodeWithTag("model-search").assertTextContains("atlas")
-        compose.onNodeWithText("筛选 · 0").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         compose.onNodeWithTag("filter-weights:UNKNOWN").performScrollTo().performClick().assertIsSelected()
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("filter-weights:UNKNOWN").performScrollTo().assertIsSelected()
@@ -194,17 +306,17 @@ class ModelCatalogControlsTest {
                 ModelListScreen(state.value, onQueryChange = { state.value = state.value.copy(query = it) })
             }
         }
-        compose.onNodeWithText("筛选 · 1").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         compose.onNodeWithTag("filter-weights:CLOSED").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(initial, state.value.query) }
         compose.onNodeWithContentDescription("关闭筛选，放弃未应用的修改").assertDoesNotExist()
         pressBack()
-        compose.onNodeWithText("筛选 · 1").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         compose.onNodeWithTag("filter-weights:OPEN").performScrollTo().assertIsSelected()
         compose.onNodeWithTag("filter-reset").performClick()
         pressBack()
         compose.runOnIdle { assertEquals(initial, state.value.query) }
-        compose.onNodeWithText("筛选 · 1").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         compose.onNodeWithTag("filter-weights:OPEN").performScrollTo().assertIsSelected()
         compose.onNodeWithTag("filter-weights:CLOSED").performScrollTo().performClick()
         compose.onNodeWithTag("filter-apply").assertTextContains("应用").performClick()
@@ -223,7 +335,7 @@ class ModelCatalogControlsTest {
                 }
             }
         }
-        compose.onNodeWithText("筛选 · 1").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         compose.onNodeWithTag("filter-weights:CLOSED").performScrollTo().performClick()
         pressBack()
         compose.onNodeWithTag("filter-apply").assertDoesNotExist()
@@ -261,7 +373,7 @@ class ModelCatalogControlsTest {
                 ModelListScreen(state.value, onQueryChange = { state.value = state.value.copy(query = it) })
             }
         }
-        compose.onNodeWithText("筛选 · 0").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         compose.onNodeWithText("研发机构").assertIsDisplayed()
         compose.onNodeWithTag("filter-lab:openai").performScrollTo().assertTextContains("OpenAI").performClick()
         compose.onNodeWithTag("filter-lab:deepseek").assertTextContains("DeepSeek")
@@ -283,7 +395,7 @@ class ModelCatalogControlsTest {
                 ModelListScreen(ModelListUiState(catalog, isLoading = false))
             }
         }
-        compose.onNodeWithText("筛选 · 0").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         popularLabs.forEach { compose.onNodeWithTag("filter-lab:$it").assertExists() }
         compose.onNodeWithTag("filter-lab:ai21").assertDoesNotExist()
         compose.onNodeWithTag("filter-lab:aaa").assertDoesNotExist()
@@ -323,7 +435,7 @@ class ModelCatalogControlsTest {
                 ModelListScreen(state.value, onQueryChange = { state.value = state.value.copy(query = it) })
             }
         }
-        compose.onNodeWithText("筛选 · 0").performClick()
+        compose.onNodeWithTag("model-filter").performClick()
         compose.onNodeWithTag("filter-lab:lab11").assertDoesNotExist()
         compose.onNodeWithTag("filter-labs-more").performScrollTo().performClick()
         compose.onNodeWithTag("filter-lab:lab11").performScrollTo().performClick()

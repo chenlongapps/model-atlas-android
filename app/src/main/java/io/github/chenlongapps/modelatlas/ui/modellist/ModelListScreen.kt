@@ -384,7 +384,7 @@ private fun CatalogHeader(uiState: ModelListUiState, skeletonProgress: State<Flo
         modifier = Modifier
             .fillMaxWidth()
             .testTag("catalog-header")
-            .padding(horizontal = 4.dp, vertical = 12.dp),
+            .padding(start = 4.dp, top = 12.dp, end = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
