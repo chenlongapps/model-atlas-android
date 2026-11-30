@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.MarkdownElement
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownTable
@@ -89,7 +90,8 @@ internal fun AssistantMarkdown(reply: ChatReply, modifier: Modifier = Modifier) 
     var measuredHeight by rememberSaveable { mutableIntStateOf(0) }
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val body = type.bodyLarge
+    // 对话正文比通用正文更紧凑，仍随系统字号缩放。
+    val body = type.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp)
     val uriHandler = LocalUriHandler.current
     val safeUriHandler = remember(uriHandler) { assistantUriHandler(uriHandler) }
     val highlightCode = reply.status != ChatReplyStatus.STREAMING
@@ -130,8 +132,8 @@ internal fun AssistantMarkdown(reply: ChatReply, modifier: Modifier = Modifier) 
                     tableBackground = scheme.surfaceContainerLow,
                 ),
                 typography = markdownTypography(
-                    h1 = type.titleLarge,
-                    h2 = type.titleMedium,
+                    h1 = type.titleMedium,
+                    h2 = type.titleSmall,
                     h3 = body.copy(fontWeight = FontWeight.SemiBold),
                     h4 = type.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     h5 = type.bodyMedium.copy(fontWeight = FontWeight.Medium),
@@ -163,7 +165,7 @@ internal fun AssistantMarkdown(reply: ChatReply, modifier: Modifier = Modifier) 
                 success = { state, elements, layout ->
                     Column(
                         layout.onSizeChanged { measuredHeight = it.height },
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         state.node.children.forEach { block ->
                             // 空行和已解析的链接定义不占布局；段落之间使用统一间距。

@@ -243,6 +243,11 @@ class ChatScreenTest {
         )))
         fake.channel.close()
 
+        val group = compose.onNodeWithTag("chat-tool-group-1")
+        compose.waitUntil(5_000) { group.isDisplayed() }
+        compose.onNodeWithText("目录查询 · 3 项").assertIsDisplayed()
+        compose.onNodeWithTag("chat-tool-1-0").assertDoesNotExist()
+        group.performClick()
         val running = compose.onNodeWithTag("chat-tool-1-2")
         compose.waitUntil(5_000) { running.isDisplayed() }
         running.assert(hasText("搜索本地模型 · 查询中")).assert(politeStatus)
@@ -251,13 +256,17 @@ class ChatScreenTest {
         running.assert(hasText("搜索本地模型 · 已取消"))
         compose.onNodeWithTag("chat-tool-1-0").assert(hasText("搜索本地模型 · 找到 8 个结果"))
         compose.onNodeWithTag("chat-tool-1-1").assert(hasText("目录工具 · 查询失败"))
-        compose.onNodeWithTag("chat-tool-1-0").performClick()
-        compose.onNodeWithText("搜索词 · 已指定").assertExists()
-        compose.onNodeWithText("已返回部分匹配结果。").assertExists()
+        compose.onNodeWithText("部分完成", substring = true).assertExists()
+        compose.onNodeWithText("共 8 个结果", substring = true).assertExists()
+        compose.onNodeWithTag("chat-tool-1-0")
+            .assert(hasText("搜索词 · 已指定"))
+            .assert(hasText("已返回部分匹配结果。"))
         compose.onNodeWithText("private-search-value", substring = true).assertDoesNotExist()
         compose.onNodeWithText("private-tool-name", substring = true).assertDoesNotExist()
         compose.onNodeWithText("private-result-data", substring = true).assertDoesNotExist()
         compose.onNodeWithTag("chat-reply-1").assertDoesNotExist()
+        group.performClick()
+        compose.onNodeWithTag("chat-tool-1-2").assertDoesNotExist()
         assertEquals(1, fake.calls.get())
     }
 
@@ -286,8 +295,12 @@ class ChatScreenTest {
 
         val labels = listOf("查询评测榜单", "查询评测成绩", "查询服务商价格")
         compose.waitUntil(5_000) { fake.calls.get() == 2 }
+        val group = compose.onNodeWithTag("chat-tool-group-1")
+        compose.waitUntil(5_000) { group.isDisplayed() }
+        compose.onNodeWithTag("chat-tool-1-0").assertDoesNotExist()
+        group.performClick()
         for ((index, label) in labels.withIndex()) {
-            compose.onNodeWithTag("chat-tool-1-$index").assert(hasText("$label · 找到 1 个结果")).performClick()
+            compose.onNodeWithTag("chat-tool-1-$index").assert(hasText("$label · 找到 1 个结果"))
         }
         for (label in listOf("评测", "规范模型 ID", "服务商 ID")) {
             compose.onNodeWithText("$label · 已指定").assertExists()
@@ -661,7 +674,7 @@ class ChatScreenTest {
         compose.runOnIdle { assertEquals(before, list.firstVisibleItemScrollOffset) }
         latest.performClick()
         compose.waitUntil(5_000) { !list.canScrollForward }
-        latest.assertDoesNotExist()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("chat-return-to-latest").fetchSemanticsNodes().isEmpty() }
         val tail = compose.runOnIdle { list.firstVisibleItemScrollOffset }
         compose.runOnIdle { turn.update(ChatReply(turn.reply.value.text + "后续内容\n".repeat(60), ChatReplyStatus.STREAMING)) }
         awaitReply(1, "后续内容", substring = true)

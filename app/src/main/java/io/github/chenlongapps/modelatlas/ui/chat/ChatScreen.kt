@@ -6,6 +6,12 @@ import android.content.res.Configuration
 import android.os.PersistableBundle
 import android.view.WindowInsets as PlatformWindowInsets
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,7 +42,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +92,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -119,6 +125,11 @@ private val chatSuggestions = listOf(
 private val chatTopActionSize = 48.dp
 private val chatTopActionGap = 8.dp
 private val chatTopFadeTail = 24.dp
+private val chatLatestActionTouch = 48.dp
+private val chatLatestActionVisual = 40.dp
+private val chatMessageSpacing = 14.dp
+private val chatTurnSpacing = 10.dp
+private val chatSectionSpacing = 8.dp
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -227,9 +238,9 @@ internal fun ChatScreen(
                         .nestedScroll(scrollConnection).testTag("chat-messages"),
                     contentPadding = PaddingValues(
                         start = 16.dp, end = 16.dp,
-                        top = topFadeHeight + 8.dp, bottom = bottomPadding + 8.dp,
+                        top = topFadeHeight + 4.dp, bottom = bottomPadding + 4.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(chatMessageSpacing),
                 ) {
                     if (uiState.configLoading || uiState.configLoadFailed) {
                         item(key = "session-status", contentType = "session-status") {
@@ -260,25 +271,30 @@ internal fun ChatScreen(
             }
             if (isVisible) {
                 val latestScope = rememberCoroutineScope()
-                if (showLatest) {
-                    Box(
-                        Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safeHorizontal)
-                            .widthIn(max = 720.dp).fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = bottomFadeHeight + 4.dp),
-                        contentAlignment = Alignment.CenterEnd,
+                Box(
+                    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safeHorizontal)
+                        .widthIn(max = 720.dp).fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = bottomFadeHeight + 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedVisibility(
+                        visible = showLatest,
+                        enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.82f),
+                        exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.82f),
+                        label = "Return to latest",
                     ) {
-                        FilledTonalButton(
+                        ChatLatestAction(
+                            backdrop = backdrop,
                             onClick = {
                                 latestScope.launch {
                                     listState.scrollToChatBottom()
                                     followLatest = true
                                 }
                             },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                                .onSizeChanged { latestActionHeight = it.height }.testTag("chat-return-to-latest"),
-                        ) {
-                            Text(stringResource(R.string.chat_return_to_latest))
-                        }
+                            modifier = Modifier
+                                .onSizeChanged { latestActionHeight = it.height }
+                                .testTag("chat-return-to-latest"),
+                        )
                     }
                 }
             }
@@ -337,7 +353,7 @@ private fun ChatWelcome(
     onSetup: () -> Unit,
     onSend: (String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
             stringResource(R.string.chat_welcome),
             modifier = Modifier.semantics { heading() },
@@ -435,6 +451,33 @@ private fun ChatFloatingActions(
 }
 
 @Composable
+private fun ChatLatestAction(
+    backdrop: Backdrop?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val label = stringResource(R.string.chat_return_to_latest)
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(chatLatestActionTouch),
+    ) {
+        Box(
+            Modifier.size(chatLatestActionVisual).glassSurface(
+                backdrop, CircleShape, GlassStyle.Subtle, tint = surface, fallbackColor = surface,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_arrow_down), label,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ChatTurnContent(
     turn: ChatTurn,
     canRetry: Boolean,
@@ -445,11 +488,14 @@ private fun ChatTurnContent(
 ) {
     val reply by turn.reply.collectAsStateWithLifecycle()
     val showRetry = canRetry && (reply.status == ChatReplyStatus.FAILED || reply.status == ChatReplyStatus.STOPPED)
-    Column(Modifier.fillMaxWidth().testTag("chat-turn-${turn.id}"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("chat-turn-${turn.id}"), verticalArrangement = Arrangement.spacedBy(chatTurnSpacing)) {
         UserMessage(turn)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            reply.tools.forEachIndexed { index, activity ->
-                ChatToolRow(activity, interactive, modifier = Modifier.testTag("chat-tool-${turn.id}-$index"))
+        Column(verticalArrangement = Arrangement.spacedBy(chatSectionSpacing)) {
+            if (reply.tools.isNotEmpty()) {
+                ChatToolGroup(
+                    turn.id, reply.tools, enabled = interactive,
+                    modifier = Modifier.testTag("chat-tool-group-${turn.id}"),
+                )
             }
             if (reply.text.isNotEmpty()) {
                 AssistantMarkdown(reply, modifier = Modifier.testTag("chat-reply-${turn.id}"))
@@ -522,8 +568,8 @@ private fun UserMessage(turn: ChatTurn) {
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = MaterialTheme.shapes.medium,
             ) {
-                SelectionContainer(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(turn.user, style = MaterialTheme.typography.bodyLarge)
+                SelectionContainer(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text(turn.user, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp))
                 }
             }
         }

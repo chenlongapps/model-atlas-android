@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -79,7 +80,7 @@ import io.github.chenlongapps.modelatlas.ui.components.glass.glassSurface
 /** 底栏由当前导航路由决定形态，不维护独立的开关状态。 */
 internal enum class BottomBarMode { Navigation, Chat }
 
-private val composerGlassStyle = GlassStyle.BottomBar.copy(tintAlpha = 0.86f)
+private val composerGlassStyle = GlassStyle.BottomBar.copy(tintAlpha = 0.7f)
 private val actionGlassStyle = GlassStyle.BottomBar.copy(tintAlpha = 0.9f)
 private val darkNavigationGlassStyle = GlassStyle.BottomBar.copy(tintAlpha = 0.68f)
 private const val AssistantActionDurationMillis = 180
@@ -258,8 +259,12 @@ private fun ChatComposerContent(
     // 只订阅草稿文本；回复或生成状态变化不重组编辑器。
     val input by remember(chatState) { derivedStateOf { chatState.value.input } }
     val colors = MaterialTheme.colorScheme
-    val placeholder = stringResource(R.string.chat_input)
-    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
+    val placeholder = stringResource(R.string.chat_input_hint)
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(
+        color = colors.onSurface,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+    )
     val minFieldHeight = 44.dp
     val verticalPadding = ((minHeight - minFieldHeight) / 2).coerceIn(0.dp, 12.dp)
     val fieldHeight = minHeight - verticalPadding * 2
@@ -271,7 +276,7 @@ private fun ChatComposerContent(
             onValueChange = onInput,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = verticalPadding)
+                .padding(horizontal = 18.dp, vertical = verticalPadding)
                 .heightIn(min = fieldHeight, max = maxFieldHeight)
                 .testTag("chat-input"),
             enabled = enabled,

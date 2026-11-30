@@ -15,7 +15,7 @@
     <string name="chat_suggestion_reasoning">什么时候值得开启更高的思考档位？</string>
     <string name="chat_suggestion_tools">工具调用和普通文本回答有什么区别？</string>
     <string name="chat_suggestion_structured_output">JSON 模式和结构化输出有什么区别？</string>
-    <string name="chat_input">输入消息</string>
+    <string name="chat_input_hint">问问模型、评测或价格…</string>
     <string name="chat_exit">退出助手</string>
     <string name="chat_send">发送</string>
     <string name="chat_stop">停止</string>
@@ -66,6 +66,10 @@
     <string name="chat_tool_model_prices">查询服务商价格</string>
     <string name="chat_tool_generic">目录工具</string>
     <string name="chat_tool_status">%1$s · %2$s</string>
+    <string name="chat_tool_group_title">目录查询 · %1$d 项</string>
+    <string name="chat_tool_group_complete">已完成</string>
+    <string name="chat_tool_group_partial">部分完成</string>
+    <string name="chat_tool_group_results">共 %1$d 个结果</string>
     <string name="chat_tool_running">查询中</string>
     <string name="chat_tool_succeeded">查询完成</string>
     <string name="chat_tool_matches">找到 %1$d 个结果</string>
