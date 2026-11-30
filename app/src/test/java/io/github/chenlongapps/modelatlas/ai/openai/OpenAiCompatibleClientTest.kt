@@ -6,6 +6,8 @@ import io.github.chenlongapps.modelatlas.ai.LlmMessage
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmTimeouts
+import io.github.chenlongapps.modelatlas.ai.LlmToolCall
+import io.github.chenlongapps.modelatlas.ai.LlmToolDefinition
 import io.github.chenlongapps.modelatlas.di.DataModule
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -21,6 +23,8 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -96,6 +100,86 @@ class OpenAiCompatibleClientTest {
                 assertFalse(json.containsKey("temperature"))
                 assertFalse(json.containsKey("max_tokens"))
             }
+        }
+    }
+
+    @Test fun serializesToolsAndDecodesNonStreamingCalls() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(jsonResponse("""{"choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[
+                {"id":"one","type":"function","function":{"name":"search_models","arguments":"{}"}},
+                {"id":"two","type":"function","function":{"name":"search_models","arguments":"{\"limit\":1}"}}
+                ]},"finish_reason":"tool_calls"}]}"""))
+            server.enqueue(jsonResponse(SUCCESS))
+            val client = client()
+            val offered = request.copy(tools = listOf(searchTool))
+            val response = client.complete(config(server), offered)
+            assertEquals("", response.content)
+            assertEquals("tool_calls", response.finishReason)
+            assertEquals(listOf(LlmToolCall("one", "search_models", "{}"), LlmToolCall("two", "search_models", """{"limit":1}""")), response.toolCalls)
+
+            val body = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+            val tool = body.getValue("tools").jsonArray.single().jsonObject
+            assertEquals("function", tool.getValue("type").jsonPrimitive.content)
+            val function = tool.getValue("function").jsonObject
+            assertEquals(searchTool.name, function.getValue("name").jsonPrimitive.content)
+            assertEquals(searchTool.description, function.getValue("description").jsonPrimitive.content)
+            assertEquals(searchTool.parameters, function.getValue("parameters"))
+
+            client.complete(config(server), offered.copy(messages = offered.messages +
+                LlmMessage(LlmRole.ASSISTANT, null, toolCalls = response.toolCalls) +
+                response.toolCalls.map { LlmMessage(LlmRole.TOOL, "{}", toolCallId = it.id) }))
+            val sent = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+                .getValue("messages").jsonArray.takeLast(3).map { it.jsonObject }
+            assertEquals(listOf("assistant", "tool", "tool"), sent.map { it.getValue("role").jsonPrimitive.content })
+            assertEquals(listOf("one", "two"), sent.drop(1).map { it.getValue("tool_call_id").jsonPrimitive.content })
+            assertTrue(sent.first().getValue("tool_calls").jsonArray.none { "index" in it.jsonObject })
+        }
+    }
+
+    @Test fun streamAssemblesInterleavedToolFieldsByIndexOnlyAfterDone() = runBlocking {
+        val fragments = listOf(
+            """{"choices":[{"index":0,"delta":{"tool_calls":[
+                {"index":1,"id":"ca","type":"function","function":{"name":"get_","arguments":"{\"id\":\""}},
+                {"index":0,"id":"ca","type":"function","function":{"name":"search_","arguments":"{\"query\":\""}}
+            ]}}]}""",
+            """{"choices":[{"index":0,"delta":{"tool_calls":[
+                {"index":0,"id":"ll_a","function":{"name":"models","arguments":"DeepSeek\"}"}},
+                {"index":1,"id":"ll_b","function":{"name":"model_detail","arguments":"lab/id\"}"}}
+            ]}}]}""",
+            """{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}""",
+            """{"choices":[],"usage":{"total_tokens":15}}""",
+        ).joinToString("") { "data: ${it.replace("\n", "")}\n\n" }
+        MockWebServer().use { server ->
+            server.start()
+            val offered = request.copy(tools = listOf(searchTool))
+            server.enqueue(sseResponse(fragments + "data: [DONE]\n\n"))
+            server.enqueue(sseResponse(fragments))
+            val client = client()
+            val chunks = client.stream(config(server), offered).toList()
+            assertEquals("tool_calls", chunks.first().finishReason)
+            assertEquals(15L, chunks[1].usage?.totalTokens)
+            assertEquals(listOf(
+                LlmToolCall("call_a", "search_models", """{"query":"DeepSeek"}"""),
+                LlmToolCall("call_b", "get_model_detail", """{"id":"lab/id"}"""),
+            ), chunks.last().toolCalls)
+            val seen = mutableListOf<LlmToolCall>()
+            val failure = runCatching { client.stream(config(server), offered).collect { seen += it.toolCalls } }.exceptionOrNull()
+            assertTrue(failure is LlmException.Protocol)
+            assertTrue(seen.isEmpty())
+        }
+    }
+
+    @Test fun reportsToolRejectionWithoutReturningRemoteDetailsOrResending() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().code(400)
+                .body("""{"error":{"code":"unsupported_parameter","param":"tools","message":"test-secret"}}""").build())
+            val offered = request.copy(tools = listOf(searchTool))
+            val error = runCatching { client().stream(config(server), offered).toList() }.exceptionOrNull()!!
+            assertTrue(error is LlmException.ToolsUnsupported)
+            assertRedacted(error)
+            assertEquals(1, server.requestCount)
         }
     }
 
@@ -393,6 +477,11 @@ class OpenAiCompatibleClientTest {
         assertThrows(IllegalArgumentException::class.java) { request.copy(maxOutputTokens = 0) }
         assertThrows(IllegalArgumentException::class.java) { LlmTimeouts(callMillis = 0) }
     }
+
+    private val searchTool = LlmToolDefinition("search_models", "Search models", buildJsonObject {
+        put("type", "object")
+        put("additionalProperties", false)
+    })
 
     private fun client(http: OkHttpClient = DataModule.httpClient()) = OpenAiCompatibleClient(http, Dispatchers.IO)
     private fun assertRedacted(error: Throwable) {

@@ -1,0 +1,20 @@
+package io.github.chenlongapps.modelatlas.ai.di
+
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
+import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
+import io.github.chenlongapps.modelatlas.ai.tools.catalog.GetModelDetailTool
+import io.github.chenlongapps.modelatlas.ai.tools.catalog.SearchModelsTool
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal abstract class LlmToolModule {
+    @Binds @IntoSet
+    abstract fun searchModels(tool: SearchModelsTool): LlmTool
+
+    @Binds @IntoSet
+    abstract fun getModelDetail(tool: GetModelDetailTool): LlmTool
+}

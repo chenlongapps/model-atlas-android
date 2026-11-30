@@ -467,7 +467,7 @@ class ModelListViewModelTest {
         ModelListViewModel(repository, handle).also { store.put("list-${nextKey++}", it) }
 
     private class FakeRepository : ModelRepository {
-        override fun observeModelDetail(id: String) = flowOf<ModelDetail?>(null)
+        override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf<ModelDetail?>(null)
         val models = MutableStateFlow<List<ModelSummary>>(emptyList())
         var remoteModels = listOf(ModelSummary("lab/canonical", "Remote model"))
         var bundle: List<ModelSummary>? = null

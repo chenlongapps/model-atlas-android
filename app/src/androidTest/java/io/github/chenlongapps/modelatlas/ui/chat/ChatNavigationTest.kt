@@ -391,7 +391,7 @@ class ChatNavigationTest {
         val input = ModelBackTestInput()
         lateinit var vm: ChatViewModel
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            vm = ChatViewModel(client, MemoryConfig())
+            vm = ChatViewModel(chatOrchestrator(client), MemoryConfig())
             store.put("chat", vm)
         }
         val restoration = StateRestorationTester(compose)

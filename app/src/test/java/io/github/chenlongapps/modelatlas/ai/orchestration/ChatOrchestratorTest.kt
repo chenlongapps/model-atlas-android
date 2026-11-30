@@ -1,0 +1,259 @@
+package io.github.chenlongapps.modelatlas.ai.orchestration
+
+import io.github.chenlongapps.modelatlas.ai.LlmChunk
+import io.github.chenlongapps.modelatlas.ai.LlmClient
+import io.github.chenlongapps.modelatlas.ai.LlmConfig
+import io.github.chenlongapps.modelatlas.ai.LlmException
+import io.github.chenlongapps.modelatlas.ai.LlmMessage
+import io.github.chenlongapps.modelatlas.ai.LlmRequest
+import io.github.chenlongapps.modelatlas.ai.LlmResponse
+import io.github.chenlongapps.modelatlas.ai.LlmRole
+import io.github.chenlongapps.modelatlas.ai.LlmToolCall
+import io.github.chenlongapps.modelatlas.ai.openai.OpenAiCompatibleClient
+import io.github.chenlongapps.modelatlas.ai.tools.FakeToolCatalog
+import io.github.chenlongapps.modelatlas.ai.tools.ToolError
+import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
+import io.github.chenlongapps.modelatlas.ai.tools.catalogExecutor
+import io.github.chenlongapps.modelatlas.data.model.ModelSummary
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import org.junit.Assert.*
+import org.junit.Test
+
+class ChatOrchestratorTest {
+    private val catalog = FakeToolCatalog()
+    private val config = LlmConfig("https://example.test/v1", "fake", "mock-model")
+
+    @Test fun fiveCatalogQuestionsRoundTripThroughMockServerAndPreserveToolHistory() = runBlocking {
+        val scenarios = listOf(
+            Scenario("有哪些开放权重模型？", listOf(search("""{"open_weights":true}""")), listOf("deepseek/r1", "deepseek/v3")),
+            Scenario("有哪些支持图片输入、上下文至少为 128K 的模型？",
+                listOf(search("""{"input_modalities":["image"],"min_context":131072}""")), listOf("deepseek/r1", "deepseek/v3")),
+            Scenario("帮我查询 DeepSeek 的模型。", listOf(search("""{"lab":"deepseek"}""")), listOf("deepseek/r1", "deepseek/v3")),
+            Scenario("介绍一下 DeepSeek V3 的技术参数。", listOf(
+                search("""{"query":"DeepSeek V3"}""", id = "search-v3"),
+                LlmToolCall("detail-v3", "get_model_detail", """{"id":"deepseek/v3"}"""),
+            ), listOf("deepseek/v3", "deepseek/v3")),
+            Scenario("有没有同时支持文本、图片和音频输入的模型？",
+                listOf(search("""{"input_modalities":["text","image","audio"]}""")), listOf("deepseek/v3")),
+        )
+        MockWebServer().use { server ->
+            server.start()
+            val config = LlmConfig(server.url("/v1/").toString(), "fake", "mock-model")
+            val client = OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO)
+            val orchestrator = ChatOrchestrator(client, catalogExecutor(catalog))
+            val history = mutableListOf<ChatExchange>()
+            for ((index, scenario) in scenarios.withIndex()) {
+                server.enqueue(sse(toolEvent(scenario.calls), finish("tool_calls")))
+                server.enqueue(sse(textEvent("根据本地目录"), textEvent("回答 ${index + 1}"), finish("stop")))
+                val events = mutableListOf<ChatEvent>()
+                val turn = orchestrator.generate(config, history, scenario.question, true) { events += it }
+                assertEquals("根据本地目录回答 ${index + 1}", events.filterIsInstance<ChatEvent.TextDelta>().joinToString("") { it.text })
+                assertEquals("stop", turn.finishReason)
+                assertEquals(scenario.calls.map { it.name }, events.filterIsInstance<ChatEvent.ToolStarted>().map { it.invocation.name })
+                assertEquals(scenario.calls.size, events.filterIsInstance<ChatEvent.ToolFinished>().size)
+
+                val first = server.body()
+                val follow = server.body()
+                val previous = first.messages()
+                assertEquals("system", previous.first().string("role"))
+                assertTrue(previous.first().string("content").contains("local catalog"))
+                assertEquals(scenario.question, previous.last().string("content"))
+                assertEquals(first["tools"], follow["tools"])
+                assertEquals(listOf("get_model_detail", "search_models"),
+                    first.getValue("tools").jsonArray.map { it.jsonObject.getValue("function").jsonObject.string("name") })
+                assertEquals(history.flatMap { it.messages }.map { it.role.name.lowercase() },
+                    previous.drop(1).dropLast(1).map { it.string("role") })
+                assertEquals(history.flatMap { it.messages }.filter { it.role == LlmRole.TOOL }.map { it.toolCallId },
+                    previous.filter { it.string("role") == "tool" }.map { it.string("tool_call_id") })
+
+                val appended = follow.messages().drop(previous.size)
+                val assistant = appended.first()
+                assertEquals("assistant", assistant.string("role"))
+                val calls = assistant.getValue("tool_calls").jsonArray
+                assertEquals(scenario.calls.map { it.arguments },
+                    calls.map { it.jsonObject.getValue("function").jsonObject.string("arguments") })
+                val results = appended.drop(1)
+                assertEquals(scenario.calls.map { it.id }, results.map { it.string("tool_call_id") })
+                assertEquals(scenario.expectedIds, results.flatMap { message ->
+                    val data = Json.parseToJsonElement(message.string("content")).jsonObject.getValue("data").jsonObject
+                    data["models"]?.jsonArray?.map { it.jsonObject.string("id") } ?: listOf(data.string("id"))
+                })
+                history += turn.exchange
+            }
+            assertEquals(10, server.requestCount)
+            assertEquals(5, catalog.searches)
+            assertEquals(1, catalog.detailReads)
+        }
+    }
+
+    @Test fun reportsInvalidArgumentsAndUnknownToolsWithMatchingIdsWithoutExecutingThem() = runTest {
+        val client = ScriptedClient { attempt, _ ->
+            if (attempt == 1) emitCalls(listOf(search("{", "invalid"), LlmToolCall("unknown", "unregistered", "{}")))
+            else emit(LlmChunk("answer", "stop"))
+        }
+        val events = mutableListOf<ChatEvent>()
+        ChatOrchestrator(client, catalogExecutor(catalog)).generate(config, emptyList(), "question", true) { events += it }
+        assertEquals(0, catalog.searches)
+        val results = client.requests.last().messages.filter { it.role == LlmRole.TOOL }
+        assertEquals(listOf("invalid", "unknown"), results.map { it.toolCallId })
+        assertEquals(listOf(ToolError.INVALID_ARGUMENTS, ToolError.UNKNOWN_TOOL),
+            events.filterIsInstance<ChatEvent.ToolFinished>().map { (it.result as ToolResult.Failure).error })
+    }
+
+    @Test fun boundsRoundsAndExecutionsBeforeExecutingAnyOfAnOverBudgetBatch() = runTest {
+        val client = ScriptedClient { attempt, _ -> emitCalls(listOf(search(id = "call-$attempt"))) }
+        val orchestrator = ChatOrchestrator(client, catalogExecutor(catalog))
+        assertTrue(runCatching { orchestrator.generate(config, emptyList(), "q", true) {} }.exceptionOrNull() is ChatLimitReached)
+        assertEquals(6, client.requests.size)
+        assertEquals(5, catalog.searches)
+
+        catalog.searches = 0
+        val many = ScriptedClient { attempt, _ -> emitCalls(List(if (attempt == 1) 6 else 5) { search(id = "$attempt-$it") }) }
+        assertTrue(runCatching { ChatOrchestrator(many, catalogExecutor(catalog)).generate(config, emptyList(), "q", true) {} }
+            .exceptionOrNull() is ChatLimitReached)
+        assertEquals(2, many.requests.size)
+        assertEquals(6, catalog.searches)
+    }
+
+    @Test fun rejectsOversizedActiveContextAndLimitsAggregateToolResults() = runTest {
+        val client = ScriptedClient { _, _ -> emitCalls(List(4) { search(id = "call-$it") }) }
+        val orchestrator = ChatOrchestrator(client, catalogExecutor(catalog))
+        assertTrue(runCatching { orchestrator.generate(config, emptyList(), "大".repeat(33_000), true) {} }.exceptionOrNull() is ChatLimitReached)
+        assertTrue(client.requests.isEmpty())
+        catalog.models = listOf(ModelSummary("lab/a", "a".repeat(13_000)))
+        assertTrue(runCatching { orchestrator.generate(config, emptyList(), "q", true) {} }.exceptionOrNull() is ChatLimitReached)
+        assertEquals(1, client.requests.size)
+        assertEquals(4, catalog.searches)
+    }
+
+    @Test fun contextTrimsWholeExchangesAndPlainModeSendsOnlyText() = runTest {
+        val current = exchange("recent", "latest", "call")
+        val old = exchange("old", "a".repeat(98_000), "old-call")
+        val client = ScriptedClient { _, _ -> emit(LlmChunk("answer", "stop")) }
+        val orchestrator = ChatOrchestrator(client, catalogExecutor(catalog))
+        orchestrator.generate(config, listOf(old, current), "next", true) {}
+        assertEquals(current.messages, client.requests.single().messages.drop(1).dropLast(1))
+        orchestrator.generate(config, listOf(current), "next", false) {}
+        assertTrue(client.requests.last().tools.isEmpty())
+        assertEquals(listOf(current.messages.first(), current.messages.last(), LlmMessage(LlmRole.USER, "next")),
+            client.requests.last().messages)
+    }
+
+    @Test fun cancellationWhileReadingCatalogStopsQueryAndSkipsFollowUp() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        catalog.search = {
+            started.complete(Unit)
+            try { awaitCancellation() } finally { stopped.complete(Unit) }
+        }
+        val client = ScriptedClient { _, _ -> emitCalls(listOf(search())) }
+        val events = mutableListOf<ChatEvent>()
+        val job = launch {
+            ChatOrchestrator(client, catalogExecutor(catalog)).generate(config, emptyList(), "q", true) { events += it }
+        }
+        started.await()
+        job.cancelAndJoin()
+        assertTrue(stopped.isCompleted)
+        assertEquals(1, client.requests.size)
+        assertTrue(events.single() is ChatEvent.ToolStarted)
+    }
+
+    @Test fun aBrokenStreamDoesNotExecuteEvenWhenItEmittedACompleteCall() = runTest {
+        val client = ScriptedClient { _, _ ->
+            emitCalls(listOf(search()))
+            throw LlmException.Network()
+        }
+        val error = runCatching { ChatOrchestrator(client, catalogExecutor(catalog)).generate(config, emptyList(), "q", true) {} }
+        assertTrue(error.exceptionOrNull() is LlmException.Network)
+        assertEquals(1, client.requests.size)
+        assertEquals(0, catalog.searches)
+    }
+
+    @Test fun entireTurnTimesOutAndStopsTheRequest() = runTest {
+        val client = ScriptedClient { _, _ -> awaitCancellation() }
+        val result = runCatching { ChatOrchestrator(client, catalogExecutor(catalog)).generate(config, emptyList(), "q", true) {} }
+        assertTrue(result.exceptionOrNull() is LlmException.Timeout)
+        assertEquals(1, client.requests.size)
+    }
+
+    private data class Scenario(val question: String, val calls: List<LlmToolCall>, val expectedIds: List<String>)
+
+    private class ScriptedClient(private val script: suspend FlowCollector<LlmChunk>.(Int, LlmRequest) -> Unit) : LlmClient {
+        val requests = mutableListOf<LlmRequest>()
+        override suspend fun complete(config: LlmConfig, request: LlmRequest): LlmResponse = error("stream only")
+        override fun stream(config: LlmConfig, request: LlmRequest) = flow {
+            requests += request
+            script(requests.size, request)
+        }
+    }
+
+    private suspend fun FlowCollector<LlmChunk>.emitCalls(calls: List<LlmToolCall>) {
+        emit(LlmChunk(finishReason = "tool_calls", toolCalls = calls))
+    }
+
+    private fun exchange(user: String, answer: String, callId: String) = ChatExchange(listOf(
+        LlmMessage(LlmRole.USER, user),
+        LlmMessage(LlmRole.ASSISTANT, null, listOf(search(id = callId))),
+        LlmMessage(LlmRole.TOOL, """{"ok":true}""", toolCallId = callId),
+        LlmMessage(LlmRole.ASSISTANT, answer),
+    ))
+
+    private fun search(arguments: String = "{}", id: String = "search") = LlmToolCall(id, "search_models", arguments)
+    private fun toolEvent(calls: List<LlmToolCall>) = event(buildJsonObject {
+        putJsonArray("tool_calls") {
+            calls.forEachIndexed { index, call ->
+                add(buildJsonObject {
+                    put("index", index)
+                    put("id", call.id)
+                    put("type", "function")
+                    putJsonObject("function") {
+                        put("name", call.name)
+                        put("arguments", call.arguments)
+                    }
+                })
+            }
+        }
+    })
+
+    private fun textEvent(text: String) = event(JsonObject(mapOf("content" to JsonPrimitive(text))))
+    private fun finish(reason: String) = event(JsonObject(emptyMap()), reason)
+
+    private fun event(delta: JsonObject, reason: String? = null) = buildJsonObject {
+        putJsonArray("choices") {
+            add(buildJsonObject {
+                put("index", 0)
+                put("delta", delta)
+                reason?.let { put("finish_reason", it) }
+            })
+        }
+    }
+
+    private fun sse(vararg events: JsonObject) = MockResponse.Builder().addHeader("Content-Type", "text/event-stream")
+        .body(events.joinToString("") { "data: $it\n\n" } + "data: [DONE]\n\n").build()
+
+    private fun MockWebServer.body() = Json.parseToJsonElement(takeRequest().body!!.utf8()).jsonObject
+    private fun JsonObject.messages() = getValue("messages").jsonArray.map { it.jsonObject }
+    private fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content
+}

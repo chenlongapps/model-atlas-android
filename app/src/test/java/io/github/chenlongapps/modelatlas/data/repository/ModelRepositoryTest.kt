@@ -517,7 +517,7 @@ class ModelRepositoryTest {
         override suspend fun readCatalog() = snapshot ?: CatalogSnapshot(emptyList(), emptyList(), emptyList())
         override fun observeModelRows() = rows
         override fun observeOfferingPriceRows() = priceRows
-        override fun observeModelDetail(id: String) = detail.also { detailId = id }
+        override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = detail.also { detailId = id }
         override suspend fun replaceCatalog(snapshot: CatalogSnapshot) {
             writeFailure?.let { throw it }
             writes++

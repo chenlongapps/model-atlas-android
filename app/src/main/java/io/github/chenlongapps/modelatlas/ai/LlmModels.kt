@@ -1,5 +1,7 @@
 package io.github.chenlongapps.modelatlas.ai
 
+import kotlinx.serialization.json.JsonObject
+
 /** baseUrl 是 API 根路径（例如 https://host/v1/），客户端只追加 chat/completions。 */
 class LlmConfig(
     val baseUrl: String,
@@ -33,14 +35,24 @@ data class LlmTimeouts(
     }
 }
 
-enum class LlmRole { SYSTEM, USER, ASSISTANT }
+enum class LlmRole { SYSTEM, USER, ASSISTANT, TOOL }
 
-data class LlmMessage(val role: LlmRole, val content: String)
+data class LlmToolDefinition(val name: String, val description: String, val parameters: JsonObject)
+
+data class LlmToolCall(val id: String, val name: String, val arguments: String)
+
+data class LlmMessage(
+    val role: LlmRole,
+    val content: String?,
+    val toolCalls: List<LlmToolCall> = emptyList(),
+    val toolCallId: String? = null,
+)
 
 data class LlmRequest(
     val messages: List<LlmMessage>,
     val temperature: Double? = null,
     val maxOutputTokens: Int? = null,
+    val tools: List<LlmToolDefinition> = emptyList(),
 ) {
     init {
         require(messages.isNotEmpty()) { "Messages are required" }
@@ -57,6 +69,7 @@ data class LlmResponse(
     val id: String?,
     val modelId: String?,
     val usage: LlmUsage?,
+    val toolCalls: List<LlmToolCall> = emptyList(),
 )
 
 /** 空文本可能携带 finishReason 或 usage；finishReason 不代表 SSE 已完整结束。 */
@@ -64,4 +77,6 @@ data class LlmChunk(
     val content: String = "",
     val finishReason: String? = null,
     val usage: LlmUsage? = null,
+    /** 客户端收到完整结束事件后才提供已拼接的调用。 */
+    val toolCalls: List<LlmToolCall> = emptyList(),
 )

@@ -10,7 +10,7 @@ interface CatalogStore {
     suspend fun readCatalog(): CatalogSnapshot
     fun observeModelRows(): Flow<List<ModelListRow>>
     fun observeOfferingPriceRows(): Flow<List<ModelOfferingPriceRow>>
-    fun observeModelDetail(id: String): Flow<ModelDetailRecord?>
+    fun observeModelDetail(id: String, reconcileBenchmarks: Boolean = true): Flow<ModelDetailRecord?>
     suspend fun replaceCatalog(snapshot: CatalogSnapshot)
 }
 
@@ -19,8 +19,8 @@ class RoomCatalogStore @Inject constructor(private val dao: CatalogDao) : Catalo
     override suspend fun readCatalog() = dao.readCatalog()
     override fun observeModelRows() = dao.observeModelRows()
     override fun observeOfferingPriceRows() = dao.observeOfferingPriceRows()
-    override fun observeModelDetail(id: String) = flow {
-        dao.reconcileUnspecifiedBenchmarkScores()
+    override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flow {
+        if (reconcileBenchmarks) dao.reconcileUnspecifiedBenchmarkScores()
         emitAll(dao.observeModelDetail(id))
     }
 

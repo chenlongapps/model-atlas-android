@@ -3,16 +3,17 @@ package io.github.chenlongapps.modelatlas.ui.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.github.chenlongapps.modelatlas.ai.LlmClient
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
-import io.github.chenlongapps.modelatlas.ai.LlmMessage
-import io.github.chenlongapps.modelatlas.ai.LlmRequest
-import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
 import io.github.chenlongapps.modelatlas.ai.invalidLlmConfigFields
+import io.github.chenlongapps.modelatlas.ai.orchestration.ChatEvent
+import io.github.chenlongapps.modelatlas.ai.orchestration.ChatLimitReached
+import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
+import io.github.chenlongapps.modelatlas.ai.tools.ToolError
+import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -25,7 +26,7 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
-    private val client: LlmClient,
+    private val orchestrator: ChatOrchestrator,
     private val configs: LlmConfigRepository,
 ) : ViewModel() {
     private val state = MutableStateFlow(ChatUiState(configLoading = true))
@@ -67,7 +68,25 @@ internal class ChatViewModel @Inject constructor(
         state.update { it.copy(configDraft = draftFromConfig()) }
     }
 
-    private fun draftFromConfig() = ChatConfigDraft(config?.baseUrl.orEmpty(), config?.apiKey.orEmpty(), config?.modelId.orEmpty())
+    private fun draftFromConfig() = ChatConfigDraft(
+        config?.baseUrl.orEmpty(), config?.apiKey.orEmpty(), config?.modelId.orEmpty(),
+        catalogToolsEnabled = state.value.catalogToolsEnabled,
+    )
+
+    fun editCatalogTools(enabled: Boolean) {
+        val current = state.value
+        val draft = current.configDraft ?: return
+        if (current.configSaving || current.configLoading || current.configLoadFailed) return
+        state.update { it.copy(configDraft = ChatConfigDraft(
+            draft.baseUrl, draft.apiKey, draft.modelId, draft.invalidFields, draft.changed, enabled,
+        )) }
+    }
+
+    fun usePlainChat() {
+        val current = state.value
+        if (!current.canStartRequest || current.turns.lastOrNull()?.reply?.value?.error != ChatError.TOOLS_UNSUPPORTED) return
+        state.update { it.copy(catalogToolsEnabled = false) }
+    }
 
     fun editConfig(baseUrl: String, apiKey: String, modelId: String) {
         val current = state.value
@@ -77,7 +96,7 @@ internal class ChatViewModel @Inject constructor(
         val invalidFields = if (draft.invalidFields.isEmpty()) emptySet()
             else invalidLlmConfigFields(baseUrl.trim(), apiKey, modelId.trim()).intersect(draft.invalidFields)
         state.update { it.copy(
-            configDraft = ChatConfigDraft(baseUrl, apiKey, modelId, invalidFields, changed), configFailure = null,
+            configDraft = ChatConfigDraft(baseUrl, apiKey, modelId, invalidFields, changed, draft.catalogToolsEnabled), configFailure = null,
         ) }
     }
 
@@ -93,7 +112,11 @@ internal class ChatViewModel @Inject constructor(
         val modelId = draft.modelId.trim()
         val invalidFields = invalidLlmConfigFields(baseUrl, draft.apiKey, modelId)
         if (invalidFields.isNotEmpty()) {
-            state.update { it.copy(configDraft = ChatConfigDraft(draft.baseUrl, draft.apiKey, draft.modelId, invalidFields, draft.changed)) }
+            state.update { it.copy(configDraft = ChatConfigDraft(draft.baseUrl, draft.apiKey, draft.modelId, invalidFields, draft.changed, draft.catalogToolsEnabled)) }
+            return
+        }
+        if (!draft.changed && draft.catalogToolsEnabled != state.value.catalogToolsEnabled) {
+            state.update { it.copy(configDraft = null, catalogToolsEnabled = draft.catalogToolsEnabled) }
             return
         }
         val candidate = LlmConfig(baseUrl, draft.apiKey, modelId)
@@ -102,7 +125,11 @@ internal class ChatViewModel @Inject constructor(
             try {
                 configs.save(candidate)
                 config = candidate
-                state.update { it.copy(modelId = candidate.modelId, configDraft = null, configSaving = false, turns = if (draft.changed) emptyList() else it.turns) }
+                state.update { it.copy(
+                    modelId = candidate.modelId, configDraft = null, configSaving = false,
+                    turns = if (draft.changed) emptyList() else it.turns,
+                    catalogToolsEnabled = draft.catalogToolsEnabled,
+                ) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -129,14 +156,14 @@ internal class ChatViewModel @Inject constructor(
             try {
                 configs.clear()
                 config = null
-                state.update { it.copy(modelId = null, turns = emptyList(), input = "", configDraft = ChatConfigDraft(),
+                state.update { it.copy(modelId = null, turns = emptyList(), input = "", configDraft = draftFromConfig(),
                     configSaving = false, configLoadFailed = false, confirmClearConfig = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 // 删除可能已提交磁盘但密钥清理失败；禁用旧凭据，要求重试读取或清除。
                 config = null
-                state.update { it.copy(modelId = null, turns = emptyList(), configDraft = ChatConfigDraft(),
+                state.update { it.copy(modelId = null, turns = emptyList(), configDraft = draftFromConfig(),
                     configSaving = false, configLoadFailed = true, confirmClearConfig = false, configFailure = failure(error)) }
             }
         }
@@ -170,30 +197,30 @@ internal class ChatViewModel @Inject constructor(
 
     private fun generate(turn: ChatTurn) {
         val currentConfig = config ?: return
-        // 完整轮次成对进入上下文；失败／停止轮的 user 和 assistant 都排除。
-        val context = state.value.turns.takeWhile { it !== turn }.flatMap { previous ->
-            val reply = previous.reply.value
-            if (reply.status == ChatReplyStatus.COMPLETE) listOf(
-                LlmMessage(LlmRole.USER, previous.user), LlmMessage(LlmRole.ASSISTANT, reply.text),
-            ) else emptyList()
-        } + LlmMessage(LlmRole.USER, turn.user)
+        val current = state.value
+        val history = current.turns.takeWhile { it !== turn }.mapNotNull(ChatTurn::exchange)
         turn.update(ChatReply())
         state.update { it.copy(isGenerating = true) }
         // 先保存 Job 再启动；同帧重复发送／停止也有确定的防重入和取消对象。
         generation = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val text = StringBuilder()
-            var finishReason: String? = null
             try {
-                client.stream(currentConfig, LlmRequest(context)).collect { chunk ->
-                    if (chunk.content.isNotEmpty()) text.append(chunk.content)
-                    if (chunk.finishReason != null) finishReason = chunk.finishReason
-                    if (chunk.content.isNotEmpty()) turn.update(ChatReply(text.toString(), ChatReplyStatus.STREAMING))
+                val completed = orchestrator.generate(currentConfig, history, turn.user, current.catalogToolsEnabled) { event ->
+                    val reply = turn.reply.value
+                    when (event) {
+                        is ChatEvent.TextDelta -> {
+                            text.append(event.text)
+                            turn.update(reply.copy(text = text.toString(), status = ChatReplyStatus.STREAMING))
+                        }
+                        is ChatEvent.ToolStarted -> turn.update(reply.copy(tools = reply.tools + ChatToolActivity(event.invocation)))
+                        is ChatEvent.ToolFinished -> turn.update(reply.finishTool(event.result))
+                    }
                 }
                 ensureActive()
-                // finishReason 本身不算结束，必须等待冷流正常收集完毕（客户端验证 [DONE]）。
-                turn.update(ChatReply(text.toString(), ChatReplyStatus.COMPLETE, finishReason = finishReason))
+                turn.exchange = completed.exchange
+                turn.update(turn.reply.value.copy(status = ChatReplyStatus.COMPLETE, finishReason = completed.finishReason))
             } catch (cancelled: CancellationException) {
-                turn.update(ChatReply(text.toString(), ChatReplyStatus.STOPPED))
+                turn.update(turn.reply.value.endRunningTool(ChatToolStatus.CANCELLED).copy(status = ChatReplyStatus.STOPPED))
                 throw cancelled
             } catch (error: Exception) {
                 val kind = when (error) {
@@ -202,10 +229,14 @@ internal class ChatViewModel @Inject constructor(
                     is LlmException.Http -> ChatError.HTTP
                     is LlmException.Protocol -> ChatError.PROTOCOL
                     is LlmException.Remote -> ChatError.REMOTE
+                    is LlmException.ToolsUnsupported -> ChatError.TOOLS_UNSUPPORTED
+                    is ChatLimitReached -> ChatError.LIMIT
                     else -> ChatError.UNKNOWN
                 }
-                // 不把任意 Throwable.message / cause、配置或响应带入 UI 或日志。
-                turn.update(ChatReply(text.toString(), ChatReplyStatus.FAILED, kind, (error as? LlmException.Http)?.statusCode))
+                val toolError = if (kind == ChatError.TIMEOUT) ToolError.TIMEOUT else ToolError.QUERY_FAILED
+                turn.update(turn.reply.value.endRunningTool(ChatToolStatus.FAILED, toolError).copy(
+                    status = ChatReplyStatus.FAILED, error = kind, httpStatus = (error as? LlmException.Http)?.statusCode,
+                ))
             }
         }.also { job ->
             job.invokeOnCompletion { cause ->
@@ -218,4 +249,18 @@ internal class ChatViewModel @Inject constructor(
             job.start()
         }
     }
+}
+
+private fun ChatReply.finishTool(result: ToolResult): ChatReply {
+    val running = tools.last()
+    val completed = when (result) {
+        is ToolResult.Success -> running.copy(status = ChatToolStatus.SUCCEEDED, count = result.count, truncated = result.truncated)
+        is ToolResult.Failure -> running.copy(status = ChatToolStatus.FAILED, error = result.error)
+    }
+    return copy(tools = tools.dropLast(1) + completed)
+}
+
+private fun ChatReply.endRunningTool(status: ChatToolStatus, error: ToolError? = null): ChatReply {
+    val last = tools.lastOrNull()?.takeIf { it.status == ChatToolStatus.RUNNING } ?: return this
+    return copy(tools = tools.dropLast(1) + last.copy(status = status, error = error))
 }

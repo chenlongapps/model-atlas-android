@@ -139,6 +139,8 @@ internal fun ChatScreen(
     onCancelClearConfig: () -> Unit = {},
     onClearConfig: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    onEditCatalogTools: (Boolean) -> Unit = {},
+    onUsePlainChat: () -> Unit = {},
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -235,7 +237,11 @@ internal fun ChatScreen(
                         }
                     }
                     items(uiState.turns, key = { it.id }, contentType = { "turn" }) { turn ->
-                        ChatTurnContent(turn, canRetry = isVisible && turn === uiState.turns.lastOrNull() && uiState.canStartRequest, onRetry)
+                        ChatTurnContent(
+                            turn, canRetry = isVisible && turn === uiState.turns.lastOrNull() && uiState.canStartRequest,
+                            onRetry = onRetry, interactive = isVisible, catalogToolsEnabled = uiState.catalogToolsEnabled,
+                            onUsePlainChat = onUsePlainChat,
+                        )
                     }
                     if (uiState.turns.isEmpty()) item(key = "welcome") {
                         ChatWelcome(
@@ -289,7 +295,7 @@ internal fun ChatScreen(
             failure = uiState.configFailure, confirmClear = uiState.confirmClearConfig,
             startsNewConversation = draft.changed && uiState.turns.isNotEmpty(),
             onReload = onReloadConfig, onRequestClear = onRequestClearConfig,
-            onCancelClear = onCancelClearConfig, onClear = onClearConfig)
+            onCancelClear = onCancelClearConfig, onClear = onClearConfig, onEditCatalogTools = onEditCatalogTools)
     }
 }
 
@@ -380,6 +386,12 @@ private fun ChatConversationStatus(uiState: ChatUiState, enabled: Boolean, onRel
             }
             else -> uiState.modelId?.let { modelId ->
                 Text(modelId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (uiState.catalogToolsEnabled) {
+                    Text(
+                        stringResource(R.string.chat_catalog_tools_notice),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -432,30 +444,49 @@ private fun ChatFloatingActions(
 }
 
 @Composable
-private fun ChatTurnContent(turn: ChatTurn, canRetry: Boolean, onRetry: () -> Unit) {
+private fun ChatTurnContent(
+    turn: ChatTurn,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
+    interactive: Boolean,
+    catalogToolsEnabled: Boolean,
+    onUsePlainChat: () -> Unit,
+) {
     val reply by turn.reply.collectAsStateWithLifecycle()
     val showRetry = canRetry && (reply.status == ChatReplyStatus.FAILED || reply.status == ChatReplyStatus.STOPPED)
     Column(Modifier.fillMaxWidth().testTag("chat-turn-${turn.id}"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         UserMessage(turn)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.chat_title), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            reply.tools.forEachIndexed { index, activity ->
+                ChatToolRow(activity, interactive, modifier = Modifier.testTag("chat-tool-${turn.id}-$index"))
+            }
             if (reply.text.isNotEmpty()) {
                 AssistantMarkdown(reply, modifier = Modifier.testTag("chat-reply-${turn.id}"))
             }
-            if (reply.status != ChatReplyStatus.STREAMING && (reply.status != ChatReplyStatus.COMPLETE || reply.text.isEmpty())) {
+            val toolRunning = reply.tools.lastOrNull()?.status == ChatToolStatus.RUNNING
+            val showPlainChat = showRetry && catalogToolsEnabled && reply.error == ChatError.TOOLS_UNSUPPORTED
+            if (!toolRunning && reply.status != ChatReplyStatus.STREAMING &&
+                (reply.status != ChatReplyStatus.COMPLETE || reply.text.isEmpty())
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ChatReplyStatusNotice(reply)
-                    if (showRetry) {
+                    ChatReplyStatusNotice(reply, catalogToolsEnabled)
+                    if (showPlainChat) {
+                        TextButton(onClick = onUsePlainChat, modifier = Modifier.testTag("chat-use-plain")) {
+                            Text(stringResource(R.string.chat_use_plain))
+                        }
+                    }
+                    if (showRetry && !showPlainChat) {
                         Text(stringResource(R.string.chat_retry_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            if (reply.text.isNotEmpty() || showRetry) {
+            if (reply.text.isNotEmpty() || (showRetry && !showPlainChat)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (reply.text.isNotEmpty()) {
                         CopyMessageButton(reply.text, modifier = Modifier.testTag("chat-copy-reply-${turn.id}"))
                     }
-                    if (showRetry) {
+                    if (showRetry && !showPlainChat) {
                         TextButton(onClick = onRetry, modifier = Modifier.testTag("chat-retry")) {
                             Text(stringResource(R.string.chat_retry))
                         }
@@ -467,7 +498,7 @@ private fun ChatTurnContent(turn: ChatTurn, canRetry: Boolean, onRetry: () -> Un
 }
 
 @Composable
-private fun ChatReplyStatusNotice(reply: ChatReply) {
+private fun ChatReplyStatusNotice(reply: ChatReply, catalogToolsEnabled: Boolean) {
     if (reply.status == ChatReplyStatus.WAITING) {
         ChatProgressStatus(R.string.chat_waiting)
         return
@@ -480,6 +511,10 @@ private fun ChatReplyStatusNotice(reply: ChatReply) {
             ChatError.HTTP -> stringResource(R.string.chat_error_http, reply.httpStatus ?: 0)
             ChatError.PROTOCOL -> stringResource(R.string.chat_error_protocol)
             ChatError.REMOTE -> stringResource(R.string.chat_error_remote)
+            ChatError.LIMIT -> stringResource(R.string.chat_error_limit)
+            ChatError.TOOLS_UNSUPPORTED -> stringResource(
+                if (catalogToolsEnabled) R.string.chat_error_tools_unsupported else R.string.chat_tools_plain_enabled,
+            )
             else -> stringResource(R.string.chat_error_unknown)
         }
         ChatReplyStatus.STOPPED -> stringResource(R.string.chat_stopped)

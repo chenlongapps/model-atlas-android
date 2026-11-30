@@ -76,6 +76,12 @@ import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.chenlongapps.modelatlas.MainActivity
 import io.github.chenlongapps.modelatlas.ai.LlmChunk
+import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
+import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
+import io.github.chenlongapps.modelatlas.ai.tools.ToolParameter
+import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
+import io.github.chenlongapps.modelatlas.ai.tools.ToolExecutor
+import io.github.chenlongapps.modelatlas.ai.tools.ToolRegistry
 import io.github.chenlongapps.modelatlas.ai.LlmClient
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
@@ -83,6 +89,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmMessage
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmRole
+import io.github.chenlongapps.modelatlas.ai.LlmToolCall
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
@@ -91,6 +98,11 @@ import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.flow
 import org.junit.After
@@ -218,6 +230,62 @@ class ChatScreenTest {
         compose.onNodeWithText("重新生成会替换本轮回复，可能再次计费。").assertIsDisplayed()
         compose.onNodeWithTag("chat-retry").assertIsDisplayed()
         assertEquals(1, fake.calls.get())
+    }
+
+    @Test fun toolsShowActualStatesInOrderAndExpansionHidesFreeText() {
+        show(tools = setOf(fakeCatalogTool()))
+        compose.runOnIdle {
+            vm.setInput("查询本地模型")
+            vm.send()
+        }
+        compose.waitUntil(5_000) { fake.calls.get() == 1 }
+        fake.channel.trySend(LlmChunk(finishReason = "tool_calls", toolCalls = listOf(
+            LlmToolCall("a", "search_models", """{"query":"private-search-value"}"""),
+            LlmToolCall("b", "private-tool-name", "{}"),
+            LlmToolCall("c", "search_models", """{"query":"wait"}"""),
+        )))
+        fake.channel.close()
+
+        val running = compose.onNodeWithTag("chat-tool-1-2")
+        compose.waitUntil(5_000) { running.isDisplayed() }
+        running.assert(hasText("搜索本地模型 · 查询中")).assert(politeStatus)
+        compose.onNodeWithTag("chat-stop").assertIsEnabled().performClick()
+        compose.waitUntil(5_000) { !vm.uiState.value.isGenerating }
+        running.assert(hasText("搜索本地模型 · 已取消"))
+        compose.onNodeWithTag("chat-tool-1-0").assert(hasText("搜索本地模型 · 找到 8 个结果"))
+        compose.onNodeWithTag("chat-tool-1-1").assert(hasText("目录工具 · 查询失败"))
+        compose.onNodeWithTag("chat-tool-1-0").performClick()
+        compose.onNodeWithText("搜索词 · 已指定").assertExists()
+        compose.onNodeWithText("已返回部分匹配结果。").assertExists()
+        compose.onNodeWithText("private-search-value", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("private-tool-name", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("private-result-data", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("chat-reply-1").assertDoesNotExist()
+        assertEquals(1, fake.calls.get())
+    }
+
+    @Test fun toolRejectionOffersPlainModeWithoutAutomaticallySendingAnotherRequest() {
+        show(tools = setOf(fakeCatalogTool()))
+        send()
+        fake.channel.close(LlmException.ToolsUnsupported())
+        compose.onNodeWithTag("chat-use-plain").assertIsEnabled().performClick()
+        assertEquals(1, fake.calls.get())
+        compose.onNodeWithText("已切换到普通聊天，可以重新生成本轮回复。").assertIsDisplayed()
+        compose.onNodeWithTag("chat-retry").performClick()
+        compose.waitUntil { fake.calls.get() == 2 }
+        assertTrue(fake.lastRequest.tools.isEmpty())
+        assertEquals(listOf(LlmRole.USER), fake.lastRequest.messages.map { it.role })
+        fake.channel.close()
+    }
+
+    private fun fakeCatalogTool(): LlmTool = object : LlmTool {
+        override val name = "search_models"
+        override val description = "Local model search"
+        override val parameters = mapOf("query" to ToolParameter.text("Search text", 64))
+        override suspend fun execute(arguments: JsonObject): ToolResult {
+            if (arguments["query"]?.jsonPrimitive?.content == "wait") awaitCancellation()
+            return ToolResult.Success(JsonPrimitive("private-result-data"), count = 8, truncated = true)
+        }
     }
 
     @Test fun configurationSheetValidatesAndAppliesWithoutNetwork() {
@@ -699,18 +767,18 @@ class ChatScreenTest {
 
     private lateinit var owner: LifecycleOwner
     private val politeStatus = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
-    private fun init(configured: Boolean = true) {
+    private fun init(configured: Boolean = true, tools: Set<LlmTool> = emptySet()) {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             owner = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
             lifecycle = owner.lifecycle as LifecycleRegistry
             lifecycle.currentState = Lifecycle.State.RESUMED
-            vm = ChatViewModel(fake, configs)
+            vm = ChatViewModel(chatOrchestrator(fake, tools), configs)
             store.put("chat", vm)
             if (configured) configure()
         }
     }
-    private fun show(configured: Boolean = true) {
-        init(configured)
+    private fun show(configured: Boolean = true, tools: Set<LlmTool> = emptySet()) {
+        init(configured, tools)
         compose.setContent {
             view = LocalView.current
             val state = vm.uiState.collectAsStateWithLifecycle()
@@ -780,3 +848,5 @@ class ChatScreenTest {
         }
     }
 }
+
+internal fun chatOrchestrator(client: LlmClient, tools: Set<LlmTool> = emptySet()) = ChatOrchestrator(client, ToolExecutor(ToolRegistry(tools), Dispatchers.IO))

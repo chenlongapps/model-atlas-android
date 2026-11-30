@@ -110,7 +110,7 @@ class ModelDetailViewModelTest {
         var subscriptions = 0
         var active = 0
         var networkCalls = 0
-        override fun observeModelDetail(id: String) = flow {
+        override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flow {
             subscriptions++
             failure?.let { throw it }
             active++

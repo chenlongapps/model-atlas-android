@@ -445,7 +445,7 @@ class ModelCompareViewModelTest {
             activeCatalogs++
             try { models.collect { emit(it) } } finally { activeCatalogs-- }
         }
-        override fun observeModelDetail(id: String) = flow {
+        override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flow {
             detailFailures[id]?.let { throw it }
             activeDetails++
             try { details.getValue(id).collect { emit(it) } } finally { activeDetails-- }

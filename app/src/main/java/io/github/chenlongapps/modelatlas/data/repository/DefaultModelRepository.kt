@@ -64,9 +64,11 @@ class DefaultModelRepository @Inject constructor(
         rows.toModelSummaries(priceRows.groupBy { it.canonicalModelId })
     }.flowOn(ioDispatcher)
 
-    override fun observeModelDetail(id: String) = store.observeModelDetail(id).map { it?.toModelDetail() }
-        .distinctUntilChanged()
-        .flowOn(ioDispatcher)
+    override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) =
+        store.observeModelDetail(id, reconcileBenchmarks)
+            .map { it?.toModelDetail() }
+            .distinctUntilChanged()
+            .flowOn(ioDispatcher)
 
     override suspend fun refresh(): Boolean {
         // 模型启动同步、评测下拉和 Debug 操作共享在途结果，不排队重复联网。

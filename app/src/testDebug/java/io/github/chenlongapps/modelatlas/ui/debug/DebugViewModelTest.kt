@@ -164,7 +164,7 @@ class DebugViewModelTest {
             return changed
         }
         override fun observeModels() = flowOf(emptyList<ModelSummary>())
-        override fun observeModelDetail(id: String) = flowOf<ModelDetail?>(null)
+        override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf<ModelDetail?>(null)
         override suspend fun hasLocalCatalog() = true
     }
 
@@ -187,7 +187,7 @@ class DebugViewModelTest {
         override suspend fun hasCatalog() = !snapshot.isEmpty
         override fun observeModelRows() = flowOf(emptyList<ModelListRow>())
         override fun observeOfferingPriceRows() = flowOf(emptyList<ModelOfferingPriceRow>())
-        override fun observeModelDetail(id: String) = flowOf<ModelDetailRecord?>(null)
+        override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf<ModelDetailRecord?>(null)
         override suspend fun replaceCatalog(snapshot: CatalogSnapshot) = error("Debug must not write directly")
     }
 }

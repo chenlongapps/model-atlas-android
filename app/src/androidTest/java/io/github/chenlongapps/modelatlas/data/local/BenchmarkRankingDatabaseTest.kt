@@ -166,6 +166,14 @@ class BenchmarkRankingDatabaseTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun readOnlyDetailObservationLeavesOldCatalogUntouched() = runBlocking {
+        dao.replaceCatalog(oldUnspecifiedSnapshot())
+        val before = dao.readCatalog()
+        val detail = RoomCatalogStore(dao).observeModelDetail("lab/a", reconcileBenchmarks = false).first()!!
+        assertNull(detail.scores.single { it.score.id == "atlas:lab/a:000000" }.definition)
+        assertEquals(before, dao.readCatalog())
+    }
+
     @Test fun detailObservationRepairsOldCacheWithoutOpeningBenchmarkPage() = runBlocking {
         dao.replaceCatalog(oldUnspecifiedSnapshot())
         val detail = RoomCatalogStore(dao).observeModelDetail("lab/a").first()!!

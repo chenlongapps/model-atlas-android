@@ -25,6 +25,8 @@ internal fun ChatRoute(
         onBack = onBack,
         onSendSuggestion = viewModel::sendSuggestion,
         onRetry = viewModel::retry,
+        onUsePlainChat = viewModel::usePlainChat,
+        onEditCatalogTools = viewModel::editCatalogTools,
         onOpenConfig = viewModel::openConfig,
         onEditConfig = viewModel::editConfig,
         onApplyConfig = viewModel::applyConfig,

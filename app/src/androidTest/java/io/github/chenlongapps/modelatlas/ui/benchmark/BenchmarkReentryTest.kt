@@ -177,7 +177,7 @@ class BenchmarkReentryTest {
                 }
             }, object : ModelRepository {
                 override fun observeModels() = error("No model observation")
-                override fun observeModelDetail(id: String) = error("No detail observation")
+                override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = error("No detail observation")
                 override suspend fun hasLocalCatalog() = error("No startup sync")
                 override suspend fun refresh(): Boolean {
                     val gate = refreshGate ?: error("Reentry must not request network")

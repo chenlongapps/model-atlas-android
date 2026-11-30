@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +31,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -55,6 +57,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -92,6 +95,7 @@ internal fun ChatConfigSheet(
     onRequestClear: () -> Unit = {},
     onCancelClear: () -> Unit = {},
     onClear: () -> Unit = {},
+    onEditCatalogTools: (Boolean) -> Unit = {},
 ) {
     val busy = loading || saving
     if (loadFailed && confirmClear) {
@@ -258,6 +262,20 @@ internal fun ChatConfigSheet(
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth().bringIntoViewRequester(modelField).testTag("chat-model-id"),
                         )
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                                value = draft.catalogToolsEnabled, enabled = !busy, role = Role.Switch,
+                                onValueChange = onEditCatalogTools,
+                            ).testTag("chat-catalog-tools"),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.chat_catalog_tools), modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Switch(checked = draft.catalogToolsEnabled, onCheckedChange = null, enabled = !busy)
+                        }
                     }
                 }
             }

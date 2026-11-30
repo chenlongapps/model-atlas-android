@@ -6,7 +6,9 @@ import kotlinx.coroutines.flow.Flow
 
 interface ModelRepository {
     fun observeModels(): Flow<List<ModelSummary>>
-    fun observeModelDetail(id: String): Flow<ModelDetail?>
+
+    /** 只读调用可跳过旧缓存的评测关联修复。 */
+    fun observeModelDetail(id: String, reconcileBenchmarks: Boolean = true): Flow<ModelDetail?>
 
     suspend fun hasLocalCatalog(): Boolean
 

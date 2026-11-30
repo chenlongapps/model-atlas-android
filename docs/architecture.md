@@ -9,7 +9,7 @@
 | `ui/` | Route 获取 ViewModel 并感知生命周期收集；`Screen(uiState, callbacks)` 不依赖注入 |
 | `ui/navigation/`、`ui/transition/` | 主路由与助手、共享底栏、模型／榜单共享转场 |
 | `ui/components/glass/` | Liquid Glass 表面、样式与背景采样 |
-| `ai/`、`ui/chat/` | [LLM 请求](llm-api.md)与[聊天和配置](chat.md)，不参与目录同步 |
+| `ai/`、`ui/chat/` | [LLM 请求](llm-api.md)、[只读目录工具与聊天](chat.md) |
 
 DTO、本地 Entity／JSON 和应用模型独立。Repository 不触发导航；UI 保存展开、阅读和弹层，ViewModel 保存查询与业务选择，整份目录不写入 SavedState。字段见[页面字段](page-information.md)，布局与交互见[页面设计约束](page-design.md)。
 
@@ -25,6 +25,10 @@ DTO、本地 Entity／JSON 和应用模型独立。Repository 不触发导航；
 - 下拉刷新在联网和重读都成功后才替换展示快照，保留查询、展开与阅读位置。数据库或展示快照任一变化报「已更新」，均不变才报「已是最新」。刷新失败不替换快照；[反馈与重试](page-design.md#刷新反馈)见页面约束。
 - 目录和报价是独立投影，仓库组合后去重、收录和选价。`ModelListQuery` 本地匹配：搜索各词都须命中名称／ID／LAB 之一；不同筛选字段取交集，LAB 多选取并集，每个方向满足全部选中模态。候选来自完整快照与已选项，不随匹配结果收窄；[筛选提交](page-design.md#模型列表)见页面约束。恢复旧查询时忽略已移除的上下文／最大输出门槛和报价筛选。
 - 设置的「展示说明」目录总数复用同一 `ModelListViewModel` 已发布的未筛选快照，不另读缓存或联网；首次加载或目录读取失败时不显示总数。
+
+### 助手的目录读取
+
+`ChatViewModel` 持有聊天状态和生成协程。`ChatOrchestrator` 协调 LLM、Hilt 集合注册的工具及有界会话上下文。工具依赖 `ModelRepository` 的本地 Flow 并读取首个投影。搜索读取最新本地缓存，详情查询显式跳过旧缓存的评测关联修复。当前助手查询不触发初始化、刷新或写库。工具字段、会话和数据披露见[聊天说明](chat.md#本地目录工具)。
 
 ## 顶层分页与子页面
 

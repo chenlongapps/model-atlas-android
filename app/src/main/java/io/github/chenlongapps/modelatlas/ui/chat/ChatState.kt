@@ -2,12 +2,24 @@ package io.github.chenlongapps.modelatlas.ui.chat
 
 import io.github.chenlongapps.modelatlas.ai.LlmConfigField
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
+import io.github.chenlongapps.modelatlas.ai.orchestration.ChatExchange
+import io.github.chenlongapps.modelatlas.ai.tools.ToolError
+import io.github.chenlongapps.modelatlas.ai.tools.ToolInvocation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal enum class ChatReplyStatus { WAITING, STREAMING, COMPLETE, FAILED, STOPPED }
-internal enum class ChatError { NETWORK, TIMEOUT, HTTP, PROTOCOL, REMOTE, UNKNOWN }
+internal enum class ChatError { NETWORK, TIMEOUT, HTTP, PROTOCOL, REMOTE, LIMIT, TOOLS_UNSUPPORTED, UNKNOWN }
+internal enum class ChatToolStatus { RUNNING, SUCCEEDED, FAILED, CANCELLED }
+
+internal data class ChatToolActivity(
+    val invocation: ToolInvocation,
+    val status: ChatToolStatus = ChatToolStatus.RUNNING,
+    val count: Int? = null,
+    val truncated: Boolean = false,
+    val error: ToolError? = null,
+)
 
 internal data class ChatReply(
     val text: String = "",
@@ -15,12 +27,14 @@ internal data class ChatReply(
     val error: ChatError? = null,
     val httpStatus: Int? = null,
     val finishReason: String? = null,
+    val tools: List<ChatToolActivity> = emptyList(),
 )
 
 /** 稳定条目；增量仅更新当前回复，避免逐 token 复制整个历史列表。 */
 internal class ChatTurn(val id: Long, val user: String) {
     private val state = MutableStateFlow(ChatReply())
     val reply: StateFlow<ChatReply> = state.asStateFlow()
+    internal var exchange: ChatExchange? = null
     internal fun update(reply: ChatReply) { state.value = reply }
 }
 
@@ -31,6 +45,7 @@ internal class ChatConfigDraft(
     val modelId: String = "",
     val invalidFields: Set<LlmConfigField> = emptySet(),
     val changed: Boolean = false,
+    val catalogToolsEnabled: Boolean = true,
 ) {
     override fun toString() = "ChatConfigDraft([redacted])"
 }
@@ -46,6 +61,7 @@ internal data class ChatUiState(
     val configLoadFailed: Boolean = false,
     val configFailure: ConfigFailure? = null,
     val confirmClearConfig: Boolean = false,
+    val catalogToolsEnabled: Boolean = true,
 ) {
     val configurationReady: Boolean get() = modelId != null && !configLoading && !configSaving && !configLoadFailed
     val canStartRequest: Boolean get() = configurationReady && !isGenerating && configDraft == null

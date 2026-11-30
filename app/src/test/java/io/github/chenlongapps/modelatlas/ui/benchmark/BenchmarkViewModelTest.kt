@@ -41,7 +41,7 @@ class BenchmarkViewModelTest {
     private var remoteBoards: List<BenchmarkBoard> = emptyList()
     private val modelRepository = object : ModelRepository {
         override fun observeModels() = flowOf(emptyList<ModelSummary>())
-        override fun observeModelDetail(id: String) = flowOf<ModelDetail?>(null)
+        override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf<ModelDetail?>(null)
         override suspend fun hasLocalCatalog() = true
         override suspend fun refresh(): Boolean {
             refreshes++

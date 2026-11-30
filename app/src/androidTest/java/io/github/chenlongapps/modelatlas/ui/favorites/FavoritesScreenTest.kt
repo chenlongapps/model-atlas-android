@@ -411,7 +411,7 @@ class FavoritesScreenTest {
     }
 
     private inner class FakeModels : ModelRepository {
-        override fun observeModelDetail(id: String) = flowOf(
+        override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf(
             catalog.value.find { it.id == id }?.let { ModelDetail(id, it.name, fetchedAtEpochMillis = 0) })
         override fun observeModels() = flowOf(listOf(model))
         override suspend fun hasLocalCatalog() = true

@@ -2,6 +2,11 @@ package io.github.chenlongapps.modelatlas.ui.chat
 
 import androidx.lifecycle.ViewModelStore
 import io.github.chenlongapps.modelatlas.ai.LlmChunk
+import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
+import io.github.chenlongapps.modelatlas.ai.tools.FakeToolCatalog
+import io.github.chenlongapps.modelatlas.ai.tools.catalogExecutor
+import io.github.chenlongapps.modelatlas.ai.tools.ToolExecutor
+import io.github.chenlongapps.modelatlas.ai.tools.ToolRegistry
 import io.github.chenlongapps.modelatlas.ai.LlmClient
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmConfigField
@@ -18,6 +23,7 @@ import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
 import io.github.chenlongapps.modelatlas.testing.MainDispatcherRule
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -38,7 +44,10 @@ class ChatViewModelTest {
     private val store = ViewModelStore()
     private val client = FakeClient()
     private val configs = FakeConfigs()
-    private fun TestScope.create(configured: Boolean = true) = ChatViewModel(client, configs).also {
+    private fun TestScope.create(
+        configured: Boolean = true,
+        executor: ToolExecutor = ToolExecutor(ToolRegistry(emptySet()), Dispatchers.Unconfined),
+    ) = ChatViewModel(ChatOrchestrator(client, executor), configs).also {
         store.put("chat", it)
         runCurrent()
         if (configured) configure(it)
@@ -70,6 +79,29 @@ class ChatViewModelTest {
         ), client.requests.last().messages)
         assertEquals(2, client.requests.size)
         client.finish(); advanceUntilIdle()
+    }
+
+    @Test fun switchingToPlainChatAfterRejectionRequiresAnExplicitRetry() = runTest {
+        val vm = create(executor = catalogExecutor(FakeToolCatalog()))
+        send(vm)
+        assertTrue(client.requests.single().tools.isNotEmpty())
+        client.channel.close(LlmException.ToolsUnsupported())
+        runCurrent()
+        assertEquals(ChatError.TOOLS_UNSUPPORTED, reply(vm).error)
+        vm.usePlainChat()
+        runCurrent()
+        assertFalse(vm.uiState.value.catalogToolsEnabled)
+        assertEquals(1, client.requests.size)
+        vm.retry()
+        runCurrent()
+        assertTrue(client.requests.last().tools.isEmpty())
+        assertEquals(listOf(LlmRole.USER), client.requests.last().messages.map { it.role })
+        client.delta("普通回复")
+        client.finish()
+        runCurrent()
+        assertEquals("普通回复", reply(vm).text)
+        assertEquals(ChatReplyStatus.COMPLETE, reply(vm).status)
+        assertEquals(1, vm.uiState.value.turns.size)
     }
 
     @Test fun emptyDeltasFinishAndUsageDoNotCompleteUntilFlowEnds() = runTest {

@@ -165,7 +165,7 @@ class SilentCatalogUpdateTest {
         var requests = 0
         var failure: Exception? = null
         override fun observeModels() = models
-        override fun observeModelDetail(id: String) = models.map { rows ->
+        override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = models.map { rows ->
             rows.firstOrNull { it.id == id }?.let { ModelDetail(it.id, it.name, fetchedAtEpochMillis = 1) }
         }
         override suspend fun hasLocalCatalog() = true
