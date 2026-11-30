@@ -28,7 +28,7 @@
 - 取消调用或提前结束收集都会取消 OkHttp Call（含等待响应头和读取体）；响应总会关闭。不吞 `CancellationException`，不把收集方异常包装为网络错误。
 - `LlmException` 区分 HTTP、网络、超时、协议和远端错误。HTTP 保留状态码及可解析的非负 `Retry-After` 秒数；工具拒绝识别以外不读取 HTTP 错误体。不传播上游消息、原始异常或凭据。
 - **不重定向、不自动重试或重放。** 关闭 OkHttp 连接失败重试，并以 `isOneShot()` 阻止付费 POST 的 follow-up 重放。显式重试可能再次计费。
-- 不记录认证头、请求体、提示词或回复，不添加可能暴露这些数据的日志拦截器。开发密钥不得进入 Git、APK、资源或 BuildConfig。
+- 不记录认证头、请求体、提示词或回复，不添加可能暴露这些数据的日志拦截器。开发密钥不得进入 Git、资源、BuildConfig 或 APK，唯一的打包例外是[本机 Debug 会话预填](debug-release-coexistence.md#本机-debug-会话预填)。
 
 ## 测试
 

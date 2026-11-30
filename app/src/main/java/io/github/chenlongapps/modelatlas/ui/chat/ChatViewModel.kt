@@ -7,6 +7,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
+import io.github.chenlongapps.modelatlas.ai.config.LlmConfigPrefill
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
 import io.github.chenlongapps.modelatlas.ai.invalidLlmConfigFields
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatEvent
@@ -28,10 +29,12 @@ import kotlinx.coroutines.launch
 internal class ChatViewModel @Inject constructor(
     private val orchestrator: ChatOrchestrator,
     private val configs: LlmConfigRepository,
+    private val prefill: LlmConfigPrefill = LlmConfigPrefill { null },
 ) : ViewModel() {
     private val state = MutableStateFlow(ChatUiState(configLoading = true))
     val uiState = state.asStateFlow()
     private var config: LlmConfig? = null
+    private var draftPrefill: LlmConfig? = null
     private var generation: Job? = null
     private var nextId = 0L
 
@@ -49,9 +52,10 @@ internal class ChatViewModel @Inject constructor(
             try {
                 val restored = configs.load()
                 config = restored
+                draftPrefill = if (restored == null) prefill.load() else null
                 state.update { it.copy(
                     modelId = restored?.modelId, configLoading = false, configLoadFailed = false,
-                    configDraft = if (it.configDraft != null) draftFromConfig() else null,
+                    configDraft = if (it.configDraft != null) draftFromConfig(restored ?: draftPrefill) else null,
                 ) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -64,12 +68,15 @@ internal class ChatViewModel @Inject constructor(
     fun setInput(text: String) { state.update { it.copy(input = text) } }
 
     fun openConfig() {
-        if (state.value.isGenerating || state.value.configLoading || state.value.configSaving) return
-        state.update { it.copy(configDraft = draftFromConfig()) }
+        val current = state.value
+        if (current.isGenerating || current.configLoading || current.configSaving || current.configDraft != null) return
+        val source = if (current.configLoadFailed) null else config ?: draftPrefill
+        state.update { it.copy(configDraft = draftFromConfig(source)) }
     }
 
-    private fun draftFromConfig() = ChatConfigDraft(
-        config?.baseUrl.orEmpty(), config?.apiKey.orEmpty(), config?.modelId.orEmpty(),
+    private fun draftFromConfig(source: LlmConfig? = config) = ChatConfigDraft(
+        source?.baseUrl.orEmpty(), source?.apiKey.orEmpty(), source?.modelId.orEmpty(),
+        changed = config == null && source != null,
         catalogToolsEnabled = state.value.catalogToolsEnabled,
     )
 
@@ -125,6 +132,7 @@ internal class ChatViewModel @Inject constructor(
             try {
                 configs.save(candidate)
                 config = candidate
+                draftPrefill = null
                 state.update { it.copy(
                     modelId = candidate.modelId, configDraft = null, configSaving = false,
                     turns = if (draft.changed) emptyList() else it.turns,

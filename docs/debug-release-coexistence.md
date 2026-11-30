@@ -51,6 +51,12 @@ adb shell pm list packages | grep io.github.chenlongapps.modelatlas
 
 预期同时存在 `io.github.chenlongapps.modelatlas` 与 `io.github.chenlongapps.modelatlas.debug`。
 
+## 本机 Debug 会话预填
+
+正常打包 Debug 时，如果仓库根的 `local.properties` 中 `LLM_TEST_BASE_URL`、`LLM_TEST_API_KEY`、`LLM_TEST_MODEL_ID` 都有值，Gradle 会生成只含这三项的 Debug 资产。缺少任一项或有空白值时，下次打包会移除该资产。Release 不包含预填资产。表单何时采用预填值见[配置存储](chat.md#配置存储)。
+
+持有 Debug APK 的人可以提取内置 API Key。含预填值的 APK 和相关中间产物仅用于本机调试，勿分享或上传。
+
 ## 变更后的验证边界
 
 1. 改构建／资源／隔离时检查合并 Manifest 与 APK 的包名、版本、名称、可调试状态、Startup authorities；Release 不含真实 Debug 类、`debug_*` 文案或专用图标。

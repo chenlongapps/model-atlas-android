@@ -1,3 +1,8 @@
+import java.io.IOException
+import java.nio.file.Files
+import java.util.Properties
+import org.gradle.work.DisableCachingByDefault
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -63,7 +68,55 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
-// 只传非敏感路径和开关；凭据由测试 JVM 读取，不进入 Gradle 配置或 APK。
+@DisableCachingByDefault(because = "The generated Debug asset contains local credentials")
+abstract class GenerateDebugLlmPrefill : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val localProperties: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val directory = outputDirectory.get().asFile.toPath()
+        Files.createDirectories(directory)
+        val asset = directory.resolve("llm-debug-prefill.properties")
+        Files.deleteIfExists(asset)
+
+        val source = localProperties.singleFile
+        if (!source.isFile) return
+        val local = Properties()
+        try {
+            source.bufferedReader(Charsets.UTF_8).use { local.load(it) }
+        } catch (_: IOException) {
+            return
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val prefill = Properties()
+        for (key in listOf("LLM_TEST_BASE_URL", "LLM_TEST_API_KEY", "LLM_TEST_MODEL_ID")) {
+            val value = local.getProperty(key)?.takeIf(String::isNotBlank) ?: return
+            prefill.setProperty(key, value)
+        }
+        asset.toFile().bufferedWriter(Charsets.UTF_8).use { prefill.store(it, null) }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+    val generatePrefill = tasks.register<GenerateDebugLlmPrefill>("generateDebugLlmPrefill") {
+        localProperties.from(rootProject.layout.projectDirectory.file("local.properties"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(generatePrefill, GenerateDebugLlmPrefill::outputDirectory)
+    // AGP 的合并与打包任务默认不缓存，压缩任务需单独排除。
+    tasks.configureEach {
+        if (name == "compressDebugAssets") {
+            outputs.doNotCacheIf("The compressed Debug asset can contain local credentials") { true }
+        }
+    }
+}
+
+// 线上测试单独传递非敏感路径和开关，由测试 JVM 读取凭据。
 val llmLiveTestEnabled = providers.gradleProperty("llmLiveTest").map { it.toBooleanStrict() }.orElse(false)
 tasks.withType<Test>().configureEach {
     systemProperty("modelatlas.llm.liveTest.enabled", llmLiveTestEnabled.get())

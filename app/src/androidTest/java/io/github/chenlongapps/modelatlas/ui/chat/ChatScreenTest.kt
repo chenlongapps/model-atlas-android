@@ -89,6 +89,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
+import io.github.chenlongapps.modelatlas.ai.config.LlmConfigPrefill
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.testing.saveRegressionScreenshot
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
@@ -299,7 +300,9 @@ class ChatScreenTest {
         compose.onNodeWithTag("chat-api-key").performTextInput("test-key")
         compose.onNodeWithTag("chat-model-id").performTextInput("test-model")
         compose.onNodeWithTag("chat-config-apply").performClick()
-        compose.onNodeWithText("test-model").assertIsDisplayed()
+        compose.onNodeWithTag("chat-config-sheet").assertDoesNotExist()
+        compose.onNodeWithTag("chat-config-setup").assertDoesNotExist()
+        compose.runOnIdle { assertEquals("test-model", configs.config?.modelId) }
         assertEquals(0, fake.calls.get())
     }
 
@@ -338,6 +341,27 @@ class ChatScreenTest {
         compose.onNodeWithContentDescription("关闭").performClick()
         compose.onNodeWithContentDescription("会话配置").performClick()
         key.assert(masked and obfuscated)
+    }
+
+    @Test fun prefilledConfigurationMasksTheKeyAndWaitsForApply() {
+        val prefill = LlmConfig("https://prefill.example.test/v1/", "test-key", "prefill-model")
+        show(configured = false, prefill = LlmConfigPrefill { prefill })
+        compose.onNodeWithContentDescription("会话配置").performClick()
+        compose.onNodeWithTag("chat-base-url").assert(hasText(prefill.baseUrl))
+        compose.onNodeWithTag("chat-model-id").assert(hasText(prefill.modelId))
+        compose.onNodeWithTag("chat-api-key").assert(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Password) and
+                SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("•".repeat(prefill.apiKey.length))),
+        )
+        compose.runOnIdle { assertNull(configs.config) }
+        compose.onNodeWithTag("chat-config-apply").performClick()
+        compose.onNodeWithTag("chat-config-sheet").assertDoesNotExist()
+        compose.onNodeWithTag("chat-config-setup").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(prefill.modelId, configs.config?.modelId)
+            assertEquals(prefill.apiKey, configs.config?.apiKey)
+        }
+        assertEquals(0, fake.calls.get())
     }
 
     @Test fun keyboardLeavesApplyVisibleAndSystemBackDismissesKeyboardBeforeSheet() {
@@ -751,18 +775,26 @@ class ChatScreenTest {
 
     private lateinit var owner: LifecycleOwner
     private val politeStatus = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
-    private fun init(configured: Boolean = true, tools: Set<LlmTool> = emptySet()) {
+    private fun init(
+        configured: Boolean = true,
+        tools: Set<LlmTool> = emptySet(),
+        prefill: LlmConfigPrefill = LlmConfigPrefill { null },
+    ) {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             owner = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
             lifecycle = owner.lifecycle as LifecycleRegistry
             lifecycle.currentState = Lifecycle.State.RESUMED
-            vm = ChatViewModel(chatOrchestrator(fake, tools), configs)
+            vm = ChatViewModel(chatOrchestrator(fake, tools), configs, prefill)
             store.put("chat", vm)
             if (configured) configure()
         }
     }
-    private fun show(configured: Boolean = true, tools: Set<LlmTool> = emptySet()) {
-        init(configured, tools)
+    private fun show(
+        configured: Boolean = true,
+        tools: Set<LlmTool> = emptySet(),
+        prefill: LlmConfigPrefill = LlmConfigPrefill { null },
+    ) {
+        init(configured, tools, prefill)
         compose.setContent {
             view = LocalView.current
             val state = vm.uiState.collectAsStateWithLifecycle()

@@ -21,6 +21,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmUsage
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
+import io.github.chenlongapps.modelatlas.ai.config.LlmConfigPrefill
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
 import io.github.chenlongapps.modelatlas.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +48,8 @@ class ChatViewModelTest {
     private fun TestScope.create(
         configured: Boolean = true,
         executor: ToolExecutor = ToolExecutor(ToolRegistry(emptySet()), Dispatchers.Unconfined),
-    ) = ChatViewModel(ChatOrchestrator(client, executor), configs).also {
+        prefill: LlmConfigPrefill = LlmConfigPrefill { null },
+    ) = ChatViewModel(ChatOrchestrator(client, executor), configs, prefill).also {
         store.put("chat", it)
         runCurrent()
         if (configured) configure(it)
@@ -279,6 +281,42 @@ class ChatViewModelTest {
         assertTrue(fresh.uiState.value.turns.isEmpty())
     }
 
+    @Test fun prefillRemainsEditableAndOnlyApplyCommitsItAlongsideToolPreference() = runTest {
+        val prefill = LlmConfig("https://prefill.example.test/v1/", "prefill-key", "prefill-model")
+        val vm = create(configured = false, prefill = LlmConfigPrefill { prefill })
+        assertNull(vm.uiState.value.configDraft)
+        assertFalse(vm.uiState.value.configurationReady)
+        vm.setInput("hello"); vm.send(); runCurrent()
+        vm.openConfig()
+        requireNotNull(vm.uiState.value.configDraft).let { draft ->
+            assertEquals(prefill.baseUrl, draft.baseUrl)
+            assertEquals(prefill.apiKey, draft.apiKey)
+            assertEquals(prefill.modelId, draft.modelId)
+        }
+        vm.editConfig(prefill.baseUrl, prefill.apiKey, "discarded-model")
+        vm.dismissConfig()
+        assertEquals(0, configs.saves)
+        vm.openConfig()
+        assertEquals(prefill.modelId, vm.uiState.value.configDraft!!.modelId)
+        vm.editCatalogTools(false)
+        vm.applyConfig(); runCurrent()
+        assertEquals(1, configs.saves)
+        assertEquals(prefill.modelId, configs.saved?.modelId)
+        assertTrue(vm.uiState.value.configurationReady)
+        assertFalse(vm.uiState.value.catalogToolsEnabled)
+        assertTrue(client.requests.isEmpty())
+    }
+
+    @Test fun savedConfigurationTakesPrecedenceOverPackagedPrefill() = runTest {
+        configs.saved = LlmConfig("https://saved.example.test/v1/", "saved-key", "saved-model")
+        val vm = create(configured = false, prefill = LlmConfigPrefill { error("Unexpected prefill read") })
+        vm.openConfig()
+        assertEquals("saved-model", vm.uiState.value.modelId)
+        assertEquals("saved-key", vm.uiState.value.configDraft?.apiKey)
+        assertEquals(0, configs.saves)
+        assertTrue(client.requests.isEmpty())
+    }
+
     @Test fun failedAndStoppedTurnsAreExcludedWhileEarlierCompletedPairsRemain() = runTest {
         val vm = create(); send(vm, "ok"); client.delta("answer"); client.finish(); advanceUntilIdle()
         send(vm, "failed"); client.channel.close(LlmException.Network()); advanceUntilIdle()
@@ -393,7 +431,11 @@ class ChatViewModelTest {
     @Test fun unreadableConfigRequiresConfirmationAndOpensFreshDraftWithoutNetwork() = runTest {
         configs.saved = LlmConfig("https://example.test", "old-key", "unreadable")
         configs.loadError = ConfigStorageException(ConfigFailure.KEY_UNAVAILABLE)
-        val vm = create(false)
+        var prefillReads = 0
+        val vm = create(configured = false, prefill = LlmConfigPrefill {
+            prefillReads++
+            LlmConfig("https://prefill.example.test/v1/", "prefill-key", "prefill-model")
+        })
         vm.setInput("draft")
         vm.clearConfig(); runCurrent()
         assertNotNull(configs.saved)
@@ -408,6 +450,7 @@ class ChatViewModelTest {
         assertNotNull(vm.uiState.value.configDraft)
         assertFalse(vm.uiState.value.configLoadFailed)
         assertEquals("", vm.uiState.value.configDraft!!.apiKey)
+        assertEquals(0, prefillReads)
         configs.loadError = null
         assertNull(create(false).uiState.value.modelId)
         assertTrue(client.requests.isEmpty())
