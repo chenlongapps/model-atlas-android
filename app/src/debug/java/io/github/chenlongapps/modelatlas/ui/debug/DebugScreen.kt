@@ -68,6 +68,7 @@ internal fun DebugScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenDatabase: () -> Unit = {},
+    onOpenComponents: () -> Unit = {},
 ) {
     val appRows = listOf(
         stringResource(R.string.debug_version_name) to info.versionName,
@@ -151,6 +152,14 @@ internal fun DebugScreen(
                         Text(stringResource(R.string.debug_database_entry_notice), style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = onOpenDatabase, modifier = Modifier.testTag("debug-database-entry")) {
                             Text(stringResource(R.string.debug_database_entry))
+                        }
+                    }
+                }
+                item(key = "components") {
+                    DebugSection(stringResource(R.string.debug_components_entry)) {
+                        Text(stringResource(R.string.debug_components_entry_notice), style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = onOpenComponents, modifier = Modifier.testTag("debug-components-entry")) {
+                            Text(stringResource(R.string.debug_components_entry))
                         }
                     }
                 }

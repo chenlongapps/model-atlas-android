@@ -29,6 +29,7 @@
 | 共享转场 | `ModelSharedTransitionTest`、`BenchmarkSharedTransitionTest` 及各自零动画用例；检查中间帧、暂停、取消、确认和来源移除 |
 | 数据源和 Room | `AtlasReleaseLoaderTest`、`AtlasCatalogMapperTest`、`ModelsDevApiTest`、`ModelsDevParserTest`、`ModelPriceMapperTest`；事务用 `AtlasCatalogIntegrationTest`、`CatalogDatabaseTest`、`BenchmarkRankingDatabaseTest` |
 | Debug 数据库 | `DebugDatabaseSchemaTest`、`DebugDatabaseStoreTest`、`DebugDatabaseScreenTest`；构建隔离另见[双版本说明](debug-release-coexistence.md#变更后的验证边界) |
+| Debug 原生组件示例 | `DebugComponentSamplesTest`、`DebugComponentsScreenTest`：固定示例覆盖全部组件类型、入口与返回链路、窄屏／大字号／RTL／深色渲染 |
 
 当前用 JUnit4、协程虚拟时间、Fake 和 MockWebServer 做 JVM 验证；设备层用 AndroidJUnitRunner 跑 Compose 语义／像素、实际 Room 事务和系统行为测试。保留这些层的覆盖，不以 KSP 编译替代数据库测试，不为精简引入新框架或复制测试数据库。
 

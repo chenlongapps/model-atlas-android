@@ -113,4 +113,14 @@
     <string name="debug_database_cascade_changed">关联的模型服务数量已变化，请重新确认删除。</string>
     <string name="debug_database_delete_failed">删除失败，数据库未提交此次操作。</string>
     <string name="debug_database_reload">重读</string>
+    <string name="debug_components_entry">原生组件</string>
+    <string name="debug_components_entry_notice">用固定示例数据预览全部原生组件的外观，不读取聊天记录。</string>
+    <string name="debug_components_title">原生组件</string>
+    <string name="debug_components_notice">以下为固定示例数据，仅用于查看组件外观，不读取任何聊天记录。</string>
+    <string name="debug_components_source">来源：%1$s</string>
+    <string name="debug_components_model_list">模型列表</string>
+    <string name="debug_components_model_detail">模型详情</string>
+    <string name="debug_components_benchmark_ranking">榜单排名</string>
+    <string name="debug_components_benchmark_scores">评测成绩</string>
+    <string name="debug_components_api_price_comparison">API 价格对比</string>
 </resources>

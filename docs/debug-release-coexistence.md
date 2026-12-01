@@ -18,7 +18,7 @@
 - 两 Application ID 各自沙盒，Room 无需改名或 Schema。旧原包名 Debug 的数据仍属原应用，不自动迁移到新 Debug；不能为了安装而卸载旧应用或清数据。
 - 检查合并 Manifest 的 Provider authorities；自定义项应使用 `${applicationId}`，不要写死 Release 包名。两套沙盒不等于已验证备份或迁移。
 
-调试页统计／刷新与子页导航见[架构](architecture.md#顶层分页与子页面)，数据库五表 CRUD 的安全／覆盖边界只在[本地数据](local-data.md#debug-数据库管理)维护。
+调试页统计／刷新与子页导航见[架构](architecture.md#顶层分页与子页面)，数据库五表 CRUD 的安全／覆盖边界只在[本地数据](local-data.md#debug-数据库管理)维护。原生组件示例页只渲染 Debug 包内的固定示例数据，用于查看组件外观，不读取聊天记录或目录数据。
 
 ## 构建与安装
 

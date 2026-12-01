@@ -36,7 +36,12 @@ internal object DebugFeature {
     }
 
     @Composable
-    fun Content(isVisible: Boolean, onBack: () -> Unit, onOpenDatabase: () -> Unit) {
+    fun Content(
+        isVisible: Boolean,
+        onBack: () -> Unit,
+        onOpenDatabase: () -> Unit,
+        onOpenComponents: () -> Unit,
+    ) {
         val viewModel: DebugViewModel = hiltViewModel()
         val catalogViewModel: ModelListViewModel = hiltViewModel()
         val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -61,6 +66,7 @@ internal object DebugFeature {
             onRefresh = { viewModel.refresh(onRefreshed = catalogViewModel::onCatalogRefreshedExternally) },
             onBack = onBack,
             onOpenDatabase = onOpenDatabase,
+            onOpenComponents = onOpenComponents,
         )
     }
 
@@ -90,5 +96,13 @@ internal object DebugFeature {
             discard = viewModel::discard,
             retry = viewModel::retry,
         ))
+    }
+
+    @Composable
+    fun ComponentsContent(onClose: () -> Unit) {
+        val back = onClose
+        val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+        NavigationBackHandler(state = backState, isBackEnabled = true, onBackCompleted = back)
+        DebugComponentsScreen(onBack = back)
     }
 }

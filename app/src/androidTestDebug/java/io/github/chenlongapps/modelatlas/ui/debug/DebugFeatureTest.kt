@@ -58,7 +58,7 @@ class DebugFeatureTest {
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelAtlasScaffold(
-                    debugContent = { _, back, open -> DebugScreen(state, info, {}, {}, back, onOpenDatabase = open) },
+                    debugContent = { _, back, open, _ -> DebugScreen(state, info, {}, {}, back, onOpenDatabase = open) },
                 ) { padding, list, _ ->
                     ModelListScreen(
                         ModelListUiState(models = List(20) { ModelSummary("lab/$it", "测试模型 $it") }, isLoading = false),
@@ -100,7 +100,7 @@ class DebugFeatureTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelAtlasScaffold(debugContent = { _, back, open ->
+                ModelAtlasScaffold(debugContent = { _, back, open, _ ->
                     DebugScreen(state, info, {}, {}, back, onOpenDatabase = open)
                 }) { _, _, _ -> }
             }
@@ -145,7 +145,7 @@ class DebugFeatureTest {
         var entries = 0
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelAtlasScaffold(debugContent = { visible, _, _ ->
+                ModelAtlasScaffold(debugContent = { visible, _, _, _ ->
                     LaunchedEffect(visible) { if (visible) entries++ }
                 }) { _, _, _ -> }
             }
@@ -197,7 +197,7 @@ class DebugFeatureTest {
     @Test fun lastDiagnosticActionIsReachableWithBottomBarHidden() {
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelAtlasScaffold(debugContent = { _, back, open ->
+                ModelAtlasScaffold(debugContent = { _, back, open, _ ->
                     DebugScreen(state, info, {}, {}, back, onOpenDatabase = open)
                 }) { _, _, _ -> }
             }
@@ -275,7 +275,7 @@ class DebugFeatureTest {
             ) {
                 ModelAtlasTheme(darkTheme = true, dynamicColor = false) {
                     Box(Modifier.width(320.dp)) {
-                        ModelAtlasScaffold(debugContent = { _, back, open ->
+                        ModelAtlasScaffold(debugContent = { _, back, open, _ ->
                             DebugScreen(state, info, {}, {}, back, onOpenDatabase = open)
                         }) { _, _, _ -> }
                     }

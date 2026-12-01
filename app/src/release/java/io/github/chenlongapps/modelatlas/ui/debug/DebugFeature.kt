@@ -12,8 +12,16 @@ internal object DebugFeature {
     fun TitleBadge() = Unit
 
     @Composable
-    fun Content(isVisible: Boolean, onBack: () -> Unit, onOpenDatabase: () -> Unit) = Unit
+    fun Content(
+        isVisible: Boolean,
+        onBack: () -> Unit,
+        onOpenDatabase: () -> Unit,
+        onOpenComponents: () -> Unit,
+    ) = Unit
 
     @Composable
     fun DatabaseContent(onClose: () -> Unit) = Unit
+
+    @Composable
+    fun ComponentsContent(onClose: () -> Unit) = Unit
 }

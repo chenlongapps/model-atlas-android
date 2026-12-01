@@ -161,8 +161,11 @@ fun ModelAtlasApp(
             )
         },
         onChatClosed = chatViewModel::leaveAssistant,
-        debugContent = { isVisible, onBack, onOpen -> DebugFeature.Content(isVisible, onBack, onOpen) },
+        debugContent = { isVisible, onBack, onOpenDatabase, onOpenComponents ->
+            DebugFeature.Content(isVisible, onBack, onOpenDatabase, onOpenComponents)
+        },
         databaseContent = { onClose -> DebugFeature.DatabaseContent(onClose) },
+        componentsContent = { onClose -> DebugFeature.ComponentsContent(onClose) },
         compareContent = { bottomPadding, isVisible -> ModelCompareRoute(bottomPadding, isVisible) },
         benchmarkContent = { bottomPadding, isVisible, onOpen -> BenchmarkRoute(bottomPadding, isVisible, onOpen) },
         leaderboardContent = { id, onBack -> BenchmarkLeaderboardRoute(id, onBack) },
@@ -182,8 +185,11 @@ fun ModelAtlasApp(
 internal fun ModelAtlasScaffold(
     modifier: Modifier = Modifier,
     detailContent: @Composable (modelId: String, onBack: () -> Unit) -> Unit = { id, onBack -> ModelDetailRoute(id, onBack) },
-    debugContent: @Composable (isVisible: Boolean, onBack: () -> Unit, onOpenDatabase: () -> Unit) -> Unit = { _, _, _ -> },
+    debugContent: @Composable (
+        isVisible: Boolean, onBack: () -> Unit, onOpenDatabase: () -> Unit, onOpenComponents: () -> Unit,
+    ) -> Unit = { _, _, _, _ -> },
     databaseContent: @Composable (onClose: () -> Unit) -> Unit = {},
+    componentsContent: @Composable (onClose: () -> Unit) -> Unit = {},
     benchmarkContent: @Composable (bottomOverlayPadding: Dp, isVisible: Boolean, onOpen: (String) -> Unit) -> Unit = { padding, _, onOpen ->
         BenchmarkScreen(BenchmarkUiState(isLoading = false), onOpen, bottomOverlayPadding = padding)
     },
@@ -265,6 +271,7 @@ internal fun ModelAtlasScaffold(
                 detailContent = detailContent,
                 debugContent = debugContent,
                 databaseContent = databaseContent,
+                componentsContent = componentsContent,
                 benchmarkContent = benchmarkContent,
                 leaderboardContent = leaderboardContent,
                 compareContent = compareContent,
@@ -345,8 +352,9 @@ private fun MainAtlasScaffold(
     bottomOverlayPadding: Dp,
     onNavigationHiddenChange: (Boolean) -> Unit,
     detailContent: @Composable (String, () -> Unit) -> Unit,
-    debugContent: @Composable (Boolean, () -> Unit, () -> Unit) -> Unit,
+    debugContent: @Composable (Boolean, () -> Unit, () -> Unit, () -> Unit) -> Unit,
     databaseContent: @Composable (() -> Unit) -> Unit,
+    componentsContent: @Composable (() -> Unit) -> Unit,
     benchmarkContent: @Composable (Dp, Boolean, (String) -> Unit) -> Unit,
     leaderboardContent: @Composable (String, () -> Unit) -> Unit,
     compareContent: @Composable (Dp, Boolean) -> Unit,
@@ -374,8 +382,9 @@ private fun MainAtlasScaffold(
     var showDataSource by rememberSaveable { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showDatabase by rememberSaveable { mutableStateOf(false) }
+    var showComponents by rememberSaveable { mutableStateOf(false) }
     // 旧版本可能只保存了数据库子页；返回时仍应显示调试页。
-    var showDebug by rememberSaveable { mutableStateOf(showDatabase) }
+    var showDebug by rememberSaveable { mutableStateOf(showDatabase || showComponents) }
     var selectedBenchmarkId by rememberSaveable { mutableStateOf<String?>(null) }
     var retainedBenchmarkId by remember { mutableStateOf(selectedBenchmarkId) }
     val benchmarkTransition = remember { RetainedPageTransitionController(selectedBenchmarkId != null) }
@@ -423,7 +432,7 @@ private fun MainAtlasScaffold(
     if (!LocalInspectionMode.current) {
         NavigationBackHandler(
             state = backState,
-            isBackEnabled = isActive && subpageVisible && !showDatabase,
+            isBackEnabled = isActive && subpageVisible && !showDatabase && !showComponents,
             onBackCancelled = {
                 if (retainedBenchmarkId != null) benchmarkTransition.cancelBack() else detailTransition.cancelBack()
             },
@@ -544,12 +553,17 @@ private fun MainAtlasScaffold(
             appearanceContent { showAppearance = false }
         }
         if (showDebug) {
-            val debugVisible = !showDatabase
+            val debugVisible = !showDatabase && !showComponents
             RetainedPage(placed = debugVisible, interactive = isActive && debugVisible) {
-                debugContent(isActive && debugVisible, { showDebug = false }, { showDatabase = true })
+                debugContent(
+                    isActive && debugVisible, { showDebug = false }, { showDatabase = true }, { showComponents = true },
+                )
             }
             if (showDatabase) {
                 databaseContent { showDatabase = false }
+            }
+            if (showComponents) {
+                componentsContent { showComponents = false }
             }
         }
         retainedBenchmarkId?.let { id ->

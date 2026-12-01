@@ -298,7 +298,7 @@ class DebugDatabaseScreenTest {
         val content: @androidx.compose.runtime.Composable () -> Unit = {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelAtlasScaffold(
-                    debugContent = { _, back, open -> DebugScreen(DebugUiState(), info, {}, {}, back, onOpenDatabase = open) },
+                    debugContent = { _, back, open, _ -> DebugScreen(DebugUiState(), info, {}, {}, back, onOpenDatabase = open) },
                     databaseContent = { close ->
                         val state by vm.state.collectAsStateWithLifecycle()
                         LaunchedEffect(vm) { if (vm.state.value.overview == null) vm.loadOverview() }
