@@ -116,11 +116,6 @@
     <string name="chat_tool_benchmark_ranking">查询评测榜单</string>
     <string name="chat_tool_model_prices">查询服务商价格</string>
     <string name="chat_tool_generic">目录工具</string>
-    <string name="chat_data_model">模型</string>
-    <string name="chat_data_scores">评测成绩</string>
-    <string name="chat_data_run_conditions">评测条件</string>
-    <string name="chat_data_test_score">虚构测试数据</string>
-    <string name="chat_data_base_prices">API 基础价格</string>
     <string name="chat_activity_meta">%1$s · %2$s</string>
     <string name="chat_tool_searching">正在搜索本地模型…</string>
     <string name="chat_tool_detail_loading">正在查询模型详情…</string>

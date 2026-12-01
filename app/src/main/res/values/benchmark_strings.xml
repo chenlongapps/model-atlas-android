@@ -3,14 +3,11 @@
     <string name="benchmark_page_title">评测</string>
     <string name="benchmark_overview_notice">各模型最高成绩 · 局部刻度</string>
     <string name="benchmark_name_version">%1$s · %2$s</string>
-    <string name="benchmark_ranking_notice">各模型最高成绩 · 版本／配置可能不同</string>
     <string name="benchmark_browsing_notice">仅浏览成绩，不生成最高分排名</string>
     <string name="benchmark_leaderboard_title">完整排行榜</string>
     <string name="benchmark_open">查看完整排行榜</string>
     <string name="benchmark_show_description">查看评测说明</string>
     <string name="benchmark_close_description">关闭</string>
-    <string name="benchmark_local_scale">局部刻度 · 非零起点</string>
-    <string name="benchmark_zero_scale">局部刻度</string>
     <string name="benchmark_scale_accessibility">图表范围 %1$s 至 %2$s；柱长按局部刻度绘制，不代表绝对比例</string>
     <string name="benchmark_rank_accessibility">第 %1$d 名，%2$s，分数 %3$s</string>
     <string name="benchmark_score_accessibility">%1$s，分数 %2$s</string>

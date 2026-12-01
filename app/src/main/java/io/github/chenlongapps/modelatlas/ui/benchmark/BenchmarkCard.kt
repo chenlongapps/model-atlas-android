@@ -284,17 +284,12 @@ internal fun BenchmarkScale(range: BenchmarkChartRange, unit: String?) {
     val start = formatBoardUnit(formatChartTick(range.start), unit)
     val end = formatBoardUnit(formatChartTick(range.end), unit)
     val description = stringResource(R.string.benchmark_scale_accessibility, start, end)
-    Column(Modifier.fillMaxWidth().testTag("benchmark-scale").clearAndSetSemantics { contentDescription = description },
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(start, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(end, modifier = Modifier.weight(1f), textAlign = TextAlign.End,
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(stringResource(if (range.start.signum() == 0) R.string.benchmark_zero_scale else R.string.benchmark_local_scale),
-            modifier = Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.labelSmall,
+    Row(Modifier.fillMaxWidth().testTag("benchmark-scale").clearAndSetSemantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(start, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(end, modifier = Modifier.weight(1f), textAlign = TextAlign.End,
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -122,5 +122,7 @@
     <string name="debug_components_model_detail">模型详情</string>
     <string name="debug_components_benchmark_ranking">榜单排名</string>
     <string name="debug_components_benchmark_scores">评测成绩</string>
+    <string name="debug_components_benchmark_scores_single">单模型评测成绩</string>
+    <string name="debug_components_benchmark_scores_multi">多模型评测成绩</string>
     <string name="debug_components_api_price_comparison">API 价格对比</string>
 </resources>

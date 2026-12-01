@@ -35,7 +35,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantComponentType
-import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.ui.chat.AssistantDataRenderer
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 
@@ -44,7 +43,7 @@ import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 internal fun DebugComponentsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    samples: List<AssistantDataComponent> = debugComponentSamples,
+    samples: List<DebugComponentSample> = debugComponentSamples,
 ) {
     Scaffold(
         modifier = modifier.testTag("debug-components-screen"),
@@ -78,8 +77,8 @@ internal fun DebugComponentsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                items(samples, key = { it.type.wireName }) { component ->
-                    ComponentSample(component)
+                items(samples, key = { it.id }) { sample ->
+                    ComponentSample(sample)
                 }
             }
         }
@@ -87,9 +86,10 @@ internal fun DebugComponentsScreen(
 }
 
 @Composable
-private fun ComponentSample(component: AssistantDataComponent) {
+private fun ComponentSample(sample: DebugComponentSample) {
+    val component = sample.component
     Surface(
-        modifier = Modifier.fillMaxWidth().testTag("debug-component-${component.type.wireName}"),
+        modifier = Modifier.fillMaxWidth().testTag("debug-component-${sample.id}"),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -100,7 +100,11 @@ private fun ComponentSample(component: AssistantDataComponent) {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        stringResource(component.type.labelResource()),
+                        stringResource(when (sample.id) {
+                            "benchmark_scores_single" -> R.string.debug_components_benchmark_scores_single
+                            "benchmark_scores_multi" -> R.string.debug_components_benchmark_scores_multi
+                            else -> component.type.labelResource()
+                        }),
                         Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
                     )

@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -19,7 +20,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.pressBack
-import io.github.chenlongapps.modelatlas.ai.tools.AssistantComponentType
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import org.junit.Rule
@@ -36,11 +36,12 @@ class DebugComponentsScreenTest {
             ModelAtlasTheme(dynamicColor = false) { DebugComponentsScreen(onBack = {}) }
         }
         compose.onNodeWithText("以下为固定示例数据", substring = true).assertIsDisplayed()
-        AssistantComponentType.entries.forEach { type ->
+        debugComponentSamples.forEach { sample ->
             compose.onNodeWithTag("debug-components-content")
-                .performScrollToNode(hasTestTag("debug-component-${type.wireName}"))
-            compose.onNodeWithTag("debug-component-${type.wireName}").assertIsDisplayed()
-            compose.onNodeWithTag("chat-data:${type.wireName}").assertExists()
+                .performScrollToNode(hasTestTag("debug-component-${sample.id}"))
+            compose.onNodeWithTag("debug-component-${sample.id}").assertIsDisplayed()
+            compose.onNode(hasTestTag("chat-data:${sample.component.type.wireName}") and
+                hasAnyAncestor(hasTestTag("debug-component-${sample.id}"))).assertExists()
         }
     }
 
@@ -81,10 +82,10 @@ class DebugComponentsScreenTest {
                 }
             }
         }
-        AssistantComponentType.entries.forEach { type ->
+        debugComponentSamples.forEach { sample ->
             compose.onNodeWithTag("debug-components-content")
-                .performScrollToNode(hasTestTag("debug-component-${type.wireName}"))
-            compose.onNodeWithTag("debug-component-${type.wireName}").assertIsDisplayed()
+                .performScrollToNode(hasTestTag("debug-component-${sample.id}"))
+            compose.onNodeWithTag("debug-component-${sample.id}").assertIsDisplayed()
         }
         compose.onNodeWithContentDescription("返回").assertIsDisplayed()
     }

@@ -164,9 +164,12 @@ internal fun shortLicenseLabel(license: String?): String? =
     license?.trim()?.takeIf { it.isNotEmpty() && it.length <= 16 }
 
 /** 保留有效小数，仅按页面要求补齐最少位数。 */
-internal fun formatUsdPerMillionTokens(value: Double, minimumFractionDigits: Int = 2): String {
+internal fun formatUsdPerMillionTokens(value: Double, minimumFractionDigits: Int = 2): String =
+    "$" + formatUsdAmount(value, minimumFractionDigits)
+
+internal fun formatUsdAmount(value: Double, minimumFractionDigits: Int): String {
     val amount = BigDecimal.valueOf(value).stripTrailingZeros()
-    return "$" + amount.setScale(maxOf(amount.scale(), minimumFractionDigits)).toPlainString()
+    return amount.setScale(maxOf(amount.scale(), minimumFractionDigits)).toPlainString()
 }
 
 @Composable

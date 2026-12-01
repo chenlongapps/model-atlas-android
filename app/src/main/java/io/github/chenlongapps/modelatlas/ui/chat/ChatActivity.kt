@@ -123,15 +123,21 @@ internal fun ChatActivityHeader(
             }
         }
         if (onToggle != null) {
-            val rotation = animateFloatAsState(
-                if (expanded) 180f else 0f, tween(ActivityAnimationMillis), label = "expand arrow",
-            )
-            Icon(
-                painterResource(R.drawable.ic_expand_more), contentDescription = null,
-                modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = rotation.value }, tint = tint,
-            )
+            ChatExpandIndicator(expanded)
         }
     }
+}
+
+@Composable
+internal fun ChatExpandIndicator(expanded: Boolean) {
+    val rotation = animateFloatAsState(
+        if (expanded) 180f else 0f, tween(ActivityAnimationMillis), label = "expand arrow",
+    )
+    Icon(
+        painterResource(R.drawable.ic_expand_more), contentDescription = null,
+        modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = rotation.value },
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

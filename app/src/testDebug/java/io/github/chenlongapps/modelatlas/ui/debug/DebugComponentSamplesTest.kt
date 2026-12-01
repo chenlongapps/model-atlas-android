@@ -2,21 +2,23 @@ package io.github.chenlongapps.modelatlas.ui.debug
 
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantComponentType
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
+import io.github.chenlongapps.modelatlas.ui.chat.assistantBenchmarkGroups
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DebugComponentSamplesTest {
-    @Test fun samplesCoverEveryNativeComponentTypeOnce() {
+    @Test fun samplesCoverEveryNativeComponentTypeWithUniqueSampleIds() {
         assertEquals(
             AssistantComponentType.entries,
-            debugComponentSamples.map(AssistantDataComponent::type),
+            debugComponentSamples.map { it.component.type }.distinct(),
         )
+        assertEquals(debugComponentSamples.size, debugComponentSamples.map { it.id }.distinct().size)
     }
 
     @Test fun samplesContainVisibleRecords() {
-        debugComponentSamples.forEach { component ->
+        val components = debugComponentSamples.map { it.component }
+        components.forEach { component ->
             val hasContent = when (component) {
                 is AssistantDataComponent.ModelList -> component.models.isNotEmpty()
                 is AssistantDataComponent.ModelDetail -> component.name.isNotBlank()
@@ -26,11 +28,19 @@ class DebugComponentSamplesTest {
             }
             assertTrue("${component.type.wireName} should contain demo records", hasContent)
         }
-        val prices = debugComponentSamples.filterIsInstance<AssistantDataComponent.ApiPriceComparison>().single()
-        assertTrue("price demo should include a missing price row", prices.rows.any { it.basePrice == null })
-        assertTrue("price demo should include a zero price row", prices.rows.any { it.basePrice?.input == 0.0 })
-        val scores = debugComponentSamples.filterIsInstance<AssistantDataComponent.BenchmarkScores>().single()
-        assertTrue("score demo should include a text score", scores.rows.any { it.benchmark.scoreText != null })
-        assertFalse("score demo should not rely on inferred fields", scores.rows.isEmpty())
+        val prices = components.filterIsInstance<AssistantDataComponent.ApiPriceComparison>().single().rows
+        assertTrue(prices.any { it.basePrice == null })
+        assertTrue(prices.any { it.basePrice?.input == 0.0 && it.basePrice.output == 0.0000000123 })
+        assertTrue(prices.groupBy { it.modelId to it.offeringId }.values.any { group ->
+            group.map { it.providerName }.distinct().size > 1 && group.first().offeringId.length > 50
+        })
+        val scores = components.filterIsInstance<AssistantDataComponent.BenchmarkScores>()
+        assertEquals(listOf(1, 3), scores.map { sample -> sample.rows.distinctBy { it.modelId }.size })
+        scores.forEach { sample ->
+            assertTrue(sample.rows.any { it.benchmark.scoreText != null })
+            assertTrue(sample.rows.any { it.benchmark.score == null && it.benchmark.scoreText == null })
+        }
+        val groups = assistantBenchmarkGroups(scores.last().rows)
+        assertTrue(groups.any { it.runs.any { run -> run.range != null } && it.differingConditions.isNotEmpty() })
     }
 }

@@ -13,14 +13,24 @@ import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import java.math.BigDecimal
 
-/**
+internal data class DebugComponentSample(val id: String, val component: AssistantDataComponent)
+
+private val codingScore = ModelBenchmark(
+    name = "示例编程评测", score = 92.5, metric = "accuracy", unit = "%", version = "v1",
+    reasoningEffort = "high", toolsEnabled = true, dataset = "demo-set", harness = "demo-harness",
+    variant = "standard", sourceType = "model", date = "2026-02-01", higherIsBetter = true,
+    benchmarkId = "demo-coding",
+)
+private const val longServiceId = "catalog/provider/atlas-pro/research-and-development-edition/preview-2026-02-01"
+
+ /**
  * 调试页的原生组件示例。
  *
  * 只用于预览组件外观；新增或调整 [AssistantDataComponent] 时同步修改这里，
  * 不读取真实聊天记录，也不参与任何业务逻辑。
  */
-internal val debugComponentSamples: List<AssistantDataComponent> = listOf(
-    AssistantDataComponent.ModelList(
+internal val debugComponentSamples: List<DebugComponentSample> = listOf(
+    DebugComponentSample("model_list", AssistantDataComponent.ModelList(
         listOf(
             ModelSummary(
                 id = "demo/atlas-lite",
@@ -53,8 +63,8 @@ internal val debugComponentSamples: List<AssistantDataComponent> = listOf(
                 license = "Apache-2.0",
             ),
         ),
-    ),
-    AssistantDataComponent.ModelDetail(
+    )),
+    DebugComponentSample("model_detail", AssistantDataComponent.ModelDetail(
         id = "demo/atlas-pro",
         name = "Atlas Pro",
         metadata = ModelDetailMetadata(
@@ -81,8 +91,8 @@ internal val debugComponentSamples: List<AssistantDataComponent> = listOf(
             activeBillion = BigDecimal("12.0"),
             sources = listOf("https://example.com/parameters"),
         ),
-    ),
-    AssistantDataComponent.BenchmarkRanking(
+    )),
+    DebugComponentSample("benchmark_ranking", AssistantDataComponent.BenchmarkRanking(
         BenchmarkBoard(
             id = "demo-coding-v1",
             benchmarkId = "demo-coding",
@@ -110,44 +120,45 @@ internal val debugComponentSamples: List<AssistantDataComponent> = listOf(
                 ),
             ),
         ),
-    ),
-    AssistantDataComponent.BenchmarkScores(
+    )),
+    DebugComponentSample("benchmark_scores_single", AssistantDataComponent.BenchmarkScores(
         listOf(
-            BenchmarkScoreRow(
-                modelId = "demo/atlas-pro",
-                modelName = "Atlas Pro",
-                benchmark = ModelBenchmark(
-                    name = "示例评测", score = 92.5, metric = "accuracy", unit = "%", version = "v1",
-                    reasoningEffort = "high", toolsEnabled = true, dataset = "demo-set", sourceType = "model",
-                ),
+            BenchmarkScoreRow("anthropic/demo-pro", "Atlas Pro", codingScore),
+            BenchmarkScoreRow("anthropic/demo-pro", "Atlas Pro", ModelBenchmark(
+                name = "示例文字成绩", score = null, scoreText = "899 ± 18", metric = "elo",
+                unit = "points", version = "v2", sourceType = "test",
+            )),
+            BenchmarkScoreRow("anthropic/demo-pro", "Atlas Pro", ModelBenchmark("示例缺失成绩", null)),
+        ),
+    )),
+    DebugComponentSample("benchmark_scores_multi", AssistantDataComponent.BenchmarkScores(
+        listOf(
+            BenchmarkScoreRow("anthropic/demo-pro", "Atlas Pro", codingScore),
+            BenchmarkScoreRow("openai/demo-lite", "Atlas Lite", codingScore.copy(score = 88.1)),
+            BenchmarkScoreRow("google/demo-open", "Atlas Open 7B", codingScore.copy(score = 85.0, harness = "demo-harness-v2")),
+            BenchmarkScoreRow("anthropic/demo-pro", "Atlas Pro", codingScore.copy(
+                name = "示例工具评测", benchmarkId = "demo-tools", score = null, scoreText = "899 ± 18",
+                unit = "points", version = "v2", sourceType = "test",
+            )),
+            BenchmarkScoreRow("openai/demo-lite", "Atlas Lite", ModelBenchmark("示例工具评测", null,
+                benchmarkId = "demo-tools", sourceType = "test")),
+        ),
+    )),
+    DebugComponentSample("api_price_comparison", AssistantDataComponent.ApiPriceComparison(
+        listOf(
+            ApiPriceRow(
+                modelId = "anthropic/demo-pro", modelName = "Atlas Pro", providerName = "Demo Provider",
+                offeringId = longServiceId, basePrice = ModelDetailPrice(input = 3.0, output = 15.0, cacheRead = 0.3),
             ),
-            BenchmarkScoreRow(
-                modelId = "demo/atlas-open-7b",
-                modelName = "Atlas Open 7B",
-                benchmark = ModelBenchmark(
-                    name = "示例文字成绩", score = null, scoreText = "899 ± 18", metric = "elo",
-                    unit = "points", version = "v2", sourceType = "test",
-                ),
+            ApiPriceRow(
+                modelId = "anthropic/demo-pro", modelName = "Atlas Pro",
+                providerName = "International Research and Development Provider",
+                offeringId = longServiceId, basePrice = ModelDetailPrice(input = 0.0, output = 0.0000000123),
+            ),
+            ApiPriceRow(
+                modelId = "google/demo-open", modelName = "Atlas Open Research and Development Edition 7B",
+                providerName = "Missing Price Provider", offeringId = "demo/atlas-open-7b", basePrice = null,
             ),
         ),
-    ),
-    AssistantDataComponent.ApiPriceComparison(
-        listOf(
-            ApiPriceRow(
-                modelId = "demo/atlas-pro", modelName = "Atlas Pro", providerName = "Demo Provider",
-                offeringId = "demo/atlas-pro",
-                basePrice = ModelDetailPrice(input = 3.0, output = 15.0, cacheRead = 0.3),
-            ),
-            ApiPriceRow(
-                modelId = "demo/atlas-lite", modelName = "Atlas Lite", providerName = "Zero Price Provider",
-                offeringId = "demo/atlas-lite",
-                basePrice = ModelDetailPrice(input = 0.0, output = 0.0),
-            ),
-            ApiPriceRow(
-                modelId = "demo/atlas-open-7b", modelName = "Atlas Open 7B", providerName = "Missing Price Provider",
-                offeringId = "demo/atlas-open-7b",
-                basePrice = null,
-            ),
-        ),
-    ),
+    )),
 )

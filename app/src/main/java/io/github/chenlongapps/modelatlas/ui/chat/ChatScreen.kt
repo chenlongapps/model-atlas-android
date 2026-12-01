@@ -660,7 +660,7 @@ private fun ChatReplyBlocks(
                         block.text,
                         streaming = start == blocks.lastIndex && reply.status == ChatReplyStatus.STREAMING,
                     )
-                    is ChatContentBlock.Data -> AssistantDataRenderer(block.component, onOpenModel)
+                    is ChatContentBlock.Data -> AssistantDataRenderer(block.component, onOpenModel, interactive)
                     is ChatContentBlock.Reasoning, is ChatToolActivity -> {
                         while (index < blocks.size && blocks[index].isExecutionStep) index++
                         ChatExecutionProcess(
