@@ -18,6 +18,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -67,6 +68,12 @@ class DefaultModelRepository @Inject constructor(
     override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) =
         store.observeModelDetail(id, reconcileBenchmarks)
             .map { it?.toModelDetail() }
+            .distinctUntilChanged()
+            .flowOn(ioDispatcher)
+
+    override fun observeCompareDetail(id: String, requested: Flow<Boolean>) =
+        store.observeCompareDetail(id, requested)
+            .map { it?.toModelDetail(forComparison = true) }
             .distinctUntilChanged()
             .flowOn(ioDispatcher)
 

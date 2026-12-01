@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,7 +73,10 @@ import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.modellist.AnimatedCatalogStatusNotice
 import io.github.chenlongapps.modelatlas.ui.modellist.CatalogNotice
 import java.util.Locale
+import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun BenchmarkRoute(
@@ -80,26 +84,37 @@ internal fun BenchmarkRoute(
     isVisible: Boolean,
     onOpen: (String) -> Unit,
     viewModel: BenchmarkViewModel = hiltViewModel(),
+    canReadCatalog: Boolean = true,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // 主分页器始终组合；排行榜打开期间外壳继续传入 true，统一由此管理订阅。
-    DisposableEffect(viewModel, lifecycle, isVisible) {
+    // 排行榜打开期间保持总览订阅和返回位置。
+    DisposableEffect(viewModel, lifecycle, isVisible, canReadCatalog) {
         val observer = LifecycleEventObserver { _, _ ->
-            viewModel.setActive(isVisible && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+            viewModel.setActive(isVisible && canReadCatalog && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         }
         lifecycle.addObserver(observer)
-        viewModel.setActive(isVisible && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        viewModel.setActive(isVisible && canReadCatalog && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         onDispose { lifecycle.removeObserver(observer); viewModel.setActive(false) }
     }
     BenchmarkScreen(state, onOpen, bottomOverlayPadding = bottomOverlayPadding, onRetry = viewModel::retry,
-        onRefresh = viewModel::refresh, onDismissNotice = viewModel::clearMessage)
+        onRefresh = viewModel::refresh, onDismissNotice = viewModel::clearMessage, isVisible = isVisible)
 }
 
 @Composable
 internal fun BenchmarkLeaderboardRoute(boardId: String, onBack: () -> Unit, viewModel: BenchmarkViewModel = hiltViewModel()) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    BenchmarkLeaderboardScreen(state, boardId, onBack, onRetry = viewModel::retry)
+    var request by remember(boardId) { mutableStateOf(0) }
+    val boardState = remember(viewModel, boardId, request) {
+        viewModel.observeLeaderboard(boardId)
+            .map { BenchmarkUiState(isLoading = false, boards = listOfNotNull(it)) }
+            .catch { emit(BenchmarkUiState(isLoading = false, hasError = true)) }
+    }
+    val state by key(boardId, request) {
+        boardState.collectAsStateWithLifecycle(initialValue = BenchmarkUiState())
+    }
+    val overview by viewModel.uiState.collectAsStateWithLifecycle()
+    BenchmarkLeaderboardScreen(state, boardId, onBack, onRetry = { request++ },
+        initialIdentity = overview.boards.find { it.id == boardId }.takeIf { state.isLoading })
 }
 
 @Composable
@@ -111,7 +126,9 @@ internal fun BenchmarkScreen(
     onRetry: () -> Unit = {},
     onRefresh: () -> Unit = {},
     onDismissNotice: () -> Unit = {},
+    isVisible: Boolean = true,
 ) {
+    val showLoading = rememberDelayedLoading(uiState.isLoading && isVisible)
     val contentState = rememberLazyListState()
     val placeholderState = rememberLazyListState()
     val direction = LocalLayoutDirection.current
@@ -190,7 +207,7 @@ internal fun BenchmarkScreen(
                     }
                 }
                 when {
-                    uiState.isLoading -> item("loading") { BenchmarkMessage(loading = true) }
+                    uiState.isLoading -> if (showLoading) item("loading") { BenchmarkMessage(loading = true) }
                     uiState.hasError -> item("error") { BenchmarkMessage(stringResource(R.string.benchmark_read_error), onRetry = onRetry) }
                     uiState.boards.isEmpty() -> item("empty") { BenchmarkMessage(stringResource(R.string.benchmark_empty)) }
                     else -> {
@@ -212,7 +229,9 @@ internal fun BenchmarkLeaderboardScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
+    initialIdentity: BenchmarkBoard? = null,
 ) {
+    val showLoading = rememberDelayedLoading(uiState.isLoading)
     val board = uiState.boards.find { it.id == boardId }
     val description = board?.description?.takeIf(String::isNotBlank)
     var showDescription by rememberSaveable(boardId) { mutableStateOf(false) }
@@ -244,7 +263,13 @@ internal fun BenchmarkLeaderboardScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when {
-                    uiState.isLoading -> item("loading") { BenchmarkMessage(loading = true) }
+                    uiState.isLoading -> {
+                        // 全榜首读期间沿用总览的标题与 Logo，供共享转场匹配。
+                        initialIdentity?.let { identity ->
+                            item("identity") { BenchmarkIdentity(identity, sharedElementsEnabled = sharedElementsEnabled) }
+                        }
+                        if (showLoading) item("loading") { BenchmarkMessage(loading = true) }
+                    }
                     uiState.hasError -> item("error") { BenchmarkMessage(stringResource(R.string.benchmark_read_error), onRetry = onRetry) }
                     board == null -> item("removed") { BenchmarkMessage(stringResource(R.string.benchmark_removed)) }
                     else -> {

@@ -30,6 +30,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -71,22 +72,22 @@ class ModelCompareScreenTest {
         scrollToDescription("${fixture.detail.name}，输出模态：文本")
         fixture.rawInputs.filter { '/' in it }.forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertDoesNotExist() }
     }
+    private val defaultPrice = ModelPriceSummary("provider", "Default Provider", false, input = 0.0, output = 0.003,
+            cacheRead = 0.001, cacheWrite = 0.002, reasoning = 0.006, inputAudio = 0.4, outputAudio = 0.8,
+            tiers = listOf(ModelPriceTierSummary("context", 272_001, input = 0.004, output = 2.0,
+                reasoning = 0.0001, inputAudio = 0.5)), offeringId = "selected-service")
     private val details = listOf(
         ModelDetail("deepseek/a", "Model A", metadata = ModelDetailMetadata(
             releaseDate = "2026-10", contextLimitTokens = 131_072, outputLimitTokens = 4_294_967_296,
             inputModalities = listOf("text", "image", "future"), outputModalities = emptyList(),
             openWeights = true, reasoning = true, toolCall = false,
-        ), license = "A complete license name that must not be truncated", fetchedAtEpochMillis = 0),
+        ), license = "A complete license name that must not be truncated", fetchedAtEpochMillis = 0, defaultPrice = defaultPrice),
         ModelDetail("openai/b", "Model B", metadata = ModelDetailMetadata(
             contextLimitTokens = 400_000, inputModalities = null, outputModalities = listOf("text"),
             openWeights = false, reasoning = null, structuredOutput = true,
         ), fetchedAtEpochMillis = 0),
     )
-    private val summaries = details.mapIndexed { index, detail -> ModelSummary(detail.id, detail.name,
-        price = if (index == 0) ModelPriceSummary("provider", "Default Provider", false, input = 0.0, output = 0.003,
-            cacheRead = 0.001, cacheWrite = 0.002, reasoning = 0.006, inputAudio = 0.4, outputAudio = 0.8,
-            tiers = listOf(ModelPriceTierSummary("context", 272_001, input = 0.004, output = 2.0,
-                reasoning = 0.0001, inputAudio = 0.5)), offeringId = "selected-service") else null) }
+    private val summaries = details.map { ModelSummary(it.id, it.name, price = it.defaultPrice) }
     private val ready = ModelCompareUiState(summaries, CompareReadStatus.CONTENT,
         CompareModelState(details[0].id, CompareReadStatus.CONTENT, details[0]),
         CompareModelState(details[1].id, CompareReadStatus.CONTENT, details[1]))
@@ -264,6 +265,7 @@ class ModelCompareScreenTest {
         compose.setContent { ModelAtlasTheme(dynamicColor = false) {
             ModelCompareScreen(state.value, onRetrySelectionLoad = { retries++ })
         } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("正在恢复上次选择…").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("正在恢复上次选择…").assertIsDisplayed()
         compose.onNodeWithTag("compare-slot-0").assertDoesNotExist()
         compose.onNodeWithTag("compare-slot-1").assertDoesNotExist()
@@ -276,6 +278,27 @@ class ModelCompareScreenTest {
         }
         compose.onNodeWithTag("compare-name-0", useUnmergedTree = true).assertTextEquals("Model A")
         compose.onNodeWithTag("compare-name-1", useUnmergedTree = true).assertTextEquals("Model B")
+    }
+
+    @Test fun fastRestoredDetailsShowNamesAndComparisonWithoutLoadingOrUnknownSlots() {
+        val state = mutableStateOf(ModelCompareUiState(selectionStatus = CompareReadStatus.LOADING))
+        compose.mainClock.autoAdvance = false
+        compose.setContent { ModelAtlasTheme(dynamicColor = false) { ModelCompareScreen(state.value) } }
+        compose.mainClock.advanceTimeBy(50)
+        compose.runOnIdle {
+            state.value = ModelCompareUiState(
+                first = CompareModelState(details[0].id),
+                second = CompareModelState(details[1].id),
+            )
+        }
+        compose.mainClock.advanceTimeBy(50)
+        compose.onNodeWithText("正在恢复上次选择…").assertDoesNotExist()
+        compose.onNodeWithTag("compare-slot-0").assertDoesNotExist()
+        compose.runOnIdle { state.value = ready }
+        compose.mainClock.advanceTimeBy(250)
+        compose.onNodeWithText("正在恢复上次选择…").assertDoesNotExist()
+        compose.onNodeWithTag("compare-name-0", useUnmergedTree = true).assertTextEquals("Model A")
+        compose.onNodeWithText("关键规格").assertIsDisplayed()
     }
 
     @Test fun selectsTwoDifferentModelsThroughSearchAndCanRemoveOrReplace() {
@@ -343,6 +366,7 @@ class ModelCompareScreenTest {
             compose.runOnIdle {
                 state.value = if (other == 0) partial.copy(first = pending) else partial.copy(second = pending)
             }
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("正在读取本地模型数据…").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("正在读取本地模型数据…").assertIsDisplayed()
             compose.onNodeWithText("关键规格").assertDoesNotExist()
             assertEquals(slots, List(2) { bounds("slot", it) })
@@ -522,12 +546,10 @@ class ModelCompareScreenTest {
     }
 
     @Test fun baseQuoteDoesNotAddEmptySectionsEvenWhenServiceIdAndTiersExist() {
-        val models = summaries.map { summary ->
-            summary.copy(price = summary.price?.copy(cacheRead = null, cacheWrite = null, reasoning = null,
-                inputAudio = null, outputAudio = null))
-        }
-        val state = ready.copy(models = models, first = ready.first.copy(
-            detail = details[0].copy(metadata = ModelDetailMetadata(), license = null),
+        val baseQuote = defaultPrice.copy(cacheRead = null, cacheWrite = null, reasoning = null,
+            inputAudio = null, outputAudio = null)
+        val state = ready.copy(first = ready.first.copy(
+            detail = details[0].copy(metadata = ModelDetailMetadata(), license = null, defaultPrice = baseQuote),
         ), second = ready.second.copy(detail = details[1].copy(metadata = ModelDetailMetadata())))
         compose.setContent { ModelAtlasTheme(dynamicColor = false) { ModelCompareScreen(state) } }
 
@@ -540,8 +562,8 @@ class ModelCompareScreenTest {
     }
 
     @Test fun priceUnitStaysVisibleAndPriceRulesOpenOnDemandAtLargeRtlFont() {
-        val quotes = listOf(summaries[0], summaries[1].copy(price = summaries[0].price?.copy(providerName = "Provider B")))
-        showAtWidth(320.dp, ready.copy(models = quotes), fontScale = 2f, direction = LayoutDirection.Rtl, darkTheme = true)
+        val second = ready.second.copy(detail = details[1].copy(defaultPrice = defaultPrice.copy(providerName = "Provider B")))
+        showAtWidth(320.dp, ready.copy(second = second), fontScale = 2f, direction = LayoutDirection.Rtl, darkTheme = true)
         val info = "查看报价说明"
         val rules = "这里显示各模型默认服务的单价。阶梯价和实际计费规则请查阅服务商说明。"
         scrollToText("USD / 1M tokens")
@@ -560,7 +582,7 @@ class ModelCompareScreenTest {
     }
 
     @Test fun noQuoteLeavesAnEmptyStateWithoutAPriceInfoButton() {
-        showAtWidth(400.dp, ready.copy(models = summaries.map { it.copy(price = null) }))
+        showAtWidth(400.dp, ready.copy(first = ready.first.copy(detail = details[0].copy(defaultPrice = null))))
         scrollToText("暂无基础输入／输出报价")
         compose.onNodeWithContentDescription("查看报价说明").assertDoesNotExist()
         compose.onNodeWithText("USD / 1M tokens").assertDoesNotExist()
@@ -850,6 +872,7 @@ class ModelCompareScreenTest {
             assertEquals(1, retried)
             state.value = state.value.copy(first = CompareModelState("missing/first"))
         }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("正在读取本地模型数据…").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("正在读取本地模型数据…").assertIsDisplayed()
         compose.onNodeWithTag("compare-name-0", useUnmergedTree = true).assertTextEquals("模型 1（名称暂无数据）")
         compose.onNodeWithText("missing/first", useUnmergedTree = true).assertDoesNotExist()
@@ -869,6 +892,7 @@ class ModelCompareScreenTest {
         compose.onNodeWithText("重试").performClick()
         compose.runOnIdle { assertEquals(1, retries) }
         compose.runOnIdle { state.value = state.value.copy(first = CompareModelState("deepseek/a")) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("正在读取本地模型数据…").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("正在读取本地模型数据…").assertIsDisplayed()
         compose.onNodeWithText("评测分数").assertDoesNotExist()
     }
@@ -882,12 +906,9 @@ class ModelCompareScreenTest {
         restoration.emulateSavedInstanceStateRestore()
         assertEquals(before, compose.onNodeWithText("权重与许可").fetchSemanticsNode().boundsInRoot.top, 1f)
         compose.runOnIdle { state.value = ready.copy(first = CompareModelState("deepseek/a"), second = CompareModelState("openai/b")) }
-        // 详情先到、目录／默认报价稍后到，也不能提前放置缺少报价行的正文。
-        compose.runOnIdle { state.value = ready.copy(models = emptyList(), catalogStatus = CompareReadStatus.LOADING) }
-        compose.onNodeWithText("正在读取目录和报价…").assertIsDisplayed()
-        compose.onNodeWithText("正在读取本地模型数据…").assertDoesNotExist()
         compose.onNodeWithText("评测分数").assertDoesNotExist()
-        compose.runOnIdle { state.value = ready }
+        // 已选详情及报价齐备后恢复正文，候选目录仍可留到打开选择器时再读。
+        compose.runOnIdle { state.value = ready.copy(models = emptyList(), catalogStatus = CompareReadStatus.LOADING) }
         assertEquals(before, compose.onNodeWithText("权重与许可").fetchSemanticsNode().boundsInRoot.top, 1f)
         scrollToDescription("Model A，缓存命中输入：$0.001")
     }
@@ -949,6 +970,7 @@ class ModelCompareScreenTest {
         compose.onNodeWithText("本地暂无可选模型，请先到“模型”页加载目录。").assertIsDisplayed()
         pressBack()
         compose.runOnIdle { state.value = state.value.copy(catalogStatus = CompareReadStatus.ERROR) }
+        compose.onNodeWithTag("compare-slot-0").performClick()
         compose.onNodeWithText("重试").performClick()
         compose.runOnIdle { assertEquals(1, retries) }
     }

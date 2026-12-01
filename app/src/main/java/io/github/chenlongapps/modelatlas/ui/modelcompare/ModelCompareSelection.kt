@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
 import io.github.chenlongapps.modelatlas.ui.modellist.LabLogo
 import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
 
@@ -121,17 +122,27 @@ internal fun CompareSelection(
     fraction: () -> Float,
     onChoose: (Int) -> Unit,
     onRetry: (Int) -> Unit,
+    isVisible: Boolean = true,
 ) {
+    val showStatus = slots.map { slot ->
+        val status = slot.state.status
+        val showLoading = rememberDelayedLoading(isVisible && slot.state.modelId != null && status == CompareReadStatus.LOADING)
+        slot.state.modelId != null && when (status) {
+            CompareReadStatus.LOADING -> showLoading
+            CompareReadStatus.CONTENT -> false
+            else -> true
+        }
+    }
     Column {
         CompareSelectionGroup(sizes.stacked) { index, modifier ->
             CompareSlot(slots[index], index, sizes, fraction, { onChoose(index) }, modifier)
         }
         // 反馈放在整组选模槽位下方，避免加载和重试入口把另一侧（尤其是纵排时）挤走。
-        if (slots.any { it.state.modelId != null && it.state.status != CompareReadStatus.CONTENT }) {
+        if (showStatus.any { it }) {
             CompareSelectionGroup(sizes.stacked) { index, modifier ->
                 Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
                     val slot = slots[index]
-                    if (slot.state.modelId != null && slot.state.status != CompareReadStatus.CONTENT) {
+                    if (showStatus[index]) {
                         CompareSlotStatus(slot.state.status, slotIndex = index.takeIf { sizes.stacked }) { onRetry(index) }
                     }
                 }

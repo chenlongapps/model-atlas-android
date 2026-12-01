@@ -42,6 +42,8 @@ class ModelListViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(ModelListUiState(query = restoreQuery()))
     val uiState: StateFlow<ModelListUiState> = _uiState.asStateFlow()
+    private val _canReadCatalog = MutableStateFlow(false)
+    internal val canReadCatalog: StateFlow<Boolean> = _canReadCatalog.asStateFlow()
     private var loadJob: Job? = null
     private var hasDisplaySnapshot = false
     private var checking = false
@@ -130,6 +132,8 @@ class ModelListViewModel @Inject constructor(
                 // 先导入可能存在的随包数据，再读取展示快照，避免把导入前的空结果冻结。
                 backgroundCheck = modelRepository.hasLocalCatalog()
                 if (backgroundCheck) {
+                    // 主动切入其他页只需等待本地导入，列表投影可继续独立加载。
+                    _canReadCatalog.value = true
                     val models = modelRepository.observeModels().first()
                     hasDisplaySnapshot = true
                     _uiState.update { it.copy(models = models, isLoading = false) }
@@ -138,6 +142,7 @@ class ModelListViewModel @Inject constructor(
                     if (refreshAfterCheck) publishRefreshed(changed)
                 } else {
                     modelRepository.refresh()
+                    _canReadCatalog.value = true
                     // 写库完成不等于读取结果已就绪；真实空结果也能结束首次加载。
                     val models = modelRepository.observeModels().first()
                     hasDisplaySnapshot = true
@@ -146,6 +151,8 @@ class ModelListViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                // 首次尝试失败后允许其他页读取本地空结果或显示自己的重试。
+                _canReadCatalog.value = true
                 _uiState.update {
                     when {
                         it.isLoading -> it.copy(isLoading = false, error = error.toListError())

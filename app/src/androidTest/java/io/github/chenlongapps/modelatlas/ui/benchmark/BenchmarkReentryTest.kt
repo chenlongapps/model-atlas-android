@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -32,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -58,6 +60,7 @@ class BenchmarkReentryTest {
         show()
         compose.onNodeWithTag("main-pager").performTouchInput { swipeLeft() }
         compose.onNodeWithTag("nav-benchmarks").assertIsSelected()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("正在读取评测…").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("正在读取评测…").assertIsDisplayed()
         nextRead().complete(boards)
         compose.waitForIdle()
@@ -165,6 +168,8 @@ class BenchmarkReentryTest {
             lifecycle = owner.lifecycle
             lifecycle.currentState = Lifecycle.State.RESUMED
             viewModel = BenchmarkViewModel(object : BenchmarkRepository {
+                override fun observeLeaderboard(boardId: String) = flowOf(boards.find { it.id == boardId })
+
                 override fun observeBoards(reconcileBenchmarks: Boolean) = flow {
                     val read = CompletableDeferred<List<BenchmarkBoard>>()
                     reads.incrementAndGet()

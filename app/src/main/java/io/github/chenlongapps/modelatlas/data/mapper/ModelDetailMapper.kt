@@ -1,6 +1,7 @@
 package io.github.chenlongapps.modelatlas.data.mapper
 
 import io.github.chenlongapps.modelatlas.data.local.ModelDetailRecord
+import io.github.chenlongapps.modelatlas.data.local.ModelOfferingPriceRow
 import io.github.chenlongapps.modelatlas.data.local.model.InterleavedLocal
 import io.github.chenlongapps.modelatlas.data.local.model.OfferingPricingLocal
 import io.github.chenlongapps.modelatlas.data.model.LlmInclusionPolicy
@@ -20,12 +21,15 @@ import io.github.chenlongapps.modelatlas.data.model.ModelParameterComponent
 import io.github.chenlongapps.modelatlas.data.model.PriceProviderPolicy
 import io.github.chenlongapps.modelatlas.data.model.toModalityCategories
 
-fun ModelDetailRecord.toModelDetail(): ModelDetail? {
+fun ModelDetailRecord.toModelDetail(forComparison: Boolean = false): ModelDetail? {
     val m = model
     if (!LlmInclusionPolicy.includes(m.type, m.inputModalities, m.outputModalities)) return null
     val lab = m.id.substringBefore('/', missingDelimiterValue = "").takeIf(String::isNotBlank)
-    val providers = offerings.filter { it.offering.canonicalModelId == m.id }
-        .groupBy { it.provider.id }.map { (_, records) ->
+    val linkedOfferings = offerings.filter { it.offering.canonicalModelId == m.id }
+    val defaultPrice = if (forComparison) linkedOfferings.mapNotNull { (offering, provider) ->
+        offering.pricing?.let { ModelOfferingPriceRow(m.id, provider.id, provider.name, offering.id, it) }
+    }.selectPriceFor(m.id) else null
+    val providers = if (forComparison) emptyList() else linkedOfferings.groupBy { it.provider.id }.map { (_, records) ->
             val provider = records.first().provider
             ModelDetailProvider(
                 id = provider.id,
@@ -100,6 +104,7 @@ fun ModelDetailRecord.toModelDetail(): ModelDetail? {
                 p.components?.map { ModelParameterComponent(it.name, it.totalBillion, it.activeBillion, it.sources, it.notes) })
         },
         source = m.source, fetchedAtEpochMillis = m.fetchedAtEpochMillis, providers = providers,
+        defaultPrice = defaultPrice,
         benchmarks = scores.sortedBy { it.score.id }.map { record ->
             val s = record.score
             ModelBenchmark(

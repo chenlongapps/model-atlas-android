@@ -2,35 +2,56 @@ package io.github.chenlongapps.modelatlas.data.mapper
 
 import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingRecord
 import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingScoreRecord
+import io.github.chenlongapps.modelatlas.data.local.entity.BenchmarkDefinitionEntity
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
 import io.github.chenlongapps.modelatlas.data.model.LlmInclusionPolicy
 
-/** 兼容版本并入定义版本一个榜单；不宣称配置相同或可比，也不改写成绩原始版本。 */
-internal fun List<BenchmarkRankingRecord>.toBenchmarkBoards(): List<BenchmarkBoard> = map { record ->
+internal fun BenchmarkDefinitionEntity.benchmarkBoardId(): String =
+    listOf(id, version, metric, unit.orEmpty()).joinToString("|") { "${it.length}:$it" }
+
+/** 兼容版本并入定义版本，保留成绩原始版本。总览只生成前三行的展示对象。 */
+internal fun List<BenchmarkRankingRecord>.toBenchmarkBoards(limit: Int = Int.MAX_VALUE): List<BenchmarkBoard> = map { record ->
     val definition = record.definition
-    val eligible = record.scores.filter { (score, model) ->
-        model != null && LlmInclusionPolicy.includes(model.type, model.inputModalities, model.outputModalities) &&
-            score.benchmarkId == definition.id && score.metric == definition.metric &&
-            definition.acceptsVersion(score.version) &&
-            score.unit == definition.unit && score.higherIsBetter == definition.higherIsBetter
+    val bestByModel = mutableMapOf<String, BenchmarkRankingScoreRecord>()
+    if (definition.higherIsBetter == true) {
+        record.scores.forEach { candidate ->
+            val (score, model) = candidate
+            val value = score.score
+            if (model == null || value == null || !value.isFinite() || !score.scoreText.isNullOrBlank() ||
+                !LlmInclusionPolicy.includes(model.type, model.inputModalities, model.outputModalities) ||
+                score.benchmarkId != definition.id || score.metric != definition.metric ||
+                !definition.acceptsVersion(score.version) || score.unit != definition.unit ||
+                score.higherIsBetter != definition.higherIsBetter) return@forEach
+            val previous = bestByModel[model.id]?.score
+            val scoreOrder = previous?.score?.let(value::compareTo) ?: 1
+            if (scoreOrder > 0 || scoreOrder == 0 && score.id < previous!!.id) {
+                bestByModel[model.id] = candidate
+            }
+        }
     }
-    val entries = eligible.sortedBy { it.score.id }.map(BenchmarkRankingScoreRecord::toBoardEntry)
-    val canRank = definition.higherIsBetter == true
-    val numeric = entries.filter { it.score != null && it.scoreText.isNullOrBlank() }
-    val best = if (canRank) numeric.groupBy { it.modelId }.values.map { candidates ->
-        // 稳定 ID 顺序决定同模型同分取哪条配置，不修改源成绩。
-        candidates.maxBy { it.score!! }
-    }.sortedWith(compareByDescending<BenchmarkBoardEntry> { it.score }
-        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.modelName }.thenBy { it.modelId }) else emptyList()
+    val order = compareByDescending<BenchmarkRankingScoreRecord> { it.score.score }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.model!!.name?.takeIf(String::isNotBlank) ?: it.model.id }
+        .thenBy { it.model!!.id }
+    val best = if (limit == Int.MAX_VALUE) bestByModel.values.sortedWith(order) else {
+        // 保持有界候选列表，避免为了前三行排序完整榜单。
+        val top = mutableListOf<BenchmarkRankingScoreRecord>()
+        bestByModel.values.forEach { candidate ->
+            val index = top.binarySearch(candidate, order).let { if (it >= 0) it else -it - 1 }
+            if (index < limit) {
+                top.add(index, candidate)
+                if (top.size > limit) top.removeAt(top.lastIndex)
+            }
+        }
+        top
+    }
     var rank = 0
     val ranked = best.mapIndexed { index, entry ->
-        if (index == 0 || entry.score != best[index - 1].score) rank = index + 1
-        entry.copy(rank = rank)
+        if (index == 0 || entry.score.score != best[index - 1].score.score) rank = index + 1
+        entry.toBoardEntry().copy(rank = rank)
     }
     BenchmarkBoard(
-        id = listOf(definition.id, definition.version, definition.metric, definition.unit.orEmpty())
-            .joinToString("|") { "${it.length}:$it" },
+        id = definition.benchmarkBoardId(),
         benchmarkId = definition.id, name = definition.name, version = definition.version,
         metric = definition.metric, unit = definition.unit, category = definition.category,
         description = definition.descriptionZhCn?.takeIf(String::isNotBlank) ?: definition.description,

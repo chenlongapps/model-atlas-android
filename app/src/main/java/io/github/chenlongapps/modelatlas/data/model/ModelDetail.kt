@@ -13,6 +13,7 @@ data class ModelDetail(
     val providers: List<ModelDetailProvider> = emptyList(),
     val benchmarks: List<ModelBenchmark>? = null,
     val parameters: ModelParameters? = null,
+    val defaultPrice: ModelPriceSummary? = null,
 ) {
     val lab: String?
         get() = id.substringBefore('/', missingDelimiterValue = "").takeIf(String::isNotBlank)

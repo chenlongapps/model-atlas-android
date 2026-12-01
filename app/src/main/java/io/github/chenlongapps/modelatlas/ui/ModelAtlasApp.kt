@@ -43,8 +43,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -62,7 +64,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -99,6 +106,7 @@ import io.github.chenlongapps.modelatlas.ui.benchmark.LocalBenchmarkSharedTransi
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkSharedTransition
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkLeaderboardContainer
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkViewModel
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkRoute
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkScreen
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkLeaderboardRoute
@@ -110,6 +118,7 @@ import io.github.chenlongapps.modelatlas.ui.chat.ChatRoute
 import io.github.chenlongapps.modelatlas.ui.chat.ChatScreen
 import io.github.chenlongapps.modelatlas.ui.chat.ChatUiState
 import io.github.chenlongapps.modelatlas.ui.chat.ChatViewModel
+import io.github.chenlongapps.modelatlas.ui.modelcompare.ModelCompareViewModel
 import io.github.chenlongapps.modelatlas.ui.modelcompare.ModelCompareRoute
 import io.github.chenlongapps.modelatlas.ui.modelcompare.ModelCompareScreen
 import io.github.chenlongapps.modelatlas.ui.modelcompare.ModelCompareUiState
@@ -117,6 +126,7 @@ import io.github.chenlongapps.modelatlas.ui.favorites.FavoritesScreen
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoritesUiState
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoriteRemovalTransition
 import io.github.chenlongapps.modelatlas.ui.favorites.LocalFavoriteRemovalTransition
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -138,8 +148,35 @@ fun ModelAtlasApp(
     val modelListViewModel: ModelListViewModel = hiltViewModel()
     // 只读取 State 对象，不在此处订阅值；输入变化只重组共享底栏。
     val chatState = chatViewModel.uiState.collectAsStateWithLifecycle()
+    val owner = checkNotNull(LocalViewModelStoreOwner.current)
+    val pageViewModels = remember(owner) { ViewModelProvider.create(owner) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val firstDraw = remember { mutableStateOf(false) }
+    val canReadCatalog = modelListViewModel.canReadCatalog.collectAsStateWithLifecycle()
+    LaunchedEffect(lifecycle, modelListViewModel, pageViewModels) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            snapshotFlow { firstDraw.value }.first { it }
+            if (modelListViewModel.uiState.first { !it.isLoading }.error != null) return@repeatOnLifecycle
+            // 比本地首读至少晚一帧，让模型列表先完成显示。
+            withFrameNanos { }
+            withFrameNanos { }
+            val benchmarks = pageViewModels[BenchmarkViewModel::class]
+            val compare = pageViewModels[ModelCompareViewModel::class]
+            benchmarks.preload()
+            compare.preload()
+            try {
+                awaitCancellation()
+            } finally {
+                benchmarks.stopPreload()
+                compare.stopPreload()
+            }
+        }
+    }
     ModelAtlasScaffold(
-        modifier = modifier,
+        modifier = modifier.drawWithContent {
+            drawContent()
+            if (!firstDraw.value) firstDraw.value = true
+        },
         navigationAutoHideEnabled = navigationAutoHideEnabled,
         onNavigationAutoHideChange = onNavigationAutoHideChange,
         settingsEditable = settingsEditable,
@@ -167,9 +204,15 @@ fun ModelAtlasApp(
         },
         databaseContent = { onClose -> DebugFeature.DatabaseContent(onClose) },
         componentsContent = { onClose -> DebugFeature.ComponentsContent(onClose) },
-        compareContent = { bottomPadding, isVisible -> ModelCompareRoute(bottomPadding, isVisible) },
-        benchmarkContent = { bottomPadding, isVisible, onOpen -> BenchmarkRoute(bottomPadding, isVisible, onOpen) },
-        leaderboardContent = { id, onBack -> BenchmarkLeaderboardRoute(id, onBack) },
+        compareContent = { bottomPadding, isVisible ->
+            ModelCompareRoute(bottomPadding, isVisible, pageViewModels[ModelCompareViewModel::class],
+                canReadCatalog = canReadCatalog.value)
+        },
+        benchmarkContent = { bottomPadding, isVisible, onOpen ->
+            BenchmarkRoute(bottomPadding, isVisible, onOpen, pageViewModels[BenchmarkViewModel::class],
+                canReadCatalog = canReadCatalog.value)
+        },
+        leaderboardContent = { id, onBack -> BenchmarkLeaderboardRoute(id, onBack, pageViewModels[BenchmarkViewModel::class]) },
     ) { bottomOverlayPadding, listState, onModelClick ->
         ModelListRoute(
             bottomOverlayPadding = bottomOverlayPadding,
@@ -512,21 +555,25 @@ private fun MainAtlasScaffold(
                             ) {
                                 modelContent(bottomOverlayPadding, modelListState, openModel)
                             }
-                            GlassNavigationItem.Compare -> compareContent(bottomOverlayPadding, isActive && !subpageVisible && pagerState.settledPage == page)
-                            GlassNavigationItem.Benchmarks -> CompositionLocalProvider(
-                                LocalBenchmarkSharedTransition provides BenchmarkSharedTransition(
-                                    sharedScope, benchmarkMainVisibility, enabled = placeMain,
-                                    expansionProgress = benchmarkExpansion,
-                                ),
-                            ) {
-                                benchmarkContent(
-                                    bottomOverlayPadding,
-                                    isActive && pagerState.settledPage == page && (!subpageVisible || retainedBenchmarkId != null),
-                                ) { id ->
-                                    if (!subpageVisible && retainedBenchmarkId == null) {
-                                        retainedBenchmarkId = id
-                                        selectedBenchmarkId = id
-                                        benchmarkTransition.enter()
+                            GlassNavigationItem.Compare -> ComposeVisitedPage(pagerState, page) {
+                                compareContent(bottomOverlayPadding, isActive && !subpageVisible && pagerState.isEnteringPage(page))
+                            }
+                            GlassNavigationItem.Benchmarks -> ComposeVisitedPage(pagerState, page) {
+                                CompositionLocalProvider(
+                                    LocalBenchmarkSharedTransition provides BenchmarkSharedTransition(
+                                        sharedScope, benchmarkMainVisibility, enabled = placeMain,
+                                        expansionProgress = benchmarkExpansion,
+                                    ),
+                                ) {
+                                    benchmarkContent(
+                                        bottomOverlayPadding,
+                                        isActive && pagerState.isEnteringPage(page) && (!subpageVisible || retainedBenchmarkId != null),
+                                    ) { id ->
+                                        if (!subpageVisible && retainedBenchmarkId == null) {
+                                            retainedBenchmarkId = id
+                                            selectedBenchmarkId = id
+                                            benchmarkTransition.enter()
+                                        }
                                     }
                                 }
                             }
@@ -591,6 +638,23 @@ private fun MainAtlasScaffold(
                 }
             }
         }
+    }
+}
+
+private fun PagerState.isEnteringPage(page: Int): Boolean = currentPage == page && targetPage == page
+
+/** Pager 保留已访问页的阅读状态；数据预加载不触发首次组合。 */
+@Composable
+private fun ComposeVisitedPage(pagerState: PagerState, page: Int, content: @Composable () -> Unit) {
+    var visited by remember { mutableStateOf(false) }
+    val inViewport by remember(pagerState, page) {
+        derivedStateOf {
+            pagerState.currentPage == page || pagerState.layoutInfo.visiblePagesInfo.any { it.index == page }
+        }
+    }
+    if (visited || inViewport) {
+        if (!visited) SideEffect { visited = true }
+        content()
     }
 }
 

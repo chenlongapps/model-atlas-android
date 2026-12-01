@@ -65,6 +65,34 @@ class BenchmarkViewModelTest {
     private fun create() = BenchmarkViewModel(repository, modelRepository).also { store.put("bench", it) }
     @After fun close() = store.clear()
 
+    @Test fun firstVisibleReadJoinsPreloadAndDoesNotStartNetwork() = runTest {
+        boards.value = listOf(benchmarkPreviewBoard())
+        val gate = CompletableDeferred<Unit>().also { readGate = it }
+        val vm = create()
+        vm.preload()
+        advanceUntilIdle()
+        vm.setActive(true)
+        vm.preload()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, reads)
+        assertEquals(1, active)
+        assertEquals(0, refreshes)
+        assertFalse(vm.uiState.value.isLoading)
+        assertEquals(boards.value, vm.uiState.value.boards)
+    }
+
+    @Test fun completedPreloadRetainsEmptyOrReadyStateWithoutKeepingDataObserverActive() = runTest {
+        val vm = create()
+        vm.preload()
+        advanceUntilIdle()
+        assertEquals(1, reads)
+        assertEquals(0, active)
+        assertEquals(BenchmarkUiState(isLoading = false), vm.uiState.value)
+        vm.stopPreload()
+        assertEquals(0, refreshes)
+    }
+
     @Test fun offscreenDoesNotReadAndRepeatedActivationDoesNotDuplicateObservers() = runTest {
         val vm = create()
         advanceUntilIdle()

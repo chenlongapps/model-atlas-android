@@ -3,6 +3,7 @@ package io.github.chenlongapps.modelatlas.ui.benchmark
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.chenlongapps.modelatlas.data.local.readWhenRequested
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
 import io.github.chenlongapps.modelatlas.data.repository.BenchmarkRepository
 import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
@@ -15,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -36,13 +38,34 @@ class BenchmarkViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(BenchmarkUiState())
     val uiState = _uiState.asStateFlow()
     private var active = false
+    private var preloadStarted = false
+    private val readRequested = MutableStateFlow(false)
     private var job: Job? = null
     private var refreshJob: Job? = null
 
     fun setActive(value: Boolean) {
         if (active == value) return
         active = value
-        if (value) observe() else job?.cancel()
+        readRequested.value = value
+        if (value) {
+            preloadStarted = true
+            if (job?.isActive != true) observe()
+        } else job?.cancel()
+    }
+
+    internal fun preload() {
+        if (preloadStarted) return
+        preloadStarted = true
+        readRequested.value = true
+        observe()
+    }
+
+    internal fun stopPreload() {
+        if (!active) {
+            readRequested.value = false
+            job?.cancel()
+            if (_uiState.value.isLoading) preloadStarted = false
+        }
     }
 
     fun retry() {
@@ -57,7 +80,7 @@ class BenchmarkViewModel @Inject constructor(
             try {
                 val changed = modelRepository.refresh()
                 // 等事务提交后的查询完成再结束指示器，不能仅等待网络或观察 Flow 的异步通知。
-                val boards = repository.observeBoards().first()
+                val boards = repository.observeOverview(flowOf(true)).first()
                 _uiState.update {
                     it.copy(isLoading = false, hasError = false, boards = boards,
                         message = if (changed || boards != previousBoards) ModelListMessage.UPDATED else ModelListMessage.UP_TO_DATE)
@@ -77,14 +100,17 @@ class BenchmarkViewModel @Inject constructor(
         _uiState.update { it.copy(message = null, refreshError = null) }
     }
 
+    internal fun observeLeaderboard(boardId: String) = repository.observeLeaderboard(boardId).readWhenRequested(readRequested)
+
     private fun observe() {
         // 恢复观察时保留上次成功结果（包括空榜单），避免停稳后内容被 loading 替换。
         // 首读沿用初始 loading；失败后重试才重新进入 loading，真实读取失败仍清旧数据。
         if (_uiState.value.hasError) _uiState.update { it.copy(isLoading = true, hasError = false) }
         job = viewModelScope.launch {
             try {
-                repository.observeBoards().collect { boards ->
+                repository.observeOverview(readRequested).collect { boards ->
                     _uiState.update { it.copy(isLoading = false, hasError = false, boards = boards) }
+                    if (!active) readRequested.value = false
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

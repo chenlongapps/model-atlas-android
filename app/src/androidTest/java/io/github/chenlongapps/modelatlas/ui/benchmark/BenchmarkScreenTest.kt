@@ -29,6 +29,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -38,7 +39,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -487,12 +487,33 @@ class BenchmarkScreenTest {
         compose.onNodeWithTag("benchmark-description").assertDoesNotExist()
     }
 
+    @Test fun overviewShowsFastResultsWithoutLoadingAndSlowReadsStillShowProgress() {
+        val state = mutableStateOf(BenchmarkUiState())
+        compose.mainClock.autoAdvance = false
+        compose.setContent { ModelAtlasTheme(dynamicColor = false) {
+            BenchmarkScreen(state.value, {})
+        } }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("正在读取评测…").assertDoesNotExist()
+        compose.runOnIdle { state.value = ready }
+        compose.mainClock.advanceTimeBy(250)
+        compose.onNodeWithText("正在读取评测…").assertDoesNotExist()
+        compose.onNodeWithTag("benchmark-card:${board.id}").assertIsDisplayed()
+
+        compose.runOnIdle { state.value = BenchmarkUiState() }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("正在读取评测…").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(150)
+        compose.onNodeWithText("正在读取评测…").assertIsDisplayed()
+    }
+
     @Test fun loadingErrorEmptyAndRemovedHaveDistinctRecoverableStates() {
         val state = mutableStateOf(BenchmarkUiState())
         var retries = 0
         compose.setContent { ModelAtlasTheme(dynamicColor = false) {
             BenchmarkLeaderboardScreen(state.value, board.id, {}, onRetry = { retries++ })
         } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("正在读取评测…").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("正在读取评测…").assertIsDisplayed()
         compose.runOnIdle { state.value = BenchmarkUiState(isLoading = false, hasError = true) }
         compose.onNodeWithText("无法读取本地评测").assertIsDisplayed()

@@ -14,7 +14,6 @@
     <string name="compare_selected">已在另一侧选择</string>
     <string name="compare_catalog_empty">本地暂无可选模型，请先到“模型”页加载目录。</string>
     <string name="compare_catalog_error">无法读取目录和报价</string>
-    <string name="compare_catalog_loading">正在读取目录和报价…</string>
     <string name="compare_loading">正在读取本地模型数据…</string>
     <string name="compare_selection_loading">正在恢复上次选择…</string>
     <string name="compare_selection_read_error">无法读取上次的选择</string>

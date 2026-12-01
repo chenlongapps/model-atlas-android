@@ -15,9 +15,14 @@ import io.github.chenlongapps.modelatlas.data.repository.RoomBenchmarkRepository
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.*
@@ -27,7 +32,7 @@ class BenchmarkRankingDatabaseTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val db = Room.inMemoryDatabaseBuilder<CatalogDatabase>(context).setDriver(AndroidSQLiteDriver()).build()
     private val dao = db.catalogDao()
-    private val repo = RoomBenchmarkRepository(dao, Dispatchers.IO)
+    private val repo = RoomBenchmarkRepository(db, Dispatchers.IO)
     private val definition = BenchmarkDefinitionEntity("test", "Benchmark", "1", "accuracy", unit = "percent", higherIsBetter = true)
     private fun snapshot(version: String, value: Double) = CatalogSnapshot(
         models = listOf(ModelEntity("lab/a", "a", "Model $version", 1, type = "llm", inputModalities = listOf("text"))),
@@ -37,6 +42,49 @@ class BenchmarkRankingDatabaseTest {
         release = CatalogReleaseEntity(dataVersion = version, gitCommit = version, publishedAt = version),
     )
     @After fun close() = db.close()
+
+    @Test fun preloadedReadSkipsUnchangedActivationAndDefersInvalidatedQueryUntilRequested() = runBlocking<Unit> {
+        dao.replaceCatalog(snapshot("initial", 10.0))
+        val requested = MutableStateFlow(true)
+        val results = Channel<BenchmarkRankingRecord>(Channel.UNLIMITED)
+        val collector = launch {
+            db.observeCatalogRead(requested, "benchmark_definitions", "benchmark_scores", "models") {
+                dao.readBenchmarkRankings().single()
+            }.collect { results.send(it) }
+        }
+        try {
+            val initial = withTimeout(5_000) { results.receive() }
+            assertEquals("Model initial", initial.scores.single().model?.name)
+            requested.value = false
+            assertNull(withTimeoutOrNull(200) { results.receive() })
+            requested.value = true
+            assertNull(withTimeoutOrNull(200) { results.receive() })
+
+            requested.value = false
+            dao.replaceCatalog(snapshot("current", 90.0))
+            assertNull(withTimeoutOrNull(200) { results.receive() })
+            requested.value = true
+            val updated = withTimeout(5_000) { results.receive() }
+            assertEquals("Model current", updated.scores.single().model?.name)
+            assertEquals(90.0, updated.scores.single().score.score!!, 0.0)
+        } finally {
+            collector.cancelAndJoin()
+        }
+    }
+
+    @Test fun selectedLeaderboardMatchesOverviewIdentityAndIncludesMoreResults() = runBlocking {
+        val initial = snapshot("initial", 10.0)
+        val sixModels = (1..6).map { initial.models.single().copy(id = "lab/$it") }
+        val sixScores = sixModels.mapIndexed { index, model ->
+            initial.scores!!.single().copy(id = "score-$index", modelId = model.id, score = index.toDouble())
+        }
+        dao.replaceCatalog(initial.copy(models = sixModels, scores = sixScores))
+        val overview = repo.observeOverview(MutableStateFlow(true)).first().single()
+        val full = repo.observeLeaderboard(overview.id).first()!!
+        assertEquals(6, full.rankings.size)
+        assertEquals(full.rankings.take(3), overview.rankings)
+        assertNull(repo.observeLeaderboard(overview.id + "old").first())
+    }
 
     @Test fun nestedTransactionReadsLatestIdentityScoresAndDefinitionsTogether() = runBlocking {
         dao.replaceCatalog(snapshot("first", 10.0))
@@ -97,7 +145,7 @@ class BenchmarkRankingDatabaseTest {
             open().let { fileDb -> try { fileDb.catalogDao().replaceCatalog(initial) } finally { fileDb.close() } }
             open().let { fileDb -> try {
                 assertTrue(initial.hasSameContentAs(fileDb.catalogDao().readCatalog()))
-                val boards = RoomBenchmarkRepository(fileDb.catalogDao(), Dispatchers.IO).observeBoards().first()
+                val boards = RoomBenchmarkRepository(fileDb, Dispatchers.IO).observeBoards().first()
                 assertEquals(listOf("test", "other"), boards.map { it.benchmarkId })
                 assertEquals(listOf(0.98, 0.0), boards.map { it.popularity })
             } finally { fileDb.close() } }
@@ -137,7 +185,7 @@ class BenchmarkRankingDatabaseTest {
             open().let { fileDb -> try {
                 val fileDao = fileDb.catalogDao()
                 assertTrue(initial.hasSameContentAs(fileDao.readCatalog()))
-                val board = RoomBenchmarkRepository(fileDao, Dispatchers.IO).observeBoards().first().single { it.benchmarkId == "test" }
+                val board = RoomBenchmarkRepository(fileDb, Dispatchers.IO).observeBoards().first().single { it.benchmarkId == "test" }
                 assertEquals("unspecified", board.version)
                 assertEquals(30.0, board.rankings.single().score!!, 0.0)
                 val after = fileDao.readCatalog()
@@ -169,7 +217,7 @@ class BenchmarkRankingDatabaseTest {
     @Test fun readOnlyDetailObservationLeavesOldCatalogUntouched() = runBlocking {
         dao.replaceCatalog(oldUnspecifiedSnapshot())
         val before = dao.readCatalog()
-        val detail = RoomCatalogStore(dao).observeModelDetail("lab/a", reconcileBenchmarks = false).first()!!
+        val detail = RoomCatalogStore(db).observeModelDetail("lab/a", reconcileBenchmarks = false).first()!!
         assertNull(detail.scores.single { it.score.id == "atlas:lab/a:000000" }.definition)
         assertEquals(before, dao.readCatalog())
     }
@@ -190,7 +238,7 @@ class BenchmarkRankingDatabaseTest {
 
     @Test fun detailObservationRepairsOldCacheWithoutOpeningBenchmarkPage() = runBlocking {
         dao.replaceCatalog(oldUnspecifiedSnapshot())
-        val detail = RoomCatalogStore(dao).observeModelDetail("lab/a").first()!!
+        val detail = RoomCatalogStore(db).observeModelDetail("lab/a").first()!!
         val scores = detail.scores.associateBy { it.score.id }
         val missingVersion = scores.getValue("atlas:lab/a:000000")
         assertEquals("test", missingVersion.definition!!.id)

@@ -37,7 +37,12 @@ class ModelCompareViewModelTest {
     private val settings = FakeSettings()
     private val store = ViewModelStore()
     private fun create(handle: SavedStateHandle = SavedStateHandle()) =
-        ModelCompareViewModel(repository, handle, favorites, settings).also { store.put("compare", it) }
+        ModelCompareViewModel(repository, handle, favorites, settings, dispatcher.dispatcher).also { store.put("compare", it) }
+    private fun openPicker(viewModel: ModelCompareViewModel) {
+        viewModel.setActive(true)
+        viewModel.setPickerOpen(true)
+    }
+
     @After fun close() = store.clear()
 
     @Test fun offscreenDoesNotReadCatalogOrNetworkAndOnlySelectedModelsAreObserved() = runTest {
@@ -46,7 +51,7 @@ class ModelCompareViewModelTest {
         assertEquals(0, repository.catalogReads)
         assertEquals(0, favorites.reads)
         assertEquals(0, settings.reads)
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         assertEquals(1, repository.catalogReads)
         assertEquals(1, favorites.active)
@@ -60,10 +65,64 @@ class ModelCompareViewModelTest {
         assertEquals(0, repository.networkCalls)
     }
 
+    @Test fun preloadRestoresOnlySelectedDetailsAndHandsOffAnInFlightRead() = runTest {
+        settings.saved = CompareModelSelection("lab/b", "lab/a")
+        val gate = CompletableDeferred<Unit>().also { repository.detailGate = it }
+        val vm = create()
+        vm.preload()
+        advanceUntilIdle()
+        assertEquals(1, settings.reads)
+        assertEquals(2, repository.detailReads)
+        assertEquals(0, repository.catalogReads)
+        assertEquals(0, favorites.reads)
+
+        vm.setActive(true)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2, repository.detailReads)
+        assertTrue(vm.uiState.value.isReady)
+        assertEquals("lab/b", vm.uiState.value.first.detail?.id)
+        assertNotNull(vm.preparedBenchmarks.value)
+        assertTrue(settings.writes.isEmpty())
+        assertEquals(0, repository.networkCalls)
+        vm.setActive(false)
+        advanceUntilIdle()
+        assertEquals(0, repository.activeDetails)
+    }
+
+    @Test fun completedPreloadReleasesDetailReadsAndKeepsSelectionWithoutOpeningPicker() = runTest {
+        settings.saved = CompareModelSelection("lab/a", "lab/b")
+        val vm = create()
+        vm.preload()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isReady)
+        assertEquals(0, repository.activeDetails)
+        assertEquals(0, repository.catalogReads)
+        assertNotNull(vm.preparedBenchmarks.value)
+        vm.stopPreload()
+        advanceUntilIdle()
+        assertEquals(0, repository.activeDetails)
+        assertTrue(vm.uiState.value.isReady)
+    }
+
+    @Test fun pickerReleasesCatalogAndFavoritesWhileSelectedDetailsRemainVisible() = runTest {
+        settings.saved = CompareModelSelection("lab/a", "lab/b")
+        val vm = create()
+        openPicker(vm)
+        advanceUntilIdle()
+        vm.setPickerOpen(false)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isReady)
+        assertTrue(vm.uiState.value.models.isEmpty())
+        assertEquals(0, repository.activeCatalogs)
+        assertEquals(0, favorites.active)
+        assertEquals(2, repository.activeDetails)
+    }
+
     @Test fun rejectsDuplicateUnknownAndInvalidSlotSelections() = runTest {
         val vm = create()
-        vm.setActive(true)
-        vm.select(0, "lab/a") // 目录首个结果尚未到达。
+        openPicker(vm)
+        vm.select(0, "lab/a") // 候选目录首个结果尚未到达。
         assertNull(vm.uiState.value.first.modelId)
         advanceUntilIdle()
         vm.select(0, "lab/a")
@@ -80,7 +139,7 @@ class ModelCompareViewModelTest {
     @Test fun replacementAndRemovalCancelOldSubscriptionAndSaveOnlyIds() = runTest {
         val handle = SavedStateHandle()
         val vm = create(handle)
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         vm.select(0, "lab/a")
         advanceUntilIdle()
@@ -103,7 +162,7 @@ class ModelCompareViewModelTest {
         val vm = create(SavedStateHandle(mapOf(ModelCompareViewModel.FIRST_KEY to "lab/a", ModelCompareViewModel.SECOND_KEY to "lab/b")))
         assertEquals("lab/a", vm.uiState.value.first.modelId)
         assertFalse(vm.uiState.value.isReady)
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         assertTrue(vm.uiState.value.isReady)
         val duplicate = create(SavedStateHandle(mapOf(ModelCompareViewModel.FIRST_KEY to "lab/a", ModelCompareViewModel.SECOND_KEY to "lab/a")))
@@ -115,7 +174,7 @@ class ModelCompareViewModelTest {
         val gate = CompletableDeferred<Unit>().also { settings.readGate = it }
         val handle = SavedStateHandle()
         val vm = create(handle)
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         assertEquals(CompareReadStatus.CONTENT, vm.uiState.value.catalogStatus)
         assertEquals(CompareReadStatus.LOADING, vm.uiState.value.selectionStatus)
@@ -136,14 +195,14 @@ class ModelCompareViewModelTest {
     @Test fun savedStateTakesPrecedenceOverDiskIncludingExplicitRemovalOfBothSlots() = runTest {
         settings.saved = CompareModelSelection("lab/a", "lab/b")
         val partial = create(SavedStateHandle(mapOf(ModelCompareViewModel.SECOND_KEY to "lab/a")))
-        partial.setActive(true)
+        openPicker(partial)
         advanceUntilIdle()
         assertNull(partial.uiState.value.first.modelId)
         assertEquals("lab/a", partial.uiState.value.second.detail?.id)
         val removed = create(SavedStateHandle(mapOf(
             ModelCompareViewModel.FIRST_KEY to null, ModelCompareViewModel.SECOND_KEY to null,
         )))
-        removed.setActive(true)
+        openPicker(removed)
         advanceUntilIdle()
         assertNull(removed.uiState.value.first.modelId)
         assertNull(removed.uiState.value.second.modelId)
@@ -157,7 +216,7 @@ class ModelCompareViewModelTest {
         repository.details.getValue("lab/a").value = null
         val handle = SavedStateHandle()
         val vm = create(handle)
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         assertEquals(CompareReadStatus.ERROR, vm.uiState.value.selectionStatus)
         assertFalse(handle.contains(ModelCompareViewModel.FIRST_KEY))
@@ -178,7 +237,7 @@ class ModelCompareViewModelTest {
     @Test fun rapidEditsSaveInOrderEvenAfterLeavingAndRestoreIntoNewViewModel() = runTest {
         val gate = CompletableDeferred<Unit>().also { settings.writeGate = it }
         val vm = create()
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         vm.select(1, "lab/b")
         vm.select(0, "lab/a")
@@ -188,7 +247,7 @@ class ModelCompareViewModelTest {
         vm.setActive(false)
         store.clear()
         val reopened = create()
-        reopened.setActive(true)
+        openPicker(reopened)
         advanceUntilIdle()
         assertEquals(CompareReadStatus.LOADING, reopened.uiState.value.selectionStatus)
         gate.complete(Unit)
@@ -207,7 +266,7 @@ class ModelCompareViewModelTest {
         settings.failWrite = true
         val handle = SavedStateHandle()
         val vm = create(handle)
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         vm.select(0, "lab/b")
         advanceUntilIdle()
@@ -224,7 +283,7 @@ class ModelCompareViewModelTest {
 
     @Test fun stopsAllSubscriptionsOffscreenAndReopensWithLatestLocalData() = runTest {
         val vm = create()
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         vm.select(0, "lab/a")
         advanceUntilIdle()
@@ -234,8 +293,8 @@ class ModelCompareViewModelTest {
         assertEquals(0, favorites.active)
         assertEquals(0, repository.activeDetails)
         repository.details.getValue("lab/a").value = detail("lab/a").copy(name = "Updated offline")
-        vm.setActive(true)
-        vm.setActive(true)
+        openPicker(vm)
+        openPicker(vm)
         advanceUntilIdle()
         assertEquals(1, repository.activeCatalogs)
         assertEquals(1, favorites.active)
@@ -246,7 +305,7 @@ class ModelCompareViewModelTest {
 
     @Test fun removedModelClearsStaleComparisonButKeepsIdForReplacementAndCanReappear() = runTest {
         val vm = create(SavedStateHandle(mapOf(ModelCompareViewModel.FIRST_KEY to "lab/a", ModelCompareViewModel.SECOND_KEY to "lab/b")))
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         repository.details.getValue("lab/a").value = null
         advanceUntilIdle()
@@ -263,7 +322,7 @@ class ModelCompareViewModelTest {
     @Test fun detailFailureIsIndependentAndRetryDoesNotUseNetwork() = runTest {
         repository.detailFailures["lab/a"] = IllegalStateException("database")
         val vm = create(SavedStateHandle(mapOf(ModelCompareViewModel.FIRST_KEY to "lab/a", ModelCompareViewModel.SECOND_KEY to "lab/b")))
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         assertEquals(CompareReadStatus.ERROR, vm.uiState.value.first.status)
         assertEquals(CompareReadStatus.CONTENT, vm.uiState.value.second.status)
@@ -277,7 +336,7 @@ class ModelCompareViewModelTest {
     @Test fun catalogReadErrorCanRetryAndDefaultPricesFollowCatalogWithoutChangingSelection() = runTest {
         repository.catalogFailure = IllegalStateException("database")
         val vm = create()
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         assertEquals(CompareReadStatus.ERROR, vm.uiState.value.catalogStatus)
         repository.catalogFailure = null
@@ -296,7 +355,7 @@ class ModelCompareViewModelTest {
         repository.catalogFailure = CancellationException()
         repository.detailFailures["lab/a"] = CancellationException()
         val vm = create(SavedStateHandle(mapOf(ModelCompareViewModel.FIRST_KEY to "lab/a")))
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         assertNotEquals(CompareReadStatus.ERROR, vm.uiState.value.catalogStatus)
         assertNotEquals(CompareReadStatus.ERROR, vm.uiState.value.first.status)
@@ -305,7 +364,7 @@ class ModelCompareViewModelTest {
     @Test fun favoriteChangesUpdateOnlyPickerOrderAndDoNotChangeCatalogOrSelection() = runTest {
         favorites.items.value = listOf(favorite("lab/b"), favorite("lab/missing"))
         val vm = create()
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         vm.select(0, "lab/a")
         advanceUntilIdle()
@@ -324,7 +383,7 @@ class ModelCompareViewModelTest {
 
     @Test fun favoriteObservationStopsOffscreenAndReentersWithLatestFavorites() = runTest {
         val vm = create()
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         vm.setActive(false)
         advanceUntilIdle()
@@ -332,8 +391,8 @@ class ModelCompareViewModelTest {
         favorites.items.value = listOf(favorite("lab/b"))
         advanceUntilIdle()
         assertTrue(vm.uiState.value.favoriteIds.isEmpty())
-        vm.setActive(true)
-        vm.setActive(true)
+        openPicker(vm)
+        openPicker(vm)
         advanceUntilIdle()
         assertEquals(2, favorites.reads)
         assertEquals(1, favorites.active)
@@ -346,12 +405,12 @@ class ModelCompareViewModelTest {
     @Test fun favoriteReadFailureFallsBackWithoutBlockingComparisonAndRecoversOnReentry() = runTest {
         favorites.items.value = listOf(favorite("lab/b"))
         val vm = create()
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         vm.setActive(false)
         advanceUntilIdle()
         favorites.failure = IllegalStateException("favorites")
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         assertTrue(vm.uiState.value.favoriteIds.isEmpty())
         assertEquals(listOf("lab/a", "lab/b"), pickerIds(vm))
@@ -362,23 +421,23 @@ class ModelCompareViewModelTest {
         vm.setActive(false)
         advanceUntilIdle()
         favorites.failure = null
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         assertEquals(listOf("lab/b", "lab/a"), pickerIds(vm))
         assertEquals(0, repository.networkCalls)
     }
 
-    @Test fun favoriteCancellationDoesNotApplyFailureFallback() = runTest {
+    @Test fun cancelledFavoriteReadDoesNotBlockNewPicker() = runTest {
         favorites.items.value = listOf(favorite("lab/b"))
         val vm = create()
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
         vm.setActive(false)
         advanceUntilIdle()
         favorites.failure = CancellationException()
-        vm.setActive(true)
+        openPicker(vm)
         advanceUntilIdle()
-        assertEquals(setOf("lab/b"), vm.uiState.value.favoriteIds)
+        assertTrue(vm.uiState.value.favoriteIds.isEmpty())
         assertEquals(CompareReadStatus.CONTENT, vm.uiState.value.catalogStatus)
     }
 
@@ -438,6 +497,8 @@ class ModelCompareViewModelTest {
         var catalogReads = 0
         var activeCatalogs = 0
         var activeDetails = 0
+        var detailReads = 0
+        var detailGate: CompletableDeferred<Unit>? = null
         var networkCalls = 0
         override fun observeModels() = flow {
             catalogReads++
@@ -446,6 +507,8 @@ class ModelCompareViewModelTest {
             try { models.collect { emit(it) } } finally { activeCatalogs-- }
         }
         override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flow {
+            detailReads++
+            detailGate?.await()
             detailFailures[id]?.let { throw it }
             activeDetails++
             try { details.getValue(id).collect { emit(it) } } finally { activeDetails-- }

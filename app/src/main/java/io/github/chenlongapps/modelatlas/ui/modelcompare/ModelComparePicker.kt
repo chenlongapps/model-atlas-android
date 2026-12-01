@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
 import io.github.chenlongapps.modelatlas.ui.modellist.LabLogo
 import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
 
@@ -56,6 +57,7 @@ internal fun ModelComparePicker(
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    val showLoading = rememberDelayedLoading(state.catalogStatus == CompareReadStatus.LOADING)
     var search by rememberSaveable { mutableStateOf("") }
     val results = remember(state.models, state.favoriteIds, search) { filterCompareModels(state.models, state.favoriteIds, search) }
     val focus = LocalFocusManager.current
@@ -90,7 +92,7 @@ internal fun ModelComparePicker(
             LazyColumn(Modifier.weight(1f).testTag("compare-picker-list"),
                 contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
-                    state.catalogStatus == CompareReadStatus.LOADING -> item {
+                    state.catalogStatus == CompareReadStatus.LOADING -> if (showLoading) item {
                         CompareMessage(stringResource(R.string.compare_loading), loading = true)
                     }
                     state.catalogStatus == CompareReadStatus.ERROR -> item {

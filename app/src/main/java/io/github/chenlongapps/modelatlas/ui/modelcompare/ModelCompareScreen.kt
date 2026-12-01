@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +62,7 @@ import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
-import io.github.chenlongapps.modelatlas.data.model.ModelSummary
+import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 
 private enum class CompareInfo { Prices, Benchmarks }
@@ -76,15 +77,21 @@ private fun LazyListLayoutInfo.selectionCollapseFraction(travelPx: Float): Float
 }
 
 @Composable
-internal fun ModelCompareRoute(bottomOverlayPadding: Dp, isVisible: Boolean, viewModel: ModelCompareViewModel = hiltViewModel()) {
+internal fun ModelCompareRoute(
+    bottomOverlayPadding: Dp,
+    isVisible: Boolean,
+    viewModel: ModelCompareViewModel = hiltViewModel(),
+    canReadCatalog: Boolean = true,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val benchmarks by viewModel.preparedBenchmarks.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(viewModel, lifecycle, isVisible) {
+    DisposableEffect(viewModel, lifecycle, isVisible, canReadCatalog) {
         val observer = LifecycleEventObserver { _, _ ->
-            viewModel.setActive(isVisible && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+            viewModel.setActive(isVisible && canReadCatalog && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         }
         lifecycle.addObserver(observer)
-        viewModel.setActive(isVisible && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        viewModel.setActive(isVisible && canReadCatalog && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         onDispose {
             lifecycle.removeObserver(observer)
             viewModel.setActive(false)
@@ -93,7 +100,12 @@ internal fun ModelCompareRoute(bottomOverlayPadding: Dp, isVisible: Boolean, vie
     ModelCompareScreen(state, bottomOverlayPadding = bottomOverlayPadding, isVisible = isVisible,
         onSelect = viewModel::select, onRemove = viewModel::remove,
         onRetry = viewModel::retry, onRetryCatalog = viewModel::retryCatalog,
-        onRetrySelectionLoad = viewModel::retrySelectionLoad, onRetrySelectionSave = viewModel::retrySelectionSave)
+        onRetrySelectionLoad = viewModel::retrySelectionLoad, onRetrySelectionSave = viewModel::retrySelectionSave,
+        onPickerOpenChange = viewModel::setPickerOpen,
+        // 后台同步时保留同组模型的评测，直到新一轮配对完成。
+        benchmarkGroups = benchmarks?.takeIf {
+            it.inputs.firstId == state.first.detail?.id && it.inputs.secondId == state.second.detail?.id
+        }?.groups)
 }
 
 @Composable
@@ -108,16 +120,31 @@ internal fun ModelCompareScreen(
     onRetryCatalog: () -> Unit = {},
     onRetrySelectionLoad: () -> Unit = {},
     onRetrySelectionSave: () -> Unit = {},
+    onPickerOpenChange: (Boolean) -> Unit = {},
+    benchmarkGroups: List<CompareBenchmarkGroup>? = remember(uiState.benchmarkInputs) {
+        uiState.benchmarkInputs?.let { compareBenchmarkGroups(it.firstScores, it.secondScores) }
+    },
 ) {
     var pickerSlot by rememberSaveable { mutableStateOf<Int?>(null) }
+    var selectionPresented by remember { mutableStateOf(false) }
+    val restoringSelection = uiState.selectionStatus == CompareReadStatus.LOADING ||
+        (!selectionPresented && uiState.selectionStatus == CompareReadStatus.CONTENT &&
+            (0..1).any { index -> uiState.slot(index).let { it.modelId != null && it.status == CompareReadStatus.LOADING } })
+    val canEditSelection = uiState.selectionStatus == CompareReadStatus.CONTENT && !restoringSelection
+    if (canEditSelection && !selectionPresented) SideEffect { selectionPresented = true }
+    val pickerOpen = isVisible && pickerSlot != null && canEditSelection
+    LaunchedEffect(pickerOpen) { onPickerOpenChange(pickerOpen) }
+    // 保留独立滚动状态，直到整组正文可以恢复。
+    val isReady = uiState.isReady && benchmarkGroups != null
+    val showSelectionLoading = rememberDelayedLoading(isVisible && restoringSelection)
     var openInfo by remember(uiState.first.modelId, uiState.second.modelId) { mutableStateOf<CompareInfo?>(null) }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(isVisible, uiState.isReady) {
+    LaunchedEffect(isVisible, isReady) {
         if (!isVisible) {
             pickerSlot = null
             focusManager.clearFocus()
         }
-        if (!isVisible || !uiState.isReady) openInfo = null
+        if (!isVisible || !isReady) openInfo = null
     }
     // 异步恢复期间使用另一份列表状态，避免短的加载内容夹回已保存的正文位置。
     val contentState = rememberLazyListState()
@@ -126,18 +153,14 @@ internal fun ModelCompareScreen(
     var onlyDifferences by rememberSaveable { mutableStateOf(false) }
     val first = uiState.first.detail
     val second = uiState.second.detail
-    val firstBenchmarks = first?.benchmarks
-    val secondBenchmarks = second?.benchmarks
-    val benchmarks = remember(firstBenchmarks, secondBenchmarks) {
-        compareBenchmarkGroups(firstBenchmarks, secondBenchmarks)
-    }
+    val benchmarks = benchmarkGroups.orEmpty()
     val models = remember(first, second) { if (first != null && second != null) listOf(first, second) else emptyList() }
     val modelNames = remember(models) { models.map(ModelDetail::name) }
     val specs = remember(first?.metadata, second?.metadata) {
         if (first != null && second != null) CompareSpecs(first.metadata, second.metadata) else null
     }
-    val prices = remember(uiState.models, first?.id, second?.id) {
-        listOf(uiState.models.firstOrNull { it.id == first?.id }?.price, uiState.models.firstOrNull { it.id == second?.id }?.price)
+    val prices = remember(first?.defaultPrice, second?.defaultPrice) {
+        listOf(first?.defaultPrice, second?.defaultPrice)
     }
     val direction = LocalLayoutDirection.current
     val density = LocalDensity.current
@@ -152,7 +175,7 @@ internal fun ModelCompareScreen(
         modifier = modifier.testTag("compare-screen").drawWithContent {
             drawContent()
             // 非正文状态仍可滚入状态栏，由渐变保护系统图标。
-            val height = if (uiState.isReady) 0f else windowInsets.getTop(this) * 1.2f
+            val height = if (isReady) 0f else windowInsets.getTop(this) * 1.2f
             if (height > 0f) drawRect(
                 Brush.verticalGradient(listOf(background.copy(alpha = 0.9f), background.copy(alpha = 0.6f), Color.Transparent), endY = height),
                 size = Size(size.width, height),
@@ -169,8 +192,7 @@ internal fun ModelCompareScreen(
             val cardWidth = with(density) {
                 (maxWidth.roundToPx() - start.roundToPx() - end.roundToPx()).coerceAtLeast(0).toDp()
             }
-            val selectionLayout = if (uiState.selectionStatus == CompareReadStatus.CONTENT)
-                compareSelectionLayout(selectionSlots, cardWidth) else null
+            val selectionLayout = if (canEditSelection) compareSelectionLayout(selectionSlots, cardWidth) else null
             val layout = when {
                 selectionLayout?.stacked == true -> CompareLayout.Stacked
                 cardWidth >= 600.dp * fontScale.coerceAtLeast(1f) -> CompareLayout.Table
@@ -179,13 +201,13 @@ internal fun ModelCompareScreen(
             // 用紧凑态的文字和布局尺寸判断，不让展开或过渡高度改变同一个列表项是否吸顶。
             val readableHeight = maxHeight - topInset - bottomPadding
             val pinHeightLimit = minOf(readableHeight / 2, readableHeight - 144.dp)
-            val pinSelection = uiState.isReady && selectionLayout != null &&
+            val pinSelection = isReady && selectionLayout != null &&
                 selectionLayout.slotCompactHeight < selectionLayout.slotExpandedHeight &&
                 with(density) { selectionLayout.compactHeight.toDp() } + PinnedBottomPadding <= pinHeightLimit
             // stickyHeader 贴到列表视口的顶边，不会避开 contentPadding 中的系统栏。
-            val viewportTop = if (uiState.isReady) topInset else 0.dp
+            val viewportTop = if (isReady) topInset else 0.dp
             LazyColumn(
-                state = if (uiState.isReady) contentState else placeholderState,
+                state = if (isReady) contentState else placeholderState,
                 modifier = Modifier.fillMaxSize().padding(top = viewportTop)
                     .consumeWindowInsets(padding).testTag("compare-list"),
                 contentPadding = PaddingValues(
@@ -201,7 +223,7 @@ internal fun ModelCompareScreen(
                         modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp).semantics { heading() })
                 }
                 if (selectionLayout == null) {
-                    item("selection-restore", contentType = "message") {
+                    if (uiState.selectionStatus == CompareReadStatus.ERROR || showSelectionLoading) item("selection-restore", contentType = "message") {
                         if (uiState.selectionStatus == CompareReadStatus.ERROR) {
                             CompareMessage(stringResource(R.string.compare_selection_read_error), onRetrySelectionLoad)
                         } else {
@@ -217,7 +239,7 @@ internal fun ModelCompareScreen(
                     ) {
                         CompareSelection(selectionSlots, selectionLayout,
                             fraction = { if (pinSelection) selectionCollapse.value else 0f },
-                            onChoose = { pickerSlot = it }, onRetry = onRetry)
+                            onChoose = { pickerSlot = it }, onRetry = onRetry, isVisible = isVisible)
                     }
                 }
                 if (pinSelection) {
@@ -230,16 +252,7 @@ internal fun ModelCompareScreen(
                         CompareMessage(stringResource(R.string.compare_selection_save_error), onRetrySelectionSave)
                     }
                 }
-                if (uiState.catalogStatus == CompareReadStatus.ERROR) {
-                    item("catalog-error", contentType = "message") {
-                        CompareMessage(stringResource(R.string.compare_catalog_error), onRetryCatalog)
-                    }
-                } else if (uiState.catalogStatus == CompareReadStatus.LOADING && specs != null) {
-                    item("catalog-loading", contentType = "message") {
-                        CompareMessage(stringResource(R.string.compare_catalog_loading), loading = true)
-                    }
-                }
-                if (uiState.isReady && specs != null) {
+                if (isReady && specs != null) {
                     item("specs", contentType = "section") {
                         CompareKeySpecs(specs, modelNames, layout, onlyDifferences) { onlyDifferences = it }
                     }
@@ -252,7 +265,7 @@ internal fun ModelCompareScreen(
             }
         }
     }
-    pickerSlot?.takeIf { isVisible && uiState.selectionStatus == CompareReadStatus.CONTENT }?.let { index ->
+    pickerSlot?.takeIf { pickerOpen }?.let { index ->
         val slot = selectionSlots[index]
         ModelComparePicker(
             uiState, excludedId = uiState.slot(1 - index).modelId,
@@ -271,7 +284,7 @@ internal fun ModelCompareScreen(
             onDismiss = { pickerSlot = null }, onRetry = onRetryCatalog,
         )
     }
-    if (isVisible && uiState.isReady && uiState.selectionStatus == CompareReadStatus.CONTENT) {
+    if (isVisible && isReady && uiState.selectionStatus == CompareReadStatus.CONTENT) {
         when (openInfo) {
             CompareInfo.Prices -> if (prices.any { it != null }) {
                 CompareInfoDialog(R.string.compare_price_info, onDismiss = { openInfo = null }) {
@@ -305,6 +318,7 @@ internal fun CompareMessage(text: String, onRetry: (() -> Unit)? = null, loading
 @Preview(name = "Comparison · Narrow large font", widthDp = 320, heightDp = 1000, fontScale = 2f, showBackground = true)
 @Composable
 private fun ModelComparePreview() {
+    val previewPrice = ModelPriceSummary("example", "Example provider", false, input = 0.003, output = 2.0)
     val details = listOf(
         ModelDetail("deepseek/deepseek-v4.1-flash-1017", "DeepSeek V4.1 Flash 1017", ModelDetailMetadata(releaseDate = "2026-10", contextLimitTokens = 1_000_000,
             outputLimitTokens = 131_072, inputModalities = listOf("text", "image"), outputModalities = listOf("text"),
@@ -321,10 +335,9 @@ private fun ModelComparePreview() {
     )
     ModelAtlasTheme(dynamicColor = false) {
         ModelCompareScreen(ModelCompareUiState(
-            models = details.map { ModelSummary(it.id, it.name, price = ModelPriceSummary("example", "Example provider", false, input = 0.003, output = 2.0)) },
             catalogStatus = CompareReadStatus.CONTENT,
-            first = CompareModelState(details[0].id, CompareReadStatus.CONTENT, details[0]),
-            second = CompareModelState(details[1].id, CompareReadStatus.CONTENT, details[1]),
+            first = CompareModelState(details[0].id, CompareReadStatus.CONTENT, details[0].copy(defaultPrice = previewPrice)),
+            second = CompareModelState(details[1].id, CompareReadStatus.CONTENT, details[1].copy(defaultPrice = previewPrice)),
         ))
     }
 }

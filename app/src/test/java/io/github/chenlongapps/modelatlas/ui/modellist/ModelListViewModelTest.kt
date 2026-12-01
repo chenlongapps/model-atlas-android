@@ -77,6 +77,23 @@ class ModelListViewModelTest {
         assertTrue(states.none { !it.isLoading && it.models.isEmpty() && it.error == null })
     }
 
+    @Test fun existingCatalogCanBeReadByOtherPagesWhileTheModelListProjectionIsPending() = runTest {
+        val repository = FakeRepository().apply {
+            bundle = listOf(ModelSummary("lab/bundled", "Bundled"))
+            bootstrapGate = CompletableDeferred()
+            observationGate = CompletableDeferred()
+        }
+        val viewModel = create(repository)
+        advanceUntilIdle()
+        assertFalse(viewModel.canReadCatalog.value)
+
+        repository.bootstrapGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(viewModel.canReadCatalog.value)
+        assertTrue(viewModel.uiState.value.isLoading)
+        assertEquals(0, repository.refreshes)
+    }
+
     @Test fun firstLoadFinishesWhenCommittedCatalogReallyIsEmpty() = runTest {
         val repository = FakeRepository().apply { remoteModels = emptyList() }
         val viewModel = create(repository)
@@ -477,6 +494,7 @@ class ModelListViewModelTest {
         var observationFailure: Exception? = null
         var refreshes = 0
         var activeObservers = 0
+        var bootstrapGate: CompletableDeferred<Unit>? = null
         var gate: CompletableDeferred<Unit>? = null
         var observationGate: CompletableDeferred<Unit>? = null
         override fun observeModels() = flow {
@@ -488,6 +506,7 @@ class ModelListViewModelTest {
             } finally { activeObservers-- }
         }
         override suspend fun hasLocalCatalog(): Boolean {
+            bootstrapGate?.await()
             if (!local) bundle?.let { models.value = it; local = true }
             return local
         }

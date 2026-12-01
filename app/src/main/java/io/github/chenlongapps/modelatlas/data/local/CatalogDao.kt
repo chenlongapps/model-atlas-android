@@ -92,6 +92,18 @@ abstract class CatalogDao {
     @Query("SELECT * FROM benchmark_definitions ORDER BY name COLLATE NOCASE, id")
     abstract fun observeBenchmarkRankings(): Flow<List<BenchmarkRankingRecord>>
 
+    @Transaction
+    @Query("SELECT * FROM models WHERE id = :id")
+    abstract suspend fun readModelDetail(id: String): ModelDetailRecord?
+
+    @Transaction
+    @Query("SELECT * FROM benchmark_definitions ORDER BY name COLLATE NOCASE, id")
+    abstract suspend fun readBenchmarkRankings(): List<BenchmarkRankingRecord>
+
+    @Transaction
+    @Query("SELECT * FROM benchmark_definitions WHERE id = :id")
+    abstract fun observeBenchmarkRanking(id: String): Flow<BenchmarkRankingRecord?>
+
     @Insert
     protected abstract suspend fun insertModels(models: List<ModelEntity>)
 

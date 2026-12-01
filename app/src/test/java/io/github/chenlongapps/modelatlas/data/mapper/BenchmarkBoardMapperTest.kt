@@ -16,6 +16,17 @@ class BenchmarkBoardMapperTest {
         BenchmarkRankingModel(model, model, "llm", null, null),
     )
 
+    @Test fun overviewKeepsExactlyTheSameTopThreeAndTiePositionsAsFullBoard() {
+        val results = listOf(result("z", "lab/a", 90.0), result("a", "lab/a", 90.0),
+            result("b", "lab/b", 95.0), result("c", "lab/c", 90.0), result("d", "lab/d", 90.0),
+            result("e", "lab/e", 80.0))
+        val records = listOf(BenchmarkRankingRecord(definition, results))
+        val full = records.toBenchmarkBoards().single()
+        assertEquals(5, full.rankings.size)
+        assertEquals(full.copy(rankings = full.rankings.take(3)), records.toBenchmarkBoards(limit = 3).single())
+        assertEquals(listOf(1, 2, 2), full.rankings.take(3).map { it.rank })
+    }
+
     @Test fun sortsByDescendingPopularityWithMissingLastAndStableNameVersionIdTies() {
         fun record(id: String, name: String, popularity: Double?, version: String = "1") =
             BenchmarkRankingRecord(definition.copy(id = id, name = name, version = version, popularity = popularity), emptyList())

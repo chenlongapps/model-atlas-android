@@ -2,6 +2,7 @@ package io.github.chenlongapps.modelatlas.data.mapper
 
 import io.github.chenlongapps.modelatlas.data.local.ModelDetailOfferingRecord
 import io.github.chenlongapps.modelatlas.data.local.ModelDetailRecord
+import io.github.chenlongapps.modelatlas.data.local.ModelOfferingPriceRow
 import io.github.chenlongapps.modelatlas.data.local.ModelBenchmarkRecord
 import io.github.chenlongapps.modelatlas.data.local.entity.BenchmarkDefinitionEntity
 import io.github.chenlongapps.modelatlas.data.local.entity.BenchmarkScoreEntity
@@ -97,6 +98,25 @@ class ModelDetailMapperTest {
         assertEquals("provider-id", provider.id)
         assertEquals("stable-service-key", provider.offerings.single().id)
         assertNotEquals(service.offering.remoteId, provider.offerings.single().id)
+    }
+
+    @Test fun compareProjectsTheSameDefaultQuoteFromOnlyTheSelectedModel() {
+        fun priced(provider: String, id: String, price: OfferingPricingLocal) = service(provider, id).let {
+            it.copy(offering = it.offering.copy(pricing = price))
+        }
+        val official = priced("openai", "official", OfferingPricingLocal(input = 0.0, output = 3.0,
+            tiers = listOf(OfferingPriceTierLocal(PriceTierConditionLocal("context", 272_000), input = 4.0))))
+        val thirdParty = priced("openrouter", "third-party", OfferingPricingLocal(input = 0.0, output = 1.0))
+        val unrelated = official.copy(offering = official.offering.copy(id = "unrelated", canonicalModelId = "other"))
+        val records = listOf(thirdParty, official)
+        val expected = records.map { (offer, provider) ->
+            ModelOfferingPriceRow(model.id, provider.id, provider.name, offer.id, offer.pricing!!)
+        }.selectPriceFor(model.id)
+        val detail = ModelDetailRecord(model, records + unrelated).toModelDetail(forComparison = true)!!
+        assertEquals("official", detail.defaultPrice?.offeringId)
+        assertEquals(expected, detail.defaultPrice)
+        assertTrue(detail.providers.isEmpty())
+        assertNull(ModelDetailRecord(model, listOf(unrelated)).toModelDetail(forComparison = true)!!.defaultPrice)
     }
 
     @Test fun preservesZeroHighPrecisionEveryTierCategoryAndIndependentModes() {

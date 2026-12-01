@@ -5,19 +5,28 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.chenlongapps.modelatlas.data.model.CompareModelSelection
+import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.data.repository.FavoriteRepository
 import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
 import io.github.chenlongapps.modelatlas.data.repository.SettingsRepository
+import io.github.chenlongapps.modelatlas.di.IoDispatcher
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,9 +49,24 @@ data class ModelCompareUiState(
     val selectionSaveFailed: Boolean = false,
 ) {
     fun slot(index: Int): CompareModelState = if (index == 0) first else second
-    // 目录默认报价也必须就绪；否则详情先到时，较短的正文会夹回恢复的滚动位置。
-    val isReady: Boolean get() = catalogStatus == CompareReadStatus.CONTENT && first.detail != null && second.detail != null
+    val isReady: Boolean get() = first.detail != null && second.detail != null
+
+    internal val benchmarkInputs: CompareBenchmarkInputs? = if (first.detail != null && second.detail != null) {
+        CompareBenchmarkInputs(first.detail.id, second.detail.id, first.detail.benchmarks, second.detail.benchmarks)
+    } else null
 }
+
+internal data class CompareBenchmarkInputs(
+    val firstId: String,
+    val secondId: String,
+    val firstScores: List<ModelBenchmark>?,
+    val secondScores: List<ModelBenchmark>?,
+)
+
+internal data class PreparedCompareBenchmarks(
+    val inputs: CompareBenchmarkInputs,
+    val groups: List<CompareBenchmarkGroup>,
+)
 
 /** 只保存两个规范模型 ID；离屏停止本地观察，不发起任何网络请求。 */
 @HiltViewModel
@@ -51,6 +75,7 @@ class ModelCompareViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val favoriteRepository: FavoriteRepository,
     private val settingsRepository: SettingsRepository,
+    @IoDispatcher private val worker: CoroutineDispatcher,
 ) : ViewModel() {
     // 保存的双空槽也是明确恢复结果，不能用 DataStore 重新填入旧 ID。
     private val restoredSelection = if (savedStateHandle.contains(FIRST_KEY) || savedStateHandle.contains(SECOND_KEY)) {
@@ -62,7 +87,18 @@ class ModelCompareViewModel @Inject constructor(
         selectionStatus = if (restoredSelection == null) CompareReadStatus.LOADING else CompareReadStatus.CONTENT,
     ))
     val uiState = _uiState.asStateFlow()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal val preparedBenchmarks = uiState.map { it.benchmarkInputs }.distinctUntilChanged()
+        .mapLatest { inputs ->
+            inputs?.let {
+                PreparedCompareBenchmarks(it, withContext(worker) { compareBenchmarkGroups(it.firstScores, it.secondScores) })
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private var active = false
+    private var preloadStarted = false
+    private var pickerOpen = false
+    private val detailsRequested = MutableStateFlow(false)
     private var catalogJob: Job? = null
     private var favoritesJob: Job? = null
     private val detailJobs = arrayOfNulls<Job>(2)
@@ -72,18 +108,60 @@ class ModelCompareViewModel @Inject constructor(
     fun setActive(value: Boolean) {
         if (active == value) return
         active = value
+        detailsRequested.value = value
         if (value) {
-            observeCatalog()
-            observeFavorites()
-            when (_uiState.value.selectionStatus) {
-                CompareReadStatus.LOADING -> retrySelectionLoad()
-                CompareReadStatus.CONTENT -> observeSelectedDetails()
-                else -> Unit
-            }
+            preloadStarted = true
+            startDetails()
+            if (pickerOpen) observePicker()
         } else {
-            catalogJob?.cancel()
-            favoritesJob?.cancel()
+            stopPickerObservation()
             detailJobs.forEach { it?.cancel() }
+        }
+    }
+
+    internal fun preload() {
+        if (preloadStarted) return
+        preloadStarted = true
+        detailsRequested.value = true
+        startDetails()
+    }
+
+    internal fun stopPreload() {
+        if (!active) {
+            detailsRequested.value = false
+            selectionLoadJob?.cancel()
+            detailJobs.forEach { it?.cancel() }
+            if (_uiState.value.selectionStatus == CompareReadStatus.LOADING ||
+                (0..1).any { isSlotLoading(it) }) preloadStarted = false
+        }
+    }
+
+    internal fun setPickerOpen(value: Boolean) {
+        if (pickerOpen == value) return
+        pickerOpen = value
+        if (value) {
+            if (active) observePicker()
+        } else stopPickerObservation()
+    }
+
+    private fun stopPickerObservation() {
+        catalogJob?.cancel()
+        favoritesJob?.cancel()
+        _uiState.update {
+            it.copy(models = emptyList(), catalogStatus = CompareReadStatus.LOADING, favoriteIds = emptySet())
+        }
+    }
+
+    private fun observePicker() {
+        observeCatalog()
+        observeFavorites()
+    }
+
+    private fun startDetails() {
+        when (_uiState.value.selectionStatus) {
+            CompareReadStatus.LOADING -> retrySelectionLoad()
+            CompareReadStatus.CONTENT -> observeSelectedDetails()
+            else -> Unit
         }
     }
 
@@ -107,7 +185,7 @@ class ModelCompareViewModel @Inject constructor(
     }
 
     fun retrySelectionLoad() {
-        if (!active || selectionLoadJob?.isActive == true || _uiState.value.selectionStatus == CompareReadStatus.CONTENT) return
+        if (!detailsRequested.value || selectionLoadJob?.isActive == true || _uiState.value.selectionStatus == CompareReadStatus.CONTENT) return
         _uiState.update { it.copy(selectionStatus = CompareReadStatus.LOADING) }
         selectionLoadJob = viewModelScope.launch {
             try {
@@ -117,7 +195,7 @@ class ModelCompareViewModel @Inject constructor(
                     it.copy(first = CompareModelState(selection.firstId), second = CompareModelState(selection.secondId),
                         selectionStatus = CompareReadStatus.CONTENT)
                 }
-                if (active) observeSelectedDetails()
+                if (detailsRequested.value) observeSelectedDetails()
             } catch (_: IOException) {
                 // 不把读取失败当成空选择，也不写回空 ID；等待重试。
                 _uiState.update { it.copy(selectionStatus = CompareReadStatus.ERROR) }
@@ -130,7 +208,10 @@ class ModelCompareViewModel @Inject constructor(
     }
 
     private fun observeSelectedDetails() {
-        repeat(2) { index -> _uiState.value.slot(index).modelId?.let { observeDetail(index, it) } }
+        repeat(2) { index ->
+            if (detailJobs[index]?.isActive != true) _uiState.value.slot(index).modelId?.let { observeDetail(index, it) }
+        }
+        pausePreloadWhenReady()
     }
 
     private fun saveSelection() {
@@ -157,7 +238,7 @@ class ModelCompareViewModel @Inject constructor(
     }
 
     fun retryCatalog() {
-        if (!active || catalogJob?.isActive == true) return
+        if (!active || !pickerOpen || catalogJob?.isActive == true) return
         _uiState.update { it.copy(catalogStatus = CompareReadStatus.LOADING) }
         observeCatalog()
     }
@@ -187,16 +268,18 @@ class ModelCompareViewModel @Inject constructor(
     private fun observeDetail(index: Int, id: String) {
         detailJobs[index] = viewModelScope.launch {
             try {
-                repository.observeModelDetail(id).collect { detail ->
+                repository.observeCompareDetail(id, detailsRequested).collect { detail ->
                     if (_uiState.value.slot(index).modelId == id) {
                         updateSlot(index, CompareModelState(id,
                             if (detail == null) CompareReadStatus.NOT_FOUND else CompareReadStatus.CONTENT, detail))
+                        pausePreloadWhenReady()
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 if (_uiState.value.slot(index).modelId == id) updateSlot(index, CompareModelState(id, CompareReadStatus.ERROR))
+                pausePreloadWhenReady()
             }
         }
     }
@@ -214,6 +297,14 @@ class ModelCompareViewModel @Inject constructor(
                 _uiState.update { it.copy(favoriteIds = emptySet()) }
             }
         }
+    }
+
+    private fun isSlotLoading(index: Int): Boolean = _uiState.value.slot(index).let {
+        it.modelId != null && it.status == CompareReadStatus.LOADING
+    }
+
+    private fun pausePreloadWhenReady() {
+        if (!active && (0..1).none(::isSlotLoading)) detailsRequested.value = false
     }
 
     private fun updateSlot(index: Int, value: CompareModelState) {
