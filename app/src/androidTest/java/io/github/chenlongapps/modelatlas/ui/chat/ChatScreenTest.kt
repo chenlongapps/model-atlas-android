@@ -78,16 +78,23 @@ import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.chenlongapps.modelatlas.MainActivity
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
 import io.github.chenlongapps.modelatlas.ai.ChatReply
 import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
+import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
+import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
 import io.github.chenlongapps.modelatlas.ai.LlmChunk
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
 import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
 import io.github.chenlongapps.modelatlas.ai.tools.ToolParameter
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
 import io.github.chenlongapps.modelatlas.ai.tools.ToolExecutor
+import io.github.chenlongapps.modelatlas.ai.tools.ToolError
+import io.github.chenlongapps.modelatlas.ai.tools.ToolInvocation
 import io.github.chenlongapps.modelatlas.ai.tools.ToolRegistry
 import io.github.chenlongapps.modelatlas.ai.tools.ToolSession
+import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
+import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.ai.LlmClient
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
@@ -108,6 +115,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
@@ -115,6 +123,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.flow
 import org.junit.After
 import org.junit.Assert.*
+import kotlin.time.TestTimeSource
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -311,46 +320,43 @@ class ChatScreenTest {
         )))
         fake.channel.close()
 
-        val group = compose.onNodeWithTag("chat-tool-group-1")
-        compose.waitUntil(5_000) { group.isDisplayed() }
-        compose.onNodeWithText("目录查询 · 3 项").assertIsDisplayed()
-        compose.onNodeWithTag("chat-tool-1-0").assertDoesNotExist()
-        group.performClick()
+        val process = compose.onNodeWithTag("chat-process-1-0")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("正在搜索本地模型…")).fetchSemanticsNodes().isNotEmpty() }
+        process.assert(hasText("正在搜索本地模型…")).assert(politeStatus)
+        compose.onNodeWithTag("chat-tool-group-1-0").assertDoesNotExist()
+        process.performClick()
+        compose.onNodeWithTag("chat-tool-group-1-2").performClick()
         val running = compose.onNodeWithTag("chat-tool-1-2")
-        compose.waitUntil(5_000) { running.isDisplayed() }
         running.assert(hasText("搜索本地模型 · 查询中")).assert(politeStatus)
         compose.onNodeWithTag("chat-stop").assertIsEnabled().performClick()
         compose.waitUntil(5_000) { !vm.uiState.value.isGenerating }
         running.assert(hasText("搜索本地模型 · 已取消"))
-        compose.onNodeWithTag("chat-tool-1-0").assert(hasText("搜索本地模型 · 返回 2 个结果"))
-        compose.onNodeWithTag("chat-tool-1-1").assert(hasText("目录工具 · 查询失败"))
-        compose.onNodeWithText("部分完成", substring = true).assertExists()
-        compose.onNodeWithText("共返回 2 个结果", substring = true).assertExists()
+        process.assert(hasText("执行已中断 · 3 次工具调用"))
+        compose.onNodeWithTag("chat-tool-group-1-0").performClick()
         compose.onNodeWithTag("chat-tool-1-0")
-            .assert(hasText("搜索词 · 已指定"))
+            .assert(hasText("搜索本地模型 · 返回 2 个结果"))
             .assert(hasText("已返回部分匹配结果。"))
-        compose.onNodeWithText("private-search-value", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("private-tool-name", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("private-result-data", substring = true).assertDoesNotExist()
-        compose.onNodeWithTag("chat-reply-1").assertDoesNotExist()
-        group.performClick()
+        compose.onNodeWithTag("chat-tool-group-1-1").performClick()
+        compose.onNodeWithTag("chat-tool-1-1").assert(hasText("目录工具 · 查询失败"))
+        compose.onNodeWithText("private-", substring = true).assertDoesNotExist()
+        process.performClick()
         compose.onNodeWithTag("chat-tool-1-2").assertDoesNotExist()
         assertEquals(1, fake.calls.get())
     }
 
-    @Test fun recommendationToolsShowQueryLabelsAndRedactSummaryArguments() {
+    @Test fun recommendationToolsShowActualParametersAndResultPreview() {
         val calls = listOf(
-            LlmToolCall("rank", "get_benchmark_ranking", """{"benchmark":"private-benchmark"}"""),
-            LlmToolCall("scores", "get_model_benchmarks", """{"id":"private-model"}"""),
-            LlmToolCall("prices", "get_model_prices", """{"provider_id":"private-provider"}"""),
+            LlmToolCall("rank", "get_benchmark_ranking", """{"benchmark":"SWE-bench"}"""),
+            LlmToolCall("scores", "get_model_benchmarks", """{"id":"lab/model"}"""),
+            LlmToolCall("prices", "get_model_prices", """{"provider_id":"provider"}"""),
         )
         val tools = calls.zip(listOf("benchmark", "id", "provider_id")).map { (call, field) ->
             object : LlmTool {
                 override val name = call.name
                 override val description = call.name
-                override val parameters = mapOf(field to ToolParameter.text("Query", 120))
+                override val parameters = mapOf(field to ToolParameter.text("Query", 120, showValue = true))
                 override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult =
-                    ToolResult.Success(JsonObject(emptyMap()), 1)
+                    ToolResult.Success(Json.parseToJsonElement("""{"rankings":[{"model_name":"Model A"}]}"""), 1)
             }
         }.toSet()
         show(tools = tools)
@@ -358,23 +364,127 @@ class ChatScreenTest {
             vm.setInput("查询评测和价格")
             vm.send()
         }
-        compose.waitUntil(5_000) { fake.calls.get() == 1 }
+        compose.waitUntil { fake.calls.get() == 1 }
         fake.channel.trySend(LlmChunk(finishReason = "tool_calls", toolCalls = calls))
         fake.channel.close()
+        compose.waitUntil { fake.calls.get() == 2 }
+        fake.channel.trySend(LlmChunk("查询结果")); fake.channel.close()
 
-        val labels = listOf("查询评测榜单", "查询评测成绩", "查询服务商价格")
-        compose.waitUntil(5_000) { fake.calls.get() == 2 }
-        val group = compose.onNodeWithTag("chat-tool-group-1")
-        compose.waitUntil(5_000) { group.isDisplayed() }
-        compose.onNodeWithTag("chat-tool-1-0").assertDoesNotExist()
-        group.performClick()
-        for ((index, label) in labels.withIndex()) {
-            compose.onNodeWithTag("chat-tool-1-$index").assert(hasText("$label · 返回 1 个结果"))
+        val process = compose.onNodeWithTag("chat-process-1-0").assert(hasText("已执行 3 次工具调用"))
+        process.performClick()
+        val names = listOf("查询评测榜单", "查询评测成绩", "查询服务商价格")
+        val arguments = listOf("评测 · SWE-bench", "规范模型 ID · lab/model", "服务商 ID · provider")
+        for ((index, name) in names.withIndex()) {
+            val node = compose.onNodeWithTag("chat-tool-group-1-$index").assert(hasText("$name · 1 次调用"))
+            node.performClick()
+            val record = compose.onNodeWithTag("chat-tool-1-$index")
+            record.assert(hasText("$name · 返回 1 个结果")).assert(hasText(arguments[index]))
+            if (index == 0) record.assert(hasText("结果包括 Model A"))
+            node.performClick()
         }
-        for (label in listOf("评测", "规范模型 ID", "服务商 ID")) {
-            compose.onNodeWithText("$label · 已指定").assertExists()
+    }
+
+    @Test fun toolGroupsStayInlineAroundReasoningAnswerAndNativeComponents() {
+        val search = ChatToolActivity("search", ToolInvocation("search_models"), ChatToolStatus.SUCCEEDED, count = 3)
+        val detail = ChatToolActivity(
+            "detail", ToolInvocation("get_model_detail"), ChatToolStatus.FAILED, error = ToolError.NOT_FOUND,
+        )
+        val show = ChatToolActivity("display", ToolInvocation("show_data"), ChatToolStatus.SUCCEEDED, count = 1, visible = false)
+        val blocks = listOf(
+            ChatContentBlock.Reasoning("检查已完成", durationMillis = 1600),
+            search,
+            search.copy(callId = "search-again"),
+            ChatContentBlock.Reasoning("比较摘要", durationMillis = 500),
+            ChatContentBlock.Markdown("来自本地目录的结果"),
+            detail,
+            show,
+            ChatContentBlock.Data(AssistantDataComponent.ModelList(listOf(ModelSummary("lab/model", "原生模型")))),
+            search.copy(callId = "search-later"),
+        )
+        val turn = ChatTurn(1, "查找模型").apply { update(ChatReply(blocks, ChatReplyStatus.COMPLETE)) }
+        compose.setContent { ModelAtlasTheme(dynamicColor = false) { ChatScreen(ChatUiState(turns = listOf(turn))) } }
+        val first = compose.onNodeWithTag("chat-process-1-0").assert(hasText("已思考 2 秒 · 2 次工具调用"))
+        val body = awaitReply(1, "来自本地目录的结果")
+        val failed = compose.onNodeWithTag("chat-process-1-5").assert(hasText("执行遇到错误 · 2 次工具调用"))
+        val card = compose.onNodeWithText("原生模型")
+        val later = compose.onNodeWithTag("chat-process-1-8").assert(hasText("已执行 1 次工具调用"))
+        val positions = listOf(first, body, failed, card, later).map { it.fetchSemanticsNode().positionInRoot.y }
+        assertTrue(positions.zipWithNext().all { (before, after) -> before < after })
+        compose.onNodeWithTag("chat-reasoning-1-0").assertDoesNotExist()
+        compose.onNodeWithTag("chat-tool-group-1-1").assertDoesNotExist()
+        saveRegressionScreenshot("chat-inline-activity")
+
+        first.performClick()
+        val steps = listOf(
+            compose.onNodeWithTag("chat-reasoning-1-0").assert(hasText("思考 · 1 秒")),
+            compose.onNodeWithTag("chat-tool-group-1-1").assert(hasText("搜索本地模型 · 2 次调用")),
+            compose.onNodeWithTag("chat-reasoning-1-3").assert(hasText("思考 · 不到 1 秒")),
+        )
+        assertTrue(steps.map { it.fetchSemanticsNode().positionInRoot.y }.zipWithNext().all { (before, after) -> before < after })
+        compose.onNodeWithTag("chat-tool-group-1-2").assertDoesNotExist()
+        steps.first().performClick()
+        awaitReply(1, "检查已完成")
+        steps[1].performClick()
+        compose.onNodeWithTag("chat-tool-1-1").assert(hasText("搜索本地模型 · 返回 3 个结果"))
+        compose.mainClock.advanceTimeBy(500)
+        saveRegressionScreenshot("chat-execution-timeline")
+        first.performClick()
+        failed.performClick()
+        compose.onNodeWithTag("chat-tool-group-1-6").assert(hasText("展示原生数据 · 1 次调用"))
+        compose.onNodeWithTag("chat-tool-group-1-5").performClick()
+        compose.onNodeWithTag("chat-tool-1-5").assert(hasText("本地目录中没有此模型。"))
+    }
+
+    @Test fun executionExpansionSurvivesStreamingParallelToolsAndCompletion() {
+        val timeSource = TestTimeSource()
+        val first = ChatContentBlock.Reasoning("第一段思考", startedAt = timeSource.markNow())
+        val turn = ChatTurn(1, "问题").apply { update(ChatReply(listOf(first), ChatReplyStatus.STREAMING)) }
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            ModelAtlasTheme(darkTheme = true, dynamicColor = false) { ChatScreen(ChatUiState(turns = listOf(turn))) }
         }
-        compose.onNodeWithText("private-", substring = true).assertDoesNotExist()
+        fun publish(vararg blocks: ChatContentBlock) {
+            compose.runOnIdle { turn.update(ChatReply(blocks.toList(), ChatReplyStatus.STREAMING)) }
+        }
+        val header = compose.onNodeWithTag("chat-process-1-0").assert(hasText("正在思考…"))
+        val reasoning = compose.onNodeWithTag("chat-reasoning-1-0")
+        reasoning.assertDoesNotExist()
+        header.performClick()
+        reasoning.performClick()
+        publish(first.copy(text = "更新后的思考"))
+        awaitReply(1, "更新后的思考")
+
+        val completed = ChatContentBlock.Reasoning("更新后的思考", durationMillis = 2000)
+        val search = ChatToolActivity("search", ToolInvocation("search_models"))
+        val lookup = ChatToolActivity("detail", ToolInvocation("get_model_detail"))
+        publish(completed, search)
+        header.assert(hasText("正在搜索本地模型…"))
+        publish(completed, search, lookup)
+        header.assert(hasText("正在查询模型详情…"))
+        val lookedUp = lookup.copy(status = ChatToolStatus.SUCCEEDED)
+        publish(completed, search, lookedUp)
+        header.assert(hasText("正在搜索本地模型…"))
+        val searched = search.copy(status = ChatToolStatus.SUCCEEDED)
+        publish(completed, searched, lookedUp)
+        header.assert(hasText("正在等待模型回复…"))
+        val next = ChatContentBlock.Reasoning("下一段思考", startedAt = timeSource.markNow())
+        publish(completed, searched, lookedUp, next)
+        header.assert(hasText("正在分析查询结果…"))
+        restoration.emulateSavedInstanceStateRestore()
+        awaitReply(1, completed.text)
+        header.performClick()
+        val finalBlocks = listOf(
+            completed, searched, lookedUp, next.copy(startedAt = null, durationMillis = 400),
+            ChatContentBlock.Markdown("正文"),
+        )
+        compose.runOnIdle { turn.update(ChatReply(finalBlocks, ChatReplyStatus.COMPLETE)) }
+        header.assert(hasText("已思考 2 秒 · 2 次工具调用"))
+        reasoning.assertDoesNotExist()
+        header.performClick()
+        awaitReply(1, completed.text)
+        compose.onNodeWithText(next.text).assertDoesNotExist()
+        compose.onNodeWithTag("chat-reasoning-1-3").performClick()
+        awaitReply(1, next.text)
     }
 
     @Test fun toolRejectionOffersPlainModeWithoutAutomaticallySendingAnotherRequest() {

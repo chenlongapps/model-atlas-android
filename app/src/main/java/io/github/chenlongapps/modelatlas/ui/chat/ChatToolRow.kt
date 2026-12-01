@@ -1,167 +1,123 @@
 package io.github.chenlongapps.modelatlas.ui.chat
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
 import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
+import io.github.chenlongapps.modelatlas.ai.tools.ShowDataTool
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
-private const val GroupAnimationMillis = 180
-
-/** 同一轮回复中的目录查询合并为一组；默认收起，保留每次调用的状态和脱敏摘要。 */
 @Composable
 internal fun ChatToolGroup(
     turnId: Long,
-    activities: List<ChatToolActivity>,
+    activities: List<IndexedValue<ChatToolActivity>>,
     enabled: Boolean,
-    modifier: Modifier = Modifier,
+    expanded: Boolean,
+    onToggle: () -> Unit,
 ) {
-    if (activities.isEmpty()) return
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    val status = toolGroupStatus(activities)
-    val results = activities.mapNotNull { it.count }
-    val meta = listOfNotNull(
-        stringResource(status),
-        results.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.chat_tool_group_results, it.sum()) },
-    ).joinToString(" · ")
-    val toggleLabel = stringResource(if (expanded) R.string.chat_tool_collapse else R.string.chat_tool_expand)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = colors.surfaceContainerLow,
-    ) {
-        Column(Modifier.animateContentSize(tween(GroupAnimationMillis))) {
-            Row(
-                modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clickable(enabled = enabled, onClickLabel = toggleLabel, role = Role.Button) { expanded = !expanded }
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_database), contentDescription = null,
-                    modifier = Modifier.size(18.dp), tint = colors.onSurfaceVariant,
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        stringResource(R.string.chat_tool_group_title, activities.size),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        meta,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (status == R.string.chat_tool_failed) colors.error else colors.onSurfaceVariant,
-                    )
-                }
-                Icon(
-                    painterResource(R.drawable.ic_expand_more), contentDescription = null,
-                    modifier = Modifier.size(18.dp).rotate(if (expanded) 180f else 0f),
-                    tint = colors.onSurfaceVariant,
-                )
-            }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically(tween(GroupAnimationMillis)) + fadeIn(tween(GroupAnimationMillis)),
-                exit = shrinkVertically(tween(GroupAnimationMillis)) + fadeOut(tween(GroupAnimationMillis)),
-            ) {
-                Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
-                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
-                    activities.forEachIndexed { index, activity ->
-                        ChatToolRecord(
-                            activity,
-                            Modifier.padding(top = 8.dp).testTag("chat-tool-$turnId-$index"),
-                        )
-                    }
+    val first = activities.first()
+    val name = first.value.invocation.name
+    val title = stringResource(name.toolLabel())
+    val count = activities.size
+    val status = when {
+        activities.any { it.value.status == ChatToolStatus.RUNNING } -> R.string.chat_tool_running
+        activities.all { it.value.status == ChatToolStatus.FAILED } -> R.string.chat_tool_failed
+        activities.all { it.value.status == ChatToolStatus.CANCELLED } -> R.string.chat_tool_cancelled
+        activities.any { it.value.status == ChatToolStatus.FAILED } -> R.string.chat_tool_group_failed
+        activities.any { it.value.status == ChatToolStatus.CANCELLED } -> R.string.chat_tool_group_cancelled
+        else -> null
+    }
+    val calls = pluralStringResource(R.plurals.chat_tool_call_count, count, count)
+    val subtitle = status?.let { stringResource(R.string.chat_activity_meta, calls, stringResource(it)) } ?: calls
+    Column {
+        ChatActivityHeader(
+            text = stringResource(R.string.chat_activity_meta, title, subtitle),
+            icon = name.toolIcon(),
+            expanded = expanded,
+            enabled = enabled,
+            toggleLabel = stringResource(if (expanded) R.string.chat_tool_collapse else R.string.chat_tool_expand),
+            onToggle = onToggle,
+            modifier = Modifier.testTag("chat-tool-group-$turnId-${first.index}"),
+            compact = true,
+        )
+        ChatActivityDetails(expanded) {
+            Column(Modifier.padding(start = 24.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                activities.forEach { (index, activity) ->
+                    key(index) { ChatToolRecord(activity, Modifier.testTag("chat-tool-$turnId-$index")) }
                 }
             }
         }
     }
 }
 
+internal fun String?.toolIcon(): Int =
+    if (this == "search_models") R.drawable.ic_search else R.drawable.ic_database
+
+internal fun String?.runningToolLabel(): Int = when (this) {
+    "search_models" -> R.string.chat_tool_searching
+    "get_model_detail" -> R.string.chat_tool_detail_loading
+    "get_model_benchmarks" -> R.string.chat_tool_scores_loading
+    "get_benchmark_ranking" -> R.string.chat_tool_ranking_loading
+    "get_model_prices" -> R.string.chat_tool_prices_loading
+    ShowDataTool.NAME -> R.string.chat_tool_display_loading
+    else -> R.string.chat_tool_catalog_loading
+}
+
 @Composable
 private fun ChatToolRecord(activity: ChatToolActivity, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val name = stringResource(activity.invocation.name?.toolLabel() ?: R.string.chat_tool_generic)
+    val name = stringResource(activity.invocation.name.toolLabel())
     val status = when (activity.status) {
         ChatToolStatus.RUNNING -> stringResource(R.string.chat_tool_running)
         ChatToolStatus.FAILED -> stringResource(R.string.chat_tool_failed)
         ChatToolStatus.CANCELLED -> stringResource(R.string.chat_tool_cancelled)
-        ChatToolStatus.SUCCEEDED -> activity.count?.let { stringResource(R.string.chat_tool_matches, it) }
+        ChatToolStatus.SUCCEEDED -> activity.count?.let { pluralStringResource(R.plurals.chat_tool_matches, it, it) }
             ?: stringResource(R.string.chat_tool_succeeded)
-    }
-    val statusColor = when (activity.status) {
-        ChatToolStatus.FAILED -> colors.error
-        ChatToolStatus.RUNNING -> colors.primary
-        else -> colors.onSurfaceVariant
     }
     Column(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(5.dp).background(statusColor, CircleShape))
-            Text(
-                stringResource(R.string.chat_tool_status, name, status),
-                style = MaterialTheme.typography.bodySmall,
-                color = statusColor,
-            )
-        }
+        Text(
+            stringResource(R.string.chat_activity_meta, name, status),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (activity.status == ChatToolStatus.FAILED) colors.error else colors.onSurfaceVariant,
+        )
         activity.invocation.arguments.forEach { argument ->
+            val raw = argument.value ?: return@forEach
             val label = stringResource(argument.field.argumentLabel())
-            val value = when (argument.value) {
-                null -> stringResource(R.string.chat_tool_arg_provided)
-                "true" -> stringResource(R.string.chat_tool_arg_true)
-                "false" -> stringResource(R.string.chat_tool_arg_false)
-                "" -> stringResource(R.string.chat_tool_arg_empty)
-                else -> argument.value
+            val value = when {
+                raw.isEmpty() -> stringResource(R.string.chat_tool_arg_empty)
+                argument.field == "open_weights" && raw == "true" -> stringResource(R.string.chat_tool_arg_true)
+                argument.field == "open_weights" && raw == "false" -> stringResource(R.string.chat_tool_arg_false)
+                else -> raw
             }
-            ChatToolSummary(stringResource(R.string.chat_tool_status, label, value))
+            ChatToolSummary(stringResource(R.string.chat_activity_meta, label, value))
+        }
+        val result = remember(activity.resultContent, activity.invocation.name) { activity.resultPreview() }
+        if (result.isNotEmpty()) {
+            ChatToolSummary(stringResource(R.string.chat_tool_result_preview, result.joinToString(", ")))
         }
         val detail = when {
             activity.error != null -> stringResource(activity.error.toolErrorLabel())
@@ -182,26 +138,36 @@ private fun ChatToolSummary(text: String, color: Color = MaterialTheme.colorSche
     )
 }
 
-private fun toolGroupStatus(activities: List<ChatToolActivity>): Int {
-    val failed = activities.count { it.status == ChatToolStatus.FAILED }
-    val cancelled = activities.count { it.status == ChatToolStatus.CANCELLED }
-    val succeeded = activities.count { it.status == ChatToolStatus.SUCCEEDED }
-    return when {
-        activities.any { it.status == ChatToolStatus.RUNNING } -> R.string.chat_tool_running
-        failed > 0 && (succeeded > 0 || cancelled > 0) -> R.string.chat_tool_group_partial
-        failed > 0 -> R.string.chat_tool_failed
-        cancelled > 0 && succeeded > 0 -> R.string.chat_tool_group_partial
-        cancelled > 0 -> R.string.chat_tool_cancelled
-        else -> R.string.chat_tool_group_complete
+/** 仅预览目录结果中的名称字段。旧记录或格式不匹配时仍显示调用状态和计数。 */
+private fun ChatToolActivity.resultPreview(): List<String> {
+    val content = resultContent ?: return emptyList()
+    val parsed = try {
+        Json.parseToJsonElement(content) as? JsonObject
+    } catch (_: IllegalArgumentException) {
+        null
     }
+    val data = parsed?.get("data") as? JsonObject ?: return emptyList()
+    fun JsonObject.name(field: String): String? = (get(field) as? JsonPrimitive)
+        ?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+    val (rows, field) = when (invocation.name) {
+        "search_models" -> "models" to "name"
+        "get_model_detail" -> return listOfNotNull(data.name("name"))
+        "get_model_benchmarks" -> "benchmarks" to "name"
+        "get_benchmark_ranking" -> if (data["rankings"] is JsonArray) "rankings" to "model_name" else "benchmarks" to "name"
+        "get_model_prices" -> "offerings" to "provider_name"
+        else -> return emptyList()
+    }
+    return (data[rows] as? JsonArray).orEmpty().asSequence()
+        .mapNotNull { (it as? JsonObject)?.name(field) }.distinct().take(3).toList()
 }
 
-private fun String.toolLabel(): Int = when (this) {
+private fun String?.toolLabel(): Int = when (this) {
     "search_models" -> R.string.chat_tool_search
     "get_model_detail" -> R.string.chat_tool_detail
     "get_model_benchmarks" -> R.string.chat_tool_model_benchmarks
     "get_benchmark_ranking" -> R.string.chat_tool_benchmark_ranking
     "get_model_prices" -> R.string.chat_tool_model_prices
+    ShowDataTool.NAME -> R.string.chat_tool_display
     else -> R.string.chat_tool_generic
 }
 
@@ -210,12 +176,14 @@ private fun String.argumentLabel(): Int = when (this) {
     "query" -> R.string.chat_tool_arg_query
     "lab" -> R.string.chat_tool_arg_lab
     "open_weights" -> R.string.chat_tool_arg_weights
+    "release_date_from" -> R.string.chat_tool_arg_release_from
+    "release_date_to" -> R.string.chat_tool_arg_release_to
     "min_context" -> R.string.chat_tool_arg_context
     "min_output" -> R.string.chat_tool_arg_output
     "input_modalities" -> R.string.chat_tool_arg_inputs
     "output_modalities" -> R.string.chat_tool_arg_outputs
     "limit" -> R.string.chat_tool_arg_limit
-    "cursor" -> R.string.chat_tool_arg_cursor
+    "component_type" -> R.string.chat_tool_arg_component
     "benchmark" -> R.string.chat_tool_arg_benchmark
     "category" -> R.string.chat_tool_arg_category
     "provider_id" -> R.string.chat_tool_arg_provider

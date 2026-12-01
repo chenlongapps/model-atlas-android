@@ -29,6 +29,7 @@ import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
 import java.time.Clock
 import java.util.UUID
 import javax.inject.Inject
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -469,7 +470,7 @@ internal class ChatViewModel @Inject constructor(
         val previous = turn.reply.value
         if (previous.status !in setOf(ChatReplyStatus.FAILED, ChatReplyStatus.STOPPED)) return
         val run = Generation(id, turn, current.conversationKey)
-        turn.update(ChatReply())
+        turn.update(ChatReply(attempt = previous.attempt + 1))
         val waiting = turn.snapshot()
         writeHistory(onFailure = {
             turn.update(previous)
@@ -503,13 +504,11 @@ internal class ChatViewModel @Inject constructor(
                     if (!run.job.isActive) return@generate
                     val reply = turn.reply.value
                     turn.update(when (event) {
-                        is ChatEvent.TextDelta -> reply.appendText(event.text, reasoning = false)
-                        is ChatEvent.ReasoningDelta -> reply.appendText(event.text, reasoning = true)
-                        is ChatEvent.DataComponent -> reply.copy(
-                            blocks = reply.blocks + ChatContentBlock.Data(event.component),
-                            status = ChatReplyStatus.STREAMING,
-                        )
-                        is ChatEvent.ToolStarted -> reply.copy(tools = reply.tools + ChatToolActivity(
+                        is ChatEvent.TextDelta -> reply.endReasoning().appendText(event)
+                        is ChatEvent.ReasoningDelta -> reply.appendReasoning(event)
+                        ChatEvent.ReasoningEnded -> reply.endReasoning()
+                        is ChatEvent.DataComponent -> reply.appendBlock(ChatContentBlock.Data(event.component))
+                        is ChatEvent.ToolStarted -> reply.appendBlock(ChatToolActivity(
                             event.callId, event.invocation, call = event.call, visible = event.visible,
                         ))
                         is ChatEvent.ToolFinished -> reply.finishTool(event.callId, event.result)
@@ -533,7 +532,9 @@ internal class ChatViewModel @Inject constructor(
                     else -> ChatError.UNKNOWN
                 }
                 val toolError = if (kind == ChatError.TIMEOUT) ToolError.TIMEOUT else ToolError.QUERY_FAILED
-                turn.update(turn.reply.value.endRunningTools(ChatToolStatus.FAILED, toolError).copy(
+                val partial = turn.reply.value.endReasoning(interrupted = true)
+                    .endRunningTools(ChatToolStatus.FAILED, toolError)
+                turn.update(partial.copy(
                     status = ChatReplyStatus.FAILED, error = kind, httpStatus = (error as? LlmException.Http)?.statusCode,
                 ))
             }
@@ -563,7 +564,8 @@ internal class ChatViewModel @Inject constructor(
         run.finalEnqueued = true
         val reply = run.turn.reply.value
         if (interrupted && reply.status in setOf(ChatReplyStatus.WAITING, ChatReplyStatus.STREAMING)) {
-            run.turn.update(reply.endRunningTools(ChatToolStatus.CANCELLED).copy(status = ChatReplyStatus.STOPPED))
+            val partial = reply.endReasoning(interrupted = true).endRunningTools(ChatToolStatus.CANCELLED)
+            run.turn.update(partial.copy(status = ChatReplyStatus.STOPPED))
         }
         // 在切换或删除前排入末次快照，且始终写回生成开始时绑定的会话。
         checkpoint(run)
@@ -579,33 +581,51 @@ internal class ChatViewModel @Inject constructor(
 
 private fun ChatTurn.snapshot() = ChatHistoryTurn(id, user, reply.value, exchange)
 
-private fun ChatReply.appendText(delta: String, reasoning: Boolean): ChatReply {
-    val last = blocks.lastOrNull()
-    val (prefix, block) = if (reasoning) {
-        val previous = last as? ChatContentBlock.Reasoning
-        (if (previous != null) blocks.dropLast(1) else blocks) to ChatContentBlock.Reasoning(previous?.text.orEmpty() + delta)
-    } else {
-        val previous = last as? ChatContentBlock.Markdown
-        (if (previous != null) blocks.dropLast(1) else blocks) to ChatContentBlock.Markdown(previous?.text.orEmpty() + delta)
+private fun ChatReply.appendBlock(block: ChatContentBlock): ChatReply =
+    copy(blocks = blocks + block, status = ChatReplyStatus.STREAMING)
+
+private fun ChatReply.appendText(event: ChatEvent.TextDelta): ChatReply {
+    val previous = blocks.lastOrNull() as? ChatContentBlock.Markdown
+        ?: return appendBlock(ChatContentBlock.Markdown(event.text))
+    val separator = if (event.startsResponse) "\n\n" else ""
+    return copy(blocks = blocks.dropLast(1) + previous.copy(text = previous.text + separator + event.text))
+}
+
+private fun ChatReply.appendReasoning(event: ChatEvent.ReasoningDelta): ChatReply {
+    val previous = blocks.lastOrNull() as? ChatContentBlock.Reasoning
+    if (previous?.startedAt == null) {
+        val startedAt = if (event.completeInChunk) null else TimeSource.Monotonic.markNow()
+        return appendBlock(ChatContentBlock.Reasoning(event.text, startedAt = startedAt))
     }
-    return copy(blocks = prefix + block, status = ChatReplyStatus.STREAMING)
+    return copy(blocks = blocks.dropLast(1) + previous.copy(text = previous.text + event.text))
+}
+
+private fun ChatReply.endReasoning(interrupted: Boolean = false): ChatReply {
+    val previous = blocks.lastOrNull() as? ChatContentBlock.Reasoning ?: return this
+    val duration = previous.startedAt?.elapsedNow() ?: return this
+    return copy(blocks = blocks.dropLast(1) + previous.copy(
+        startedAt = null, durationMillis = duration.inWholeMilliseconds, interrupted = interrupted,
+    ))
 }
 
 private fun ChatReply.finishTool(callId: String, result: ToolResult): ChatReply {
+    val index = blocks.indexOfLast { it is ChatToolActivity && it.callId == callId && it.status == ChatToolStatus.RUNNING }
+    if (index < 0) return this
+    val activity = blocks[index] as ChatToolActivity
     val content = result.toContent()
-    return copy(tools = tools.map { activity ->
-        if (activity.callId != callId || activity.status != ChatToolStatus.RUNNING) activity
-        else when (result) {
-            is ToolResult.Success -> activity.copy(
-                status = ChatToolStatus.SUCCEEDED, count = result.count, truncated = result.truncated, resultContent = content,
-            )
-            is ToolResult.Failure -> activity.copy(status = ChatToolStatus.FAILED, error = result.error, resultContent = content)
-            is ToolResult.Displayed -> activity.copy(
-                status = ChatToolStatus.SUCCEEDED, count = result.rows, truncated = result.truncated, resultContent = content,
-            )
-        }
-    })
+    val finished = when (result) {
+        is ToolResult.Success -> activity.copy(
+            status = ChatToolStatus.SUCCEEDED, count = result.count, truncated = result.truncated, resultContent = content,
+        )
+        is ToolResult.Failure -> activity.copy(status = ChatToolStatus.FAILED, error = result.error, resultContent = content)
+        is ToolResult.Displayed -> activity.copy(
+            status = ChatToolStatus.SUCCEEDED, count = result.rows, truncated = result.truncated, resultContent = content,
+        )
+    }
+    return copy(blocks = blocks.toMutableList().apply { this[index] = finished })
 }
 
 private fun ChatReply.endRunningTools(status: ChatToolStatus, error: ToolError? = null): ChatReply =
-    copy(tools = tools.map { if (it.status == ChatToolStatus.RUNNING) it.copy(status = status, error = error) else it })
+    copy(blocks = blocks.map {
+        if (it is ChatToolActivity && it.status == ChatToolStatus.RUNNING) it.copy(status = status, error = error) else it
+    })

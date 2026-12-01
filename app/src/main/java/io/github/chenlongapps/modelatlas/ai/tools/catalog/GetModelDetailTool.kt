@@ -19,7 +19,7 @@ internal class GetModelDetailTool @Inject constructor(private val repository: Mo
     override val name = "get_model_detail"
     override val description = "Look up a local model by its exact canonical ID. Returns model specifications, capabilities and provenance."
     override val parameters = mapOf(
-        "id" to ToolParameter.text("Exact canonical model ID from search_models, including its lab prefix when present.", 256, required = true),
+        "id" to ToolParameter.text("Exact canonical model ID from search_models, including its lab prefix when present.", 256, required = true, showValue = true),
     )
 
     override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {

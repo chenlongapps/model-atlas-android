@@ -47,6 +47,7 @@ internal class ToolExecutor @Inject constructor(
             val display = if (tool.parameters.getValue(key).showValue) {
                 when (value) {
                     is JsonArray -> value.joinToString(", ") { (it as JsonPrimitive).content }
+                    is JsonPrimitive -> value.content
                     else -> value.toString()
                 }
             } else null

@@ -213,7 +213,7 @@ class CatalogToolsTest {
             executor.execute(LlmToolCall("b", "get_model_detail", """{"id":"missing"}""")) {})
     }
 
-    @Test fun rejectsUnknownToolsAndInvalidInputsBeforeReadingAndKeepsFreeTextOutOfUi() = runTest {
+    @Test fun rejectsUnknownToolsAndInvalidInputsBeforeReadingAndSummarizesAllowedArguments() = runTest {
         val invocations = mutableListOf<ToolInvocation>()
         val unknown = executor.execute(LlmToolCall("secret-id", "secret-tool", "{}")) { invocations += it }
         assertEquals(ToolResult.Failure(ToolError.UNKNOWN_TOOL), unknown)
@@ -232,8 +232,8 @@ class CatalogToolsTest {
             executor.execute(LlmToolCall("x", "get_model_detail", "{}")) { invocations += it })
         assertEquals(0, catalog.searches)
         assertEquals(0, catalog.detailReads)
-        executor.execute(LlmToolCall("secret-id", "search_models", """{"query":"secret","min_context":1024}""")) { invocations += it }
-        assertEquals(ToolInvocation("search_models", listOf(ToolArgumentSummary("query", null), ToolArgumentSummary("min_context", "1024"))),
+        executor.execute(LlmToolCall("search", "search_models", """{"query":"Model A","min_context":1024}""")) { invocations += it }
+        assertEquals(ToolInvocation("search_models", listOf(ToolArgumentSummary("query", "Model A"), ToolArgumentSummary("min_context", "1024"))),
             invocations.last())
     }
 

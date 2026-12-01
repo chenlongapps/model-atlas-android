@@ -20,7 +20,7 @@ internal class GetBenchmarkRankingTool @Inject constructor(private val repositor
     override val parameters = mapOf(
         "benchmark" to benchmarkParameter,
         "category" to ToolParameter.text(
-            "Exact benchmark category, e.g. coding, multimodal, reasoning, science, agent, or composite.", 120,
+            "Exact benchmark category, e.g. coding, multimodal, reasoning, science, agent, or composite.", 120, showValue = true,
         ),
     ) + catalogPageParameters
 

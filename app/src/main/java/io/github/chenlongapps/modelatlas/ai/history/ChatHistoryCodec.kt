@@ -24,11 +24,15 @@ internal fun encodeReply(reply: ChatReply): String = historyJson.encodeToString(
         reply.blocks.map { block ->
             when (block) {
                 is ChatContentBlock.Markdown -> BlockSnapshot.Markdown(block.text)
-                is ChatContentBlock.Reasoning -> BlockSnapshot.Reasoning(block.text)
+                is ChatContentBlock.Reasoning -> BlockSnapshot.Reasoning(
+                    block.text, block.durationMillis, interrupted = block.interrupted || block.startedAt != null,
+                )
                 is ChatContentBlock.Data -> BlockSnapshot.Data(block.component.toSnapshot())
+                is ChatToolActivity -> BlockSnapshot.Tool(ToolSnapshot(block))
             }
         },
-        reply.status.name, reply.error?.name, reply.httpStatus, reply.finishReason, reply.tools.map(::ToolSnapshot),
+        reply.status.name, reply.error?.name, reply.httpStatus, reply.finishReason,
+        attempt = reply.attempt,
     ),
 )
 
@@ -36,11 +40,15 @@ internal fun decodeReply(encoded: String): ChatReply {
     val stored = historyJson.decodeFromString<ReplySnapshot>(encoded)
     val status = ChatReplyStatus.valueOf(stored.status)
     return ChatReply(
-        blocks = stored.blocks.map { block ->
+        // 旧快照未记录工具插入点，按旧界面的顺序恢复在回复正文前。
+        blocks = stored.tools.map(ToolSnapshot::toActivity) + stored.blocks.map { block ->
             when (block) {
                 is BlockSnapshot.Markdown -> ChatContentBlock.Markdown(block.text)
-                is BlockSnapshot.Reasoning -> ChatContentBlock.Reasoning(block.text)
+                is BlockSnapshot.Reasoning -> ChatContentBlock.Reasoning(
+                    block.text, durationMillis = block.durationMillis, interrupted = block.interrupted,
+                )
                 is BlockSnapshot.Data -> ChatContentBlock.Data(block.component.toComponent())
+                is BlockSnapshot.Tool -> block.activity.toActivity()
             }
         },
         status = when (status) {
@@ -50,7 +58,7 @@ internal fun decodeReply(encoded: String): ChatReply {
         error = stored.error?.let(ChatError::valueOf),
         httpStatus = stored.httpStatus,
         finishReason = stored.finishReason,
-        tools = stored.tools.map(ToolSnapshot::toActivity),
+        attempt = stored.attempt,
     )
 }
 
@@ -73,6 +81,7 @@ private data class ReplySnapshot(
     val httpStatus: Int? = null,
     val finishReason: String? = null,
     val tools: List<ToolSnapshot> = emptyList(),
+    val attempt: Int = 0,
 )
 
 @Serializable
@@ -83,11 +92,19 @@ private sealed interface BlockSnapshot {
 
     @Serializable
     @SerialName("reasoning")
-    data class Reasoning(val text: String) : BlockSnapshot
+    data class Reasoning(
+        val text: String,
+        val durationMillis: Long? = null,
+        val interrupted: Boolean = false,
+    ) : BlockSnapshot
 
     @Serializable
     @SerialName("data")
     data class Data(val component: ComponentSnapshot) : BlockSnapshot
+
+    @Serializable
+    @SerialName("tool")
+    data class Tool(val activity: ToolSnapshot) : BlockSnapshot
 }
 
 @Serializable

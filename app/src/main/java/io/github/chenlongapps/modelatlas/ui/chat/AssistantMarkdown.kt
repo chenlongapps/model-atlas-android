@@ -41,6 +41,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,14 +85,17 @@ import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.html.HtmlGenerator
 
 @Composable
-internal fun AssistantMarkdown(text: String, streaming: Boolean, modifier: Modifier = Modifier) {
+internal fun AssistantMarkdown(text: String, streaming: Boolean, modifier: Modifier = Modifier, secondary: Boolean = false) {
     val markdown by rememberAssistantMarkdown(text, streaming)
     // 历史项重新入屏时等后台解析；仅保存高度，避免零高度把长回复内的阅读偏移截断。
     var measuredHeight by rememberSaveable { mutableIntStateOf(0) }
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     // 对话正文比通用正文更紧凑，仍随系统字号缩放。
-    val body = type.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp)
+    val foreground = if (secondary) scheme.onSurfaceVariant else scheme.onSurface
+    val body = if (secondary) type.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp)
+        else type.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp)
+    val heading = body.copy(fontSize = if (secondary) 14.sp else body.fontSize, fontWeight = FontWeight.SemiBold)
     val uriHandler = LocalUriHandler.current
     val safeUriHandler = remember(uriHandler) { assistantUriHandler(uriHandler) }
     val highlightCode = !streaming
@@ -125,26 +129,28 @@ internal fun AssistantMarkdown(text: String, streaming: Boolean, modifier: Modif
                 state = markdown,
                 modifier = Modifier.fillMaxWidth(),
                 colors = markdownColor(
-                    text = scheme.onSurface,
+                    text = foreground,
                     codeBackground = scheme.surfaceContainerLow,
                     inlineCodeBackground = scheme.surfaceContainerHigh,
                     dividerColor = scheme.outlineVariant,
                     tableBackground = scheme.surfaceContainerLow,
                 ),
                 typography = markdownTypography(
-                    h1 = type.titleMedium,
-                    h2 = type.titleSmall,
-                    h3 = body.copy(fontWeight = FontWeight.SemiBold),
-                    h4 = type.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    h5 = type.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    h6 = type.bodyMedium.copy(fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariant),
+                    h1 = if (secondary) heading else type.titleMedium,
+                    h2 = if (secondary) heading else type.titleSmall,
+                    h3 = heading,
+                    h4 = if (secondary) heading else type.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    h5 = if (secondary) heading else type.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    h6 = if (secondary) heading else type.bodyMedium.copy(fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariant),
                     text = body,
                     paragraph = body,
                     ordered = body,
                     bullet = body,
                     list = body,
-                    quote = body.copy(color = scheme.outline),
-                    table = type.bodyMedium,
+                    quote = body.copy(color = if (secondary) foreground else scheme.outline),
+                    table = if (secondary) body else type.bodyMedium,
+                    code = (if (secondary) body else type.bodyMedium).copy(fontFamily = FontFamily.Monospace),
+                    alertTitle = (if (secondary) heading else type.bodyLarge).copy(fontWeight = FontWeight.Bold),
                     textLink = TextLinkStyles(
                         style = SpanStyle(color = scheme.primary, textDecoration = TextDecoration.Underline),
                     ),
@@ -184,7 +190,9 @@ internal fun AssistantMarkdown(text: String, streaming: Boolean, modifier: Modif
                         }
                     }
                 },
-                error = { Text(text, modifier = it.onSizeChanged { size -> measuredHeight = size.height }, style = body) },
+                error = {
+                    Text(text, modifier = it.onSizeChanged { size -> measuredHeight = size.height }, style = body, color = foreground)
+                },
             )
         }
     }

@@ -26,7 +26,16 @@
     <string name="chat_history_unpin">取消置顶</string>
     <string name="chat_history_delete">删除</string>
     <string name="chat_history_delete_confirm">删除此会话？</string>
-    <string name="chat_reasoning">推理过程</string>
+    <string name="chat_reasoning_working">正在思考…</string>
+    <string name="chat_reasoning_complete">已完成思考</string>
+    <string name="chat_reasoning_under_second">已思考不到 1 秒</string>
+    <string name="chat_reasoning_completed_in">已思考 %1$s</string>
+    <string name="chat_reasoning_interrupted">思考已中断</string>
+    <string name="chat_reasoning_expand">展开思考内容</string>
+    <string name="chat_reasoning_collapse">收起思考内容</string>
+    <plurals name="chat_reasoning_seconds">
+        <item quantity="other">%d 秒</item>
+    </plurals>
     <string name="chat_reasoning_expanded">已展开</string>
     <string name="chat_reasoning_collapsed">已收起</string>
     <string name="chat_config_title">会话配置</string>
@@ -94,14 +103,21 @@
     <string name="chat_data_run_conditions">评测条件</string>
     <string name="chat_data_test_score">虚构测试数据</string>
     <string name="chat_data_base_prices">API 基础价格</string>
-    <string name="chat_tool_status">%1$s · %2$s</string>
-    <string name="chat_tool_group_title">目录查询 · %1$d 项</string>
-    <string name="chat_tool_group_complete">已完成</string>
-    <string name="chat_tool_group_partial">部分完成</string>
-    <string name="chat_tool_group_results">共返回 %1$d 个结果</string>
+    <string name="chat_activity_meta">%1$s · %2$s</string>
+    <string name="chat_tool_searching">正在搜索本地模型…</string>
+    <string name="chat_tool_detail_loading">正在查询模型详情…</string>
+    <string name="chat_tool_scores_loading">正在查询评测成绩…</string>
+    <string name="chat_tool_ranking_loading">正在查询评测榜单…</string>
+    <string name="chat_tool_prices_loading">正在查询服务商价格…</string>
+    <string name="chat_tool_catalog_loading">正在查询模型目录…</string>
+    <plurals name="chat_tool_call_count">
+        <item quantity="other">%d 次调用</item>
+    </plurals>
     <string name="chat_tool_running">查询中</string>
     <string name="chat_tool_succeeded">查询完成</string>
-    <string name="chat_tool_matches">返回 %1$d 个结果</string>
+    <plurals name="chat_tool_matches">
+        <item quantity="other">返回 %d 个结果</item>
+    </plurals>
     <string name="chat_tool_failed">查询失败</string>
     <string name="chat_tool_cancelled">已取消</string>
     <string name="chat_tool_expand">展开查询摘要</string>
@@ -117,18 +133,38 @@
     <string name="chat_tool_arg_query">搜索词</string>
     <string name="chat_tool_arg_lab">研发机构标识</string>
     <string name="chat_tool_arg_weights">开放权重</string>
+    <string name="chat_tool_arg_release_from">发布日期起</string>
+    <string name="chat_tool_arg_release_to">发布日期止</string>
     <string name="chat_tool_arg_context">最小上下文</string>
     <string name="chat_tool_arg_output">最小输出</string>
     <string name="chat_tool_arg_inputs">输入模态</string>
     <string name="chat_tool_arg_outputs">输出模态</string>
     <string name="chat_tool_arg_limit">最多返回</string>
-    <string name="chat_tool_arg_cursor">续页</string>
     <string name="chat_tool_arg_benchmark">评测</string>
     <string name="chat_tool_arg_category">评测类别</string>
     <string name="chat_tool_arg_provider">服务商 ID</string>
     <string name="chat_tool_arg_generic">查询条件</string>
-    <string name="chat_tool_arg_provided">已指定</string>
     <string name="chat_tool_arg_true">是</string>
     <string name="chat_tool_arg_false">否</string>
     <string name="chat_tool_arg_empty">无</string>
+    <string name="chat_process_expand">展开执行过程</string>
+    <string name="chat_process_collapse">收起执行过程</string>
+    <string name="chat_process_analyzing">正在分析查询结果…</string>
+    <string name="chat_process_waiting">正在等待模型回复…</string>
+    <string name="chat_process_failed">执行遇到错误</string>
+    <string name="chat_process_interrupted">执行已中断</string>
+    <plurals name="chat_process_tools">
+        <item quantity="other">%d 次工具调用</item>
+    </plurals>
+    <plurals name="chat_process_tools_executed">
+        <item quantity="other">已执行 %d 次工具调用</item>
+    </plurals>
+    <string name="chat_reasoning_step">思考</string>
+    <string name="chat_reasoning_duration_short">不到 1 秒</string>
+    <string name="chat_tool_display">展示原生数据</string>
+    <string name="chat_tool_display_loading">正在展示原生数据…</string>
+    <string name="chat_tool_arg_component">组件类型</string>
+    <string name="chat_tool_group_failed">部分查询失败</string>
+    <string name="chat_tool_group_cancelled">部分查询已取消</string>
+    <string name="chat_tool_result_preview">结果包括 %1$s</string>
 </resources>

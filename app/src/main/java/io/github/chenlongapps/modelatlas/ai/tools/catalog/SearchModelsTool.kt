@@ -35,11 +35,11 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
         Results include release_date at its reported precision, or null if unknown. Use a returned canonical ID to query details.
     """.trimIndent()
     override val parameters = mapOf(
-        "query" to ToolParameter.text("Model name or canonical ID. Each whitespace-separated term must match.", 160),
-        "lab" to ToolParameter.text("Exact lab identifier (canonical ID prefix), e.g. deepseek.", 120),
+        "query" to ToolParameter.text("Model name or canonical ID. Each whitespace-separated term must match.", 160, showValue = true),
+        "lab" to ToolParameter.text("Exact lab identifier (canonical ID prefix), e.g. deepseek.", 120, showValue = true),
         "open_weights" to ToolParameter.boolean("Reported open weights status. Omit to include unknown status."),
-        "release_date_from" to ToolParameter.text("Inclusive earliest release date (YYYY-MM-DD). Omit for no lower bound.", 10),
-        "release_date_to" to ToolParameter.text("Inclusive latest release date (YYYY-MM-DD). Omit for no upper bound.", 10),
+        "release_date_from" to ToolParameter.text("Inclusive earliest release date (YYYY-MM-DD). Omit for no lower bound.", 10, showValue = true),
+        "release_date_to" to ToolParameter.text("Inclusive latest release date (YYYY-MM-DD). Omit for no upper bound.", 10, showValue = true),
         "min_context" to ToolParameter.integer("Inclusive minimum context length in tokens.", 0, Long.MAX_VALUE),
         "min_output" to ToolParameter.integer("Inclusive minimum output length in tokens.", 0, Long.MAX_VALUE),
         "input_modalities" to ToolParameter.choices("All required input modality categories.", knownModalityCategories),

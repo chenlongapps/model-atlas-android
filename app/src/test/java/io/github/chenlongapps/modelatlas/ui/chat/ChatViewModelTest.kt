@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelStore
 import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
 import io.github.chenlongapps.modelatlas.ai.ChatError
 import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
+import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
 import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
 import io.github.chenlongapps.modelatlas.ai.LlmChunk
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
@@ -133,39 +134,51 @@ class ChatViewModelTest {
         val catalog = FakeToolCatalog()
         val vm = create(executor = catalogExecutor(catalog))
         send(vm)
+        client.channel.send(LlmChunk(reasoning = "先检查目录"))
+        client.channel.send(LlmChunk(content = "查询前言"))
         client.call(LlmToolCall("query", "search_models", """{"limit":1}"""))
         runCurrent()
+        val prefix = reply(vm).blocks
+        val reasoning = prefix[0] as ChatContentBlock.Reasoning
+        assertEquals("先检查目录", reasoning.text)
+        assertNull(reasoning.startedAt)
+        assertNotNull(reasoning.durationMillis)
+        assertEquals(ChatContentBlock.Markdown("查询前言"), prefix[1])
+        assertEquals("query", (prefix[2] as ChatToolActivity).callId)
         val dataRef = Json.parseToJsonElement(client.requests.last().messages.last().content!!)
             .jsonObject.getValue("data_ref").jsonPrimitive.content
         val show = LlmToolCall("show", "show_data", """{"component_type":"model_list","data_refs":["$dataRef"]}""")
         client.delta("引言")
         client.channel.send(LlmChunk(finishReason = "tool_calls", toolCalls = listOf(show)))
         runCurrent()
-        assertEquals(listOf(ChatContentBlock.Markdown("引言")), reply(vm).blocks)
+        assertEquals(prefix + ChatContentBlock.Markdown("引言"), reply(vm).blocks)
         client.finish()
         runCurrent()
         val firstBlocks = reply(vm).blocks
-        assertEquals(2, firstBlocks.size)
-        assertTrue(firstBlocks.last() is ChatContentBlock.Data)
-        client.delta("中间")
+        assertEquals(6, firstBlocks.size)
+        assertEquals(show, (firstBlocks[4] as ChatToolActivity).call)
+        assertTrue(firstBlocks[5] is ChatContentBlock.Data)
+        client.channel.send(LlmChunk(reasoning = "比较结果", content = "中间"))
         client.call(show.copy(id = "show-again"))
         runCurrent()
         val secondBlocks = reply(vm).blocks
-        assertEquals(ChatContentBlock.Markdown("中间"), secondBlocks[2])
-        assertTrue(secondBlocks[3] is ChatContentBlock.Data)
-        assertSame(firstBlocks[1], secondBlocks[1])
+        assertEquals(ChatContentBlock.Reasoning("比较结果"), secondBlocks[6])
+        assertEquals(ChatContentBlock.Markdown("中间"), secondBlocks[7])
+        assertTrue(secondBlocks[9] is ChatContentBlock.Data)
+        assertSame(firstBlocks[5], secondBlocks[5])
         client.delta("结尾")
         runCurrent()
         assertEquals(ChatContentBlock.Markdown("结尾"), reply(vm).blocks.last())
-        assertSame(secondBlocks[3], reply(vm).blocks[3])
-        assertEquals(listOf("query"), reply(vm).tools.filter { it.visible }.map { it.callId })
-        assertEquals(listOf("query", "show", "show-again"), reply(vm).tools.map { it.callId })
-        assertEquals(show, reply(vm).tools[1].call)
-        assertTrue(reply(vm).tools.first().resultContent.orEmpty().contains(dataRef))
+        assertSame(secondBlocks[9], reply(vm).blocks[9])
+        val tools = reply(vm).blocks.filterIsInstance<ChatToolActivity>()
+        assertEquals(listOf("query"), tools.filter { it.visible }.map { it.callId })
+        assertEquals(listOf("query", "show", "show-again"), tools.map { it.callId })
+        assertEquals(show, tools[1].call)
+        assertTrue(tools.first().resultContent.orEmpty().contains(dataRef))
         assertEquals(1, catalog.searches)
 
         vm.stop(); runCurrent()
-        assertEquals(5, reply(vm).blocks.size)
+        assertEquals(11, reply(vm).blocks.size)
         assertEquals(ChatReplyStatus.STOPPED, reply(vm).status)
         vm.retry(); runCurrent()
         assertTrue(reply(vm).blocks.isEmpty())
@@ -175,7 +188,8 @@ class ChatViewModelTest {
         client.delta("文字回退")
         client.finish()
         runCurrent()
-        assertEquals(listOf(ChatContentBlock.Markdown("文字回退")), reply(vm).blocks)
+        assertEquals(ChatToolStatus.FAILED, reply(vm).blocks.filterIsInstance<ChatToolActivity>().single().status)
+        assertEquals("文字回退", reply(vm).text)
         assertEquals(1, vm.uiState.value.turns.size)
     }
 
@@ -195,16 +209,16 @@ class ChatViewModelTest {
         )))
         client.finish()
         runCurrent()
-        assertEquals(listOf("search", "detail", "another-search"), reply(vm).tools.map { it.callId })
+        assertEquals(listOf("search", "detail", "another-search"), reply(vm).blocks.filterIsInstance<ChatToolActivity>().map { it.callId })
         assertEquals(listOf(ChatToolStatus.RUNNING, ChatToolStatus.SUCCEEDED, ChatToolStatus.RUNNING),
-            reply(vm).tools.map { it.status })
+            reply(vm).blocks.filterIsInstance<ChatToolActivity>().map { it.status })
 
         vm.stop()
         runCurrent()
         assertTrue(cancelled.isCompleted)
         assertEquals(ChatReplyStatus.STOPPED, reply(vm).status)
         assertEquals(listOf(ChatToolStatus.CANCELLED, ChatToolStatus.SUCCEEDED, ChatToolStatus.CANCELLED),
-            reply(vm).tools.map { it.status })
+            reply(vm).blocks.filterIsInstance<ChatToolActivity>().map { it.status })
         assertEquals(1, client.requests.size)
     }
 
@@ -256,12 +270,17 @@ class ChatViewModelTest {
     @Test fun cancellationRetainsPartialTextAndReleasesCollectorBeforeNextSend() = runTest {
         val vm = create(); send(vm)
         client.delta("部分"); runCurrent()
+        client.channel.send(LlmChunk(reasoning = "进一步核对")); runCurrent()
         vm.stop(); advanceUntilIdle()
         assertEquals(0, client.active)
         assertEquals(1, client.released)
         assertEquals(ChatReplyStatus.STOPPED, reply(vm).status)
         assertEquals("部分", reply(vm).text)
         assertNull(reply(vm).error)
+        val reasoning = reply(vm).blocks.last() as ChatContentBlock.Reasoning
+        assertTrue(reasoning.interrupted)
+        assertNull(reasoning.startedAt)
+        assertNotNull(reasoning.durationMillis)
         vm.setInput("新问题"); vm.send(); runCurrent()
         assertEquals(listOf(LlmMessage(LlmRole.USER, "新问题")), client.requests.last().messages.drop(1))
         client.finish(); advanceUntilIdle()
@@ -307,8 +326,13 @@ class ChatViewModelTest {
         assertEquals(anchor, recreated.uiState.value.scroll)
         val turns = recreated.uiState.value.turns
         assertEquals(listOf("首条问题\n完整原文", "追问"), turns.map(ChatTurn::user))
-        assertEquals(listOf(ChatContentBlock.Reasoning("推理一、推理二"), ChatContentBlock.Markdown("正文")),
-            turns.first().reply.value.blocks)
+        val blocks = turns.first().reply.value.blocks
+        val reasoning = blocks.first() as ChatContentBlock.Reasoning
+        assertEquals("推理一、推理二", reasoning.text)
+        assertNull(reasoning.startedAt)
+        assertNotNull(reasoning.durationMillis)
+        assertEquals(ChatContentBlock.Markdown("正文"), blocks[1])
+        assertEquals(2, blocks.size)
         assertEquals("第二轮回复", turns.last().reply.value.text)
         assertEquals(2, client.requests.size)
     }

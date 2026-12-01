@@ -10,7 +10,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/** 生成 schema 与校验共用边界。界面只回显固定枚举、整数与布尔值。 */
+/** 生成 schema 与校验共用边界。界面回显固定选项、数字及明确允许的目录文本参数。 */
 internal class ToolParameter private constructor(
     val schema: JsonObject,
     val required: Boolean = false,
@@ -21,12 +21,17 @@ internal class ToolParameter private constructor(
         private val IntegerLiteral = Regex("-?(0|[1-9][0-9]*)")
         private val DataReference = Regex("data_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
-        fun text(description: String, maxLength: Int, required: Boolean = false) = ToolParameter(buildJsonObject {
+        fun text(
+            description: String,
+            maxLength: Int,
+            required: Boolean = false,
+            showValue: Boolean = false,
+        ) = ToolParameter(buildJsonObject {
             put("type", "string")
             put("description", description)
             put("minLength", 1)
             put("maxLength", maxLength)
-        }, required = required) { value ->
+        }, required = required, showValue = showValue) { value ->
             value is JsonPrimitive && value.isString && value.content.length in 1..maxLength &&
                 value.content.isNotBlank() && value.content.none(Char::isISOControl)
         }
@@ -66,7 +71,7 @@ internal class ToolParameter private constructor(
             put("type", "string")
             put("description", description)
             put("enum", buildJsonArray { options.forEach { add(it) } })
-        }, required = true) { value ->
+        }, required = true, showValue = true) { value ->
             value is JsonPrimitive && value.isString && value.content in options
         }
 

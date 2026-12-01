@@ -31,8 +31,9 @@ internal data class ChatExchange(val messages: List<LlmMessage>)
 internal data class ChatCompletion(val exchange: ChatExchange, val finishReason: String?)
 
 internal sealed interface ChatEvent {
-    data class TextDelta(val text: String) : ChatEvent
-    data class ReasoningDelta(val text: String) : ChatEvent
+    data class TextDelta(val text: String, val startsResponse: Boolean = false) : ChatEvent
+    data class ReasoningDelta(val text: String, val completeInChunk: Boolean = false) : ChatEvent
+    data object ReasoningEnded : ChatEvent
     data class DataComponent(val component: AssistantDataComponent) : ChatEvent
     data class ToolStarted(val call: LlmToolCall, val invocation: ToolInvocation, val visible: Boolean = true) : ChatEvent {
         val callId get() = call.id
@@ -82,7 +83,6 @@ internal class ChatOrchestrator @Inject constructor(
         var executions = 0
         var finalAnswerOnly = false
         var answerBytes = 0
-        var hasMarkdown = false
 
         while (true) {
             val request = LlmRequest(
@@ -93,6 +93,7 @@ internal class ChatOrchestrator @Inject constructor(
             val text = StringBuilder()
             var finishReason: String? = null
             var calls = emptyList<LlmToolCall>()
+            var reasoning = false
             client.stream(config, request).collect { chunk ->
                 if (chunk.finishReason != null) finishReason = chunk.finishReason
                 if (chunk.toolCalls.isNotEmpty()) {
@@ -101,15 +102,23 @@ internal class ChatOrchestrator @Inject constructor(
                 }
                 answerBytes += chunk.reasoning.utf8Size() + chunk.content.utf8Size()
                 if (answerBytes > MAX_ANSWER_BYTES) throw ChatLimitReached()
-                if (chunk.reasoning.isNotEmpty()) onEvent(ChatEvent.ReasoningDelta(chunk.reasoning))
+                if (chunk.reasoning.isNotEmpty()) {
+                    val completeInChunk = !reasoning && (chunk.content.isNotEmpty() || chunk.finishReason != null)
+                    reasoning = !completeInChunk
+                    onEvent(ChatEvent.ReasoningDelta(chunk.reasoning, completeInChunk))
+                }
                 if (chunk.content.isNotEmpty()) {
-                    val separator = if (text.isEmpty() && hasMarkdown) "\n\n" else ""
+                    reasoning = false
+                    onEvent(ChatEvent.TextDelta(chunk.content, startsResponse = text.isEmpty()))
                     text.append(chunk.content)
-                    onEvent(ChatEvent.TextDelta(separator + chunk.content))
-                    hasMarkdown = true
+                }
+                if (reasoning && chunk.finishReason != null) {
+                    reasoning = false
+                    onEvent(ChatEvent.ReasoningEnded)
                 }
             }
             coroutineContext.ensureActive()
+            if (reasoning) onEvent(ChatEvent.ReasoningEnded)
             if ((finishReason == "tool_calls") != calls.isNotEmpty()) throw LlmException.Protocol()
             if (calls.isEmpty()) {
                 active.add(LlmMessage(LlmRole.ASSISTANT, text.toString()))
@@ -133,7 +142,6 @@ internal class ChatOrchestrator @Inject constructor(
             calls.zip(results).forEach { (call, result) ->
                 active.addResult(call.id, result)
             }
-            if (results.any { it is ToolResult.Displayed }) hasMarkdown = false
             finalAnswerOnly = rounds >= MAX_TOOL_ROUNDS || executions >= MAX_TOOL_EXECUTIONS
         }
     }

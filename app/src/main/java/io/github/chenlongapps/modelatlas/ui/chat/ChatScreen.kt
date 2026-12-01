@@ -67,7 +67,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -92,7 +91,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -109,7 +107,7 @@ import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
 import io.github.chenlongapps.modelatlas.ai.ChatError
 import io.github.chenlongapps.modelatlas.ai.ChatReply
 import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
-import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
+import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
 import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
 import io.github.chenlongapps.modelatlas.ui.components.glass.GlassStyle
 import io.github.chenlongapps.modelatlas.ui.components.glass.captureGlassBackdrop
@@ -605,41 +603,19 @@ private fun ChatTurnContent(
     onOpenModel: ((String) -> Unit)?,
 ) {
     val reply by turn.reply.collectAsStateWithLifecycle()
-    val visibleTools = reply.tools.filter { it.visible }
     val showRetry = canRetry && (reply.status == ChatReplyStatus.FAILED || reply.status == ChatReplyStatus.STOPPED)
     Column(Modifier.fillMaxWidth().testTag("chat-turn-${turn.id}"), verticalArrangement = Arrangement.spacedBy(chatTurnSpacing)) {
         UserMessage(turn)
         Column(verticalArrangement = Arrangement.spacedBy(chatSectionSpacing)) {
-            if (visibleTools.isNotEmpty()) {
-                ChatToolGroup(
-                    turn.id, visibleTools, enabled = interactive,
-                    modifier = Modifier.testTag("chat-tool-group-${turn.id}"),
-                )
+            key(reply.attempt) {
+                ChatReplyBlocks(turn.id, reply, interactive, onOpenModel)
             }
-            val blocks = reply.blocks
-            if (blocks.isNotEmpty()) {
-                Column(Modifier.testTag("chat-reply-${turn.id}"), verticalArrangement = Arrangement.spacedBy(chatTurnSpacing)) {
-                    blocks.forEachIndexed { index, block ->
-                        // 位置只追加；将组件与仍在增长的 Markdown 隔离。
-                        key(index) {
-                            when (block) {
-                                is ChatContentBlock.Markdown -> AssistantMarkdown(
-                                    block.text, streaming = index == blocks.lastIndex && reply.status == ChatReplyStatus.STREAMING,
-                                )
-                                is ChatContentBlock.Data -> AssistantDataRenderer(block.component, onOpenModel)
-                                is ChatContentBlock.Reasoning -> ChatReasoning(
-                                    block.text, streaming = index == blocks.lastIndex && reply.status == ChatReplyStatus.STREAMING,
-                                    enabled = interactive,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            val toolRunning = visibleTools.lastOrNull()?.status == ChatToolStatus.RUNNING
             val showPlainChat = showRetry && catalogToolsEnabled && reply.error == ChatError.TOOLS_UNSUPPORTED
-            if (!toolRunning && reply.status != ChatReplyStatus.STREAMING &&
-                (reply.status != ChatReplyStatus.COMPLETE || blocks.none { it !is ChatContentBlock.Reasoning })
+            if (reply.status != ChatReplyStatus.STREAMING &&
+                (reply.status != ChatReplyStatus.COMPLETE || reply.blocks.none { block ->
+                    block is ChatContentBlock.Markdown || block is ChatContentBlock.Data ||
+                        block is ChatContentBlock.Reasoning && block.text.isNotBlank()
+                })
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ChatReplyStatusNotice(reply, catalogToolsEnabled)
@@ -660,22 +636,38 @@ private fun ChatTurnContent(
 }
 
 @Composable
-private fun ChatReasoning(text: String, streaming: Boolean, enabled: Boolean) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val state = stringResource(if (expanded) R.string.chat_reasoning_expanded else R.string.chat_reasoning_collapsed)
-    Column {
-        TextButton(
-            enabled = enabled,
-            onClick = { expanded = !expanded },
-            modifier = Modifier.semantics { stateDescription = state }.testTag("chat-reasoning"),
-        ) {
-            Text(stringResource(R.string.chat_reasoning))
-            Icon(
-                painterResource(R.drawable.ic_expand_more), null,
-                modifier = Modifier.size(18.dp).rotate(if (expanded) 180f else 0f),
-            )
+private fun ChatReplyBlocks(
+    turnId: Long,
+    reply: ChatReply,
+    interactive: Boolean,
+    onOpenModel: ((String) -> Unit)?,
+) {
+    val blocks = reply.blocks
+    if (blocks.isEmpty()) return
+    Column(Modifier.testTag("chat-reply-$turnId"), verticalArrangement = Arrangement.spacedBy(chatTurnSpacing)) {
+        var index = 0
+        while (index < blocks.size) {
+            val start = index++
+            key(start) {
+                when (val block = blocks[start]) {
+                    is ChatContentBlock.Markdown -> AssistantMarkdown(
+                        block.text,
+                        streaming = start == blocks.lastIndex && reply.status == ChatReplyStatus.STREAMING,
+                    )
+                    is ChatContentBlock.Data -> AssistantDataRenderer(block.component, onOpenModel)
+                    is ChatContentBlock.Reasoning, is ChatToolActivity -> {
+                        while (index < blocks.size && blocks[index].isExecutionStep) index++
+                        ChatExecutionProcess(
+                            turnId = turnId,
+                            start = start,
+                            blocks = blocks.subList(start, index),
+                            tailStatus = reply.status.takeIf { index == blocks.size },
+                            enabled = interactive,
+                        )
+                    }
+                }
+            }
         }
-        if (expanded) AssistantMarkdown(text, streaming = streaming)
     }
 }
 

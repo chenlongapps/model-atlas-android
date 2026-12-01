@@ -220,6 +220,29 @@ class OpenAiCompatibleClientTest {
         }
     }
 
+    @Test fun streamsProviderReasoningSummaryAndIgnoresEncryptedOrDuplicateDetails() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(sseResponse(
+                """
+                data: {"choices":[{"index":0,"delta":{"reasoning_details":[{"type":"reasoning.summary","summary":"Summary"}]}}]}
+
+                data: {"choices":[{"index":0,"delta":{"reasoning_details":[{"type":"reasoning.encrypted","data":"hidden"}]}}]}
+
+                data: {"choices":[{"index":0,"delta":{"reasoning":" continues","reasoning_details":[{"type":"reasoning.text","text":" continues"}]}}]}
+
+                data: {"choices":[{"index":0,"delta":{"content":"Answer"},"finish_reason":"stop"}]}
+
+                data: [DONE]
+
+                """.trimIndent() + "\n",
+            ))
+            server.start()
+            val chunks = client().stream(config(server), request).toList()
+            assertEquals(listOf("Summary", " continues", ""), chunks.map { it.reasoning })
+            assertEquals("Answer", chunks.last().content)
+        }
+    }
+
     @Test fun streamIsColdAndEachCollectionIsAnIndependentRequest() = runBlocking {
         MockWebServer().use { server ->
             repeat(2) { server.enqueue(sseResponse(event("hello") + "data: [DONE]\n\n")) }

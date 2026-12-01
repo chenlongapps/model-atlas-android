@@ -27,6 +27,7 @@ import io.github.chenlongapps.modelatlas.ai.ChatReply
 import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
 import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
 import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
+import kotlin.time.TimeSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -102,10 +103,17 @@ class ChatHistoryCodecTest {
             status = ChatToolStatus.FAILED,
             error = ToolError.NOT_FOUND,
         )
-        val reply = ChatReply("Partial", ChatReplyStatus.STREAMING, tools = listOf(completedTool, pendingTool, failedTool))
+        val reasoning = ChatContentBlock.Reasoning("First stage", durationMillis = 3456)
+        val pendingReasoning = ChatContentBlock.Reasoning("Still streaming", startedAt = TimeSource.Monotonic.markNow())
+        val reply = ChatReply(listOf(
+            reasoning, completedTool, ChatContentBlock.Markdown("Partial"), failedTool, pendingTool, pendingReasoning,
+        ), ChatReplyStatus.STREAMING, attempt = 2)
         assertEquals(
-            reply.copy(status = ChatReplyStatus.STOPPED,
-                tools = listOf(completedTool, pendingTool.copy(status = ChatToolStatus.CANCELLED), failedTool)),
+            ChatReply(listOf(
+                reasoning, completedTool, ChatContentBlock.Markdown("Partial"), failedTool,
+                pendingTool.copy(status = ChatToolStatus.CANCELLED),
+                pendingReasoning.copy(startedAt = null, interrupted = true),
+            ), ChatReplyStatus.STOPPED, attempt = 2),
             decodeReply(encodeReply(reply)),
         )
         val exchange = ChatExchange(listOf(
@@ -116,8 +124,27 @@ class ChatHistoryCodecTest {
         assertEquals(exchange, decodeExchange(encodeExchange(exchange)))
         assertNull(decodeExchange("[]"))
         assertNull(decodeExchange("invalid JSON"))
-        assertEquals(rawResult, decodeReply(encodeReply(reply)).tools.first().resultContent)
+        assertEquals(rawResult, decodeReply(encodeReply(reply)).blocks.filterIsInstance<ChatToolActivity>().first().resultContent)
         val failed = ChatReply(status = ChatReplyStatus.FAILED, error = ChatError.HTTP, httpStatus = 429)
         assertEquals(failed, decodeReply(encodeReply(failed)))
+    }
+
+    @Test fun priorSnapshotsRestoreToolsBeforeContentAndKeepMissingDurationUnknown() {
+        val previousJson = """
+            {"blocks":[{"type":"reasoning","text":"Thinking"},{"type":"markdown","text":"Answer"}],
+             "status":"STREAMING","tools":[
+                {"callId":"a","name":"search_models","argumentSummaries":[],"status":"SUCCEEDED","count":3},
+                {"callId":"b","name":"get_model_detail","argumentSummaries":[],"status":"RUNNING"}
+             ]}
+        """.trimIndent()
+        val reply = decodeReply(previousJson)
+        assertEquals(ChatReplyStatus.STOPPED, reply.status)
+        assertEquals(listOf(
+            ChatToolActivity("a", ToolInvocation("search_models"), ChatToolStatus.SUCCEEDED, count = 3),
+            ChatToolActivity("b", ToolInvocation("get_model_detail"), ChatToolStatus.CANCELLED),
+            ChatContentBlock.Reasoning("Thinking"),
+            ChatContentBlock.Markdown("Answer"),
+        ), reply.blocks)
+        assertEquals(reply, decodeReply(encodeReply(reply)))
     }
 }

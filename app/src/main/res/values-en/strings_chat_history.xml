@@ -27,7 +27,4 @@
     <string name="chat_history_unpin">Unpin</string>
     <string name="chat_history_delete">Delete</string>
     <string name="chat_history_delete_confirm">Delete this conversation?</string>
-    <string name="chat_reasoning">Reasoning</string>
-    <string name="chat_reasoning_expanded">Expanded</string>
-    <string name="chat_reasoning_collapsed">Collapsed</string>
 </resources>

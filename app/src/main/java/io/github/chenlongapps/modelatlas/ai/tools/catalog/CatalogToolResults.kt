@@ -22,9 +22,9 @@ private const val REFERENCE_OVERHEAD_BYTES = 128
 private const val CURSOR_PLACEHOLDER = "page_00000000-0000-0000-0000-000000000000"
 
 internal val canonicalModelIdParameter = ToolParameter.text(
-    "Exact canonical model ID from search_models or get_benchmark_ranking.", 256, required = true,
+    "Exact canonical model ID from search_models or get_benchmark_ranking.", 256, required = true, showValue = true,
 )
-internal val benchmarkParameter = ToolParameter.text("Benchmark definition ID or full benchmark name.", 256)
+internal val benchmarkParameter = ToolParameter.text("Benchmark definition ID or full benchmark name.", 256, showValue = true)
 internal val catalogPageParameters = mapOf(
     "limit" to ToolParameter.integer(
         "Maximum rows on this page. Defaults to $DEFAULT_LIMIT; large rows may reduce the page size.",

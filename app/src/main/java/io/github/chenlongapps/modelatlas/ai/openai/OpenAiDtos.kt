@@ -9,6 +9,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmUsage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -44,9 +45,19 @@ internal data class MessageDto(
     @SerialName("tool_call_id") val toolCallId: String? = null,
     @SerialName("reasoning_content") val reasoningContent: JsonElement? = null,
     val reasoning: JsonElement? = null,
+    @SerialName("reasoning_details") val reasoningDetails: JsonElement? = null,
 ) {
     val visibleReasoning: String
-        get() = reasoningContent.stringValue()?.takeIf { it.isNotEmpty() } ?: reasoning.stringValue().orEmpty()
+        get() = reasoningContent.stringValue()?.takeIf { it.isNotEmpty() }
+            ?: reasoning.stringValue()?.takeIf { it.isNotEmpty() }
+            ?: (reasoningDetails as? JsonArray).orEmpty().joinToString("") { detail ->
+                val fields = detail as? JsonObject
+                when (fields?.get("type").stringValue()) {
+                    "reasoning.summary" -> fields?.get("summary").stringValue().orEmpty()
+                    "reasoning.text" -> fields?.get("text").stringValue().orEmpty()
+                    else -> ""
+                }
+            }
 
     companion object {
         fun from(message: LlmMessage) = MessageDto(

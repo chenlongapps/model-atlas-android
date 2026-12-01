@@ -21,7 +21,7 @@ internal class GetModelPricesTool @Inject constructor(private val repository: Mo
     override val description = "Get local Models.dev prices per explicitly linked provider offering in USD per million tokens. Includes base prices, tier conditions, and mode prices where provided."
     override val parameters = mapOf(
         "id" to canonicalModelIdParameter,
-        "provider_id" to ToolParameter.text("Exact provider ID. Omit to include all linked providers.", 120),
+        "provider_id" to ToolParameter.text("Exact provider ID. Omit to include all linked providers.", 120, showValue = true),
     ) + catalogPageParameters
 
     override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {

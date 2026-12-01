@@ -30,8 +30,13 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
 import io.github.chenlongapps.modelatlas.ai.ChatReply
 import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
+import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
+import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
 import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
 import io.github.chenlongapps.modelatlas.ai.history.ChatSessionSummary
+import io.github.chenlongapps.modelatlas.ai.history.decodeReply
+import io.github.chenlongapps.modelatlas.ai.history.encodeReply
+import io.github.chenlongapps.modelatlas.ai.tools.ToolInvocation
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import java.time.LocalDate
 import java.time.ZoneId
@@ -63,12 +68,17 @@ class ChatHistoryScreenTest {
                 session("pinned", "Important question", today.minusDays(30), pinned = true),
             ),
         ))
-        val restored = ChatTurn(1, "Previous question").also {
-            it.update(ChatReply(
-                blocks = listOf(ChatContentBlock.Reasoning("Restored reasoning"), ChatContentBlock.Markdown("Restored answer")),
-                status = ChatReplyStatus.COMPLETE,
-            ))
-        }
+        val tool = ChatToolActivity("search", ToolInvocation("search_models"), ChatToolStatus.SUCCEEDED, count = 2)
+        val reply = ChatReply(
+            blocks = listOf(
+                ChatContentBlock.Reasoning("Restored reasoning"),
+                tool,
+                ChatContentBlock.Markdown("Restored answer"),
+                tool.copy(callId = "later"),
+            ),
+            status = ChatReplyStatus.COMPLETE,
+        )
+        val restored = ChatTurn(1, "Previous question").also { it.update(decodeReply(encodeReply(reply))) }
         compose.setContent {
             ModelAtlasTheme(darkTheme = true, dynamicColor = false) {
                 ChatScreen(state, onSelectConversation = { id ->
@@ -90,7 +100,12 @@ class ChatHistoryScreenTest {
         assertEquals("yesterday", state.conversationId)
         compose.onNodeWithText("Restored answer").assertIsDisplayed()
         compose.onNodeWithText("Restored reasoning").assertDoesNotExist()
-        compose.onNodeWithTag("chat-reasoning").performClick()
+        compose.onNodeWithTag("chat-process-1-3").assertIsDisplayed()
+        compose.onNodeWithTag("chat-tool-group-1-1").assertDoesNotExist()
+        compose.onNodeWithTag("chat-process-1-0").performClick()
+        compose.onNodeWithTag("chat-tool-group-1-1").assertIsDisplayed()
+        compose.onNodeWithTag("chat-tool-group-1-3").assertDoesNotExist()
+        compose.onNodeWithTag("chat-reasoning-1-0").performClick()
         compose.onNodeWithText("Restored reasoning").assertIsDisplayed()
     }
 

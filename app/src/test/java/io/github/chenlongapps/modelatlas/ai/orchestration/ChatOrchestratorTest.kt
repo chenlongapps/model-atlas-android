@@ -323,6 +323,8 @@ class ChatOrchestratorTest {
         val completion = createOrchestrator(client).generate(config, emptyList(), "q", true) { events += it }
         assertEquals(listOf("checking the catalog", "comparing the results"),
             events.filterIsInstance<ChatEvent.ReasoningDelta>().map { it.text })
+        assertEquals(listOf(false, true), events.filterIsInstance<ChatEvent.ReasoningDelta>().map { it.completeInChunk })
+        assertTrue(events.indexOf(ChatEvent.ReasoningEnded) in 1 until events.indexOfFirst { it is ChatEvent.ToolStarted })
         assertEquals("answer", (events.last() as ChatEvent.TextDelta).text)
         assertTrue(client.requests.last().messages.none { it.content.orEmpty().contains("checking the catalog") })
         assertEquals("answer", completion.exchange.messages.last().content)
