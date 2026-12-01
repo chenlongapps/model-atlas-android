@@ -105,6 +105,7 @@ import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkLeaderboardRoute
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkLeaderboardScreen
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkUiState
 import io.github.chenlongapps.modelatlas.ui.debug.DebugFeature
+import io.github.chenlongapps.modelatlas.ui.chat.AssistantModelSelection
 import io.github.chenlongapps.modelatlas.ui.chat.ChatRoute
 import io.github.chenlongapps.modelatlas.ui.chat.ChatScreen
 import io.github.chenlongapps.modelatlas.ui.chat.ChatUiState
@@ -205,7 +206,7 @@ internal fun ModelAtlasScaffold(
     appearanceContent: @Composable (onBack: () -> Unit) -> Unit = { onBack ->
         AppearanceScreen(AppearanceUiState(isLoading = false, startupComplete = true), onBack)
     },
-    chatContent: @Composable (Dp, Boolean, () -> Unit, (String) -> Unit) -> Unit = { padding, visible, onBack, onOpenModel ->
+    chatContent: @Composable (Dp, Boolean, () -> Unit, (AssistantModelSelection) -> Unit) -> Unit = { padding, visible, onBack, onOpenModel ->
         ChatScreen(ChatUiState(), bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, onOpenModel = onOpenModel)
     },
     assistantDetailContent: @Composable (modelId: String, onBack: () -> Unit) -> Unit = detailContent,

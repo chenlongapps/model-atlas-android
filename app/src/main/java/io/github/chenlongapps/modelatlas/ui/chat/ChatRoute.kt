@@ -1,7 +1,6 @@
 package io.github.chenlongapps.modelatlas.ui.chat
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -15,13 +14,11 @@ internal fun ChatRoute(
     bottomOverlayPadding: Dp = 0.dp,
     isVisible: Boolean = true,
     onBack: (() -> Unit)? = null,
-    onOpenModel: ((String) -> Unit)? = null,
+    onOpenModel: ((AssistantModelSelection) -> Unit)? = null,
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.flushHistory() }
-    // 返回确认由宿主同步停止；动画退出端的可见性变化同样停止，配置重建不取消。
-    LaunchedEffect(viewModel, isVisible) { if (!isVisible) viewModel.leaveAssistant() }
     ChatScreen(
         uiState = state,
         bottomOverlayPadding = bottomOverlayPadding,

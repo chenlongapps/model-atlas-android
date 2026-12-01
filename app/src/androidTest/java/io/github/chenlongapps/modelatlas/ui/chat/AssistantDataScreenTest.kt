@@ -107,7 +107,7 @@ class AssistantDataScreenTest {
                     LocalLayoutDirection provides LayoutDirection.Rtl,
                 ) {
                     Box(Modifier.width(320.dp)) {
-                        ChatScreen(ChatUiState(turns = listOf(turn), modelId = "model"), onOpenModel = { clicks += it })
+                        ChatScreen(ChatUiState(turns = listOf(turn), modelId = "model"), onOpenModel = { clicks += it.identity.id })
                     }
                 }
             }

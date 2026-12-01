@@ -74,6 +74,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -162,7 +164,7 @@ internal fun ChatScreen(
     listState: LazyListState? = null,
     onEditCatalogTools: (Boolean) -> Unit = {},
     onUsePlainChat: () -> Unit = {},
-    onOpenModel: ((String) -> Unit)? = null,
+    onOpenModel: ((AssistantModelSelection) -> Unit)? = null,
     onStartNewChat: () -> Unit = {},
     onSelectConversation: (String) -> Unit = {},
     onRenameConversation: (String, String) -> Unit = { _, _ -> },
@@ -181,6 +183,8 @@ internal fun ChatScreen(
         rememberLazyListState(uiState.scroll.index, uiState.scroll.offset)
     }
     var followLatest by rememberSaveable(conversationKey) { mutableStateOf(uiState.scroll.followLatest) }
+    var modelReturnAnchor by rememberSaveable(conversationKey) { mutableStateOf<IntArray?>(null) }
+    val messageViewport = remember { LayoutBoundsHolder() }
     var newChatNotice by rememberSaveable(isVisible) { mutableIntStateOf(0) }
     var historyVisible by rememberSaveable(isVisible) { mutableStateOf(false) }
     val latestSaveScroll by rememberUpdatedState(onSaveScroll)
@@ -197,9 +201,10 @@ internal fun ChatScreen(
             }
         }
     }
-    LaunchedEffect(messages) {
+    LaunchedEffect(messages, isVisible) {
+        if (!isVisible) return@LaunchedEffect
         snapshotFlow { messages.isScrollInProgress && !messages.canScrollForward }.collect { reachedBottom ->
-            if (reachedBottom) followLatest = true
+            if (reachedBottom && modelReturnAnchor == null) followLatest = true
         }
     }
     if (isVisible && !uiState.historyLoading) {
@@ -209,11 +214,24 @@ internal fun ChatScreen(
                     .takeIf { messages.layoutInfo.visibleItemsInfo.isNotEmpty() }
             }.collect { position -> if (position != null) latestSaveScroll(conversationKey, position) }
         }
-        ChatFollowLatest(uiState.turns.lastOrNull(), messages, followLatest)
+        val latestTurn = uiState.turns.lastOrNull()
+        val shouldFollow by rememberUpdatedState(followLatest)
+        LaunchedEffect(messages, conversationKey, latestTurn) {
+            val anchor = modelReturnAnchor
+            if (anchor != null) {
+                val (index, offset) = anchor
+                if (index != messages.firstVisibleItemIndex || offset != messages.firstVisibleItemScrollOffset) {
+                    messages.scrollToItem(index, offset)
+                }
+                modelReturnAnchor = null
+            }
+            messages.followChatLatest(latestTurn) { shouldFollow }
+        }
     }
     // 发送动作位于共享底栏；出现新轮次时恢复跟随并滚到末尾。
     var knownTurnCount by rememberSaveable(conversationKey) { mutableIntStateOf(uiState.turns.size) }
-    LaunchedEffect(conversationKey, uiState.turns.size) {
+    LaunchedEffect(conversationKey, uiState.turns.size, isVisible) {
+        if (!isVisible) return@LaunchedEffect
         val previousTurnCount = knownTurnCount
         knownTurnCount = uiState.turns.size
         if (uiState.turns.size > previousTurnCount) {
@@ -242,7 +260,15 @@ internal fun ChatScreen(
     val background = MaterialTheme.colorScheme.surfaceContainerLowest
     val openConfig = { checkpoint(); focus.clearFocus(); keyboard?.hide(); onOpenConfig() }
     val openModel = onOpenModel?.takeIf { isVisible }?.let { open ->
-        { id: String -> checkpoint(); focus.clearFocus(); keyboard?.hide(); open(id) }
+        { model: AssistantModelSelection ->
+            modelReturnAnchor = intArrayOf(messages.firstVisibleItemIndex, messages.firstVisibleItemScrollOffset)
+            // 与手动离开末尾一样，保留阅读锚点，直到用户回到最新消息。
+            followLatest = false
+            checkpoint()
+            focus.clearFocus(force = true)
+            keyboard?.hide()
+            open(model)
+        }
     }
     val navigateBack: (() -> Unit)? = onBack?.let { back ->
         {
@@ -272,7 +298,7 @@ internal fun ChatScreen(
     ) {
         // 只有键盘收缩视口。系统栏和浮层的避让放进列表首尾，让消息滚到渐变后面。
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(imeBottom)) {
-            val showLatest = isVisible && uiState.configDraft == null && uiState.turns.isNotEmpty() &&
+            val showLatest = uiState.configDraft == null && uiState.turns.isNotEmpty() &&
                 !followLatest && canScrollToLatest && maxHeight >= topFadeHeight + bottomFadeHeight + 112.dp
             var latestActionHeight by remember { mutableIntStateOf(0) }
             val latestPadding = if (showLatest) with(LocalDensity.current) { latestActionHeight.toDp() } + 8.dp else 0.dp
@@ -282,7 +308,7 @@ internal fun ChatScreen(
                     state = messages,
                     modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(safeHorizontal)
                         .widthIn(max = 720.dp).fillMaxSize()
-                        .nestedScroll(scrollConnection).testTag("chat-messages"),
+                        .layoutBounds(messageViewport).nestedScroll(scrollConnection).testTag("chat-messages"),
                     contentPadding = PaddingValues(
                         start = 16.dp, end = 16.dp,
                         top = topFadeHeight + 4.dp, bottom = bottomPadding + 4.dp,
@@ -295,6 +321,7 @@ internal fun ChatScreen(
                                 turn, canRetry = isVisible && turn === uiState.turns.lastOrNull() && uiState.canStartRequest,
                                 onRetry = onRetry, interactive = isVisible, catalogToolsEnabled = uiState.catalogToolsEnabled,
                                 onUsePlainChat = onUsePlainChat, onOpenModel = openModel,
+                                conversationKey = conversationKey, viewport = messageViewport,
                             )
                         }
                     }
@@ -606,7 +633,9 @@ private fun ChatTurnContent(
     interactive: Boolean,
     catalogToolsEnabled: Boolean,
     onUsePlainChat: () -> Unit,
-    onOpenModel: ((String) -> Unit)?,
+    onOpenModel: ((AssistantModelSelection) -> Unit)?,
+    conversationKey: Long,
+    viewport: LayoutBoundsHolder,
 ) {
     val reply by turn.reply.collectAsStateWithLifecycle()
     val showRetry = canRetry && (reply.status == ChatReplyStatus.FAILED || reply.status == ChatReplyStatus.STOPPED)
@@ -614,7 +643,7 @@ private fun ChatTurnContent(
         UserMessage(turn)
         Column(verticalArrangement = Arrangement.spacedBy(chatSectionSpacing)) {
             key(reply.attempt) {
-                ChatReplyBlocks(turn.id, reply, interactive, onOpenModel)
+                ChatReplyBlocks(turn.id, reply, interactive, onOpenModel, conversationKey, viewport)
             }
             val showPlainChat = showRetry && catalogToolsEnabled && reply.error == ChatError.TOOLS_UNSUPPORTED
             if (reply.status != ChatReplyStatus.STREAMING &&
@@ -646,7 +675,9 @@ private fun ChatReplyBlocks(
     turnId: Long,
     reply: ChatReply,
     interactive: Boolean,
-    onOpenModel: ((String) -> Unit)?,
+    onOpenModel: ((AssistantModelSelection) -> Unit)?,
+    conversationKey: Long,
+    viewport: LayoutBoundsHolder,
 ) {
     val blocks = reply.blocks
     if (blocks.isEmpty()) return
@@ -660,7 +691,11 @@ private fun ChatReplyBlocks(
                         block.text,
                         streaming = start == blocks.lastIndex && reply.status == ChatReplyStatus.STREAMING,
                     )
-                    is ChatContentBlock.Data -> AssistantDataRenderer(block.component, onOpenModel, interactive)
+                    is ChatContentBlock.Data -> AssistantDataRenderer(
+                        block.component, onOpenModel, interactive,
+                        source = AssistantModelSource(conversationKey, turnId, reply.attempt, start),
+                        viewport = viewport,
+                    )
                     is ChatContentBlock.Reasoning, is ChatToolActivity -> {
                         while (index < blocks.size && blocks[index].isExecutionStep) index++
                         ChatExecutionProcess(
@@ -733,19 +768,15 @@ private fun UserMessage(turn: ChatTurn) {
 
 /** 跟随列表实测高度，覆盖异步 Markdown 排版，且不使历史列表或输入区逐 token 重组。
  * 正向列表使阅读同一条长回复的中部也保持原文字锚点（反向整项布局会随增长移动文字）。 */
-@Composable
-private fun ChatFollowLatest(turn: ChatTurn?, listState: LazyListState, follow: Boolean) {
-    val shouldFollow by rememberUpdatedState(follow)
-    LaunchedEffect(listState, turn) {
-        if (turn == null) return@LaunchedEffect
-        snapshotFlow {
-            val layout = listState.layoutInfo
-            val viewport = layout.viewportSize to layout.afterContentPadding
-            Triple(viewport, layout.totalItemsCount, layout.visibleItemsInfo.lastOrNull { it.key == turn.id }?.size)
-        }.collect { (_, itemCount, _) ->
-            // 异步排版可能暂时把末项移出视口。仍在跟随时重新定位到末尾。
-            if (itemCount > 0 && shouldFollow) listState.scrollToChatBottom()
-        }
+private suspend fun LazyListState.followChatLatest(turn: ChatTurn?, shouldFollow: () -> Boolean) {
+    if (turn == null) return
+    snapshotFlow {
+        val layout = layoutInfo
+        val viewport = layout.viewportSize to layout.afterContentPadding
+        Triple(viewport, layout.totalItemsCount, layout.visibleItemsInfo.lastOrNull { it.key == turn.id }?.size)
+    }.collect { (_, itemCount, _) ->
+        // 异步排版可能暂时把末项移出视口。仍在跟随时重新定位到末尾。
+        if (itemCount > 0 && shouldFollow()) scrollToChatBottom()
     }
 }
 

@@ -1,10 +1,13 @@
 package io.github.chenlongapps.modelatlas.ui.navigation
 
 import android.view.WindowInsets
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,6 +46,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.util.lerp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -58,8 +63,15 @@ import androidx.navigation3.scene.rememberSceneState
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEventTransitionState
 import com.kyant.backdrop.Backdrop
+import io.github.chenlongapps.modelatlas.ui.chat.AssistantModelSelection
 import io.github.chenlongapps.modelatlas.ui.components.glass.captureGlassBackdrop
 import io.github.chenlongapps.modelatlas.ui.components.glass.rememberGlassBackdrop
+import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
+import io.github.chenlongapps.modelatlas.ui.model.ModelDetailContainer
+import io.github.chenlongapps.modelatlas.ui.model.ModelDetailTransitionController
+import io.github.chenlongapps.modelatlas.ui.model.ModelSharedTransition
+import io.github.chenlongapps.modelatlas.ui.model.ModelTransitionDurationMillis
+import io.github.chenlongapps.modelatlas.ui.transition.rememberRetainedPageVisibility
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -87,7 +99,7 @@ internal fun AssistantNavigation(
     sampleNavigationBackdrop: () -> Boolean,
     revealAnchor: () -> AssistantRevealAnchor?,
     mainContent: @Composable (isActive: Boolean) -> Unit,
-    chatContent: @Composable (isVisible: Boolean, onBack: () -> Unit, onOpenModel: (String) -> Unit) -> Unit,
+    chatContent: @Composable (isVisible: Boolean, onBack: () -> Unit, onOpenModel: (AssistantModelSelection) -> Unit) -> Unit,
     modelDetailContent: @Composable (modelId: String, onBack: () -> Unit) -> Unit,
     bottomBar: @Composable BoxScope.(
         isChatOpen: Boolean,
@@ -113,6 +125,9 @@ internal fun AssistantNavigation(
     // 只保存已确认的退出意图，不保存入场或手势进度。重建时停在对应端点。
     var closing by rememberSaveable { mutableStateOf(false) }
     val reveal = remember { AssistantReveal(chatOnStack, closing) }
+    val modelTransition = remember { ModelDetailTransitionController(detailVisible) }
+    // 导航只保存规范 ID，来源和加载时的身份快照只留在本次组合中。
+    var modelSelection by remember { mutableStateOf<AssistantModelSelection?>(null) }
     val chatVisible = destination == AssistantDestination && !closing
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -120,7 +135,10 @@ internal fun AssistantNavigation(
     // 弹出助手路由后仍保留阅读／跟随位置；不存对话、草稿或配置。
     val chatReadingState = rememberSaveableStateHolder()
     val closeModel: () -> Unit = {
-        if (backStack.last() is AssistantModelDestination) backStack.removeAt(backStack.lastIndex)
+        if (backStack.last() is AssistantModelDestination) {
+            focus.clearFocus(force = true)
+            modelTransition.exit()
+        }
     }
     val closeChat: () -> Unit = {
         if (backStack.last() == AssistantDestination && !closing) {
@@ -153,9 +171,11 @@ internal fun AssistantNavigation(
     val latestMainContent by rememberUpdatedState(mainContent)
     val latestDetailContent by rememberUpdatedState(modelDetailContent)
     val latestCloseChat by rememberUpdatedState(closeChat)
-    val openModel: (String) -> Unit = { id ->
+    val openModel: (AssistantModelSelection) -> Unit = { model ->
         if (backStack.last() == AssistantDestination && !closing && reveal.phase != RevealPhase.Dragging) {
-            backStack.add(AssistantModelDestination(id))
+            modelSelection = model
+            backStack.add(AssistantModelDestination(model.identity.id))
+            modelTransition.enter()
         }
     }
     val entries = rememberDecoratedNavEntries(
@@ -169,48 +189,52 @@ internal fun AssistantNavigation(
                 // 同 key 的旧 Scene 可能在弹栈后再绘制一帧，不重新开启助手交互。
                 val visible = backStack.last() == AssistantDestination && !closing
                 var position by remember { mutableStateOf(Offset.Zero) }
-                Box(
-                    Modifier.fillMaxSize()
+                AssistantRetainedPage(
+                    interactive = visible,
+                    modifier = Modifier
                         .onGloballyPositioned { position = it.positionInRoot() }
                         .circularReveal({ reveal.progress }, { currentAnchor() }, { position })
-                        .background(currentBackground)
-                        .then(if (!visible) Modifier.focusProperties { canFocus = false }.clearAndSetSemantics {} else Modifier),
+                        .background(currentBackground),
                 ) {
                     chatReadingState.SaveableStateProvider("assistant-reading") {
                         latestChatContent(visible, latestCloseChat, openModel)
                     }
-                    if (!visible) Box(Modifier.matchParentSize().pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                        }
-                    })
                 }
             }
             entry<AssistantModelDestination> { key ->
-                latestDetailContent(key.modelId, closeModel)
+                ModelDetailContainer(key.modelId) { latestDetailContent(key.modelId, closeModel) }
             }
         },
     )
-    val strategies = remember(reveal) { listOf(AssistantSceneStrategy(reveal)) }
+    val strategies = remember(reveal, modelTransition, backStack) {
+        listOf(AssistantSceneStrategy(reveal, modelTransition, { modelSelection }) {
+            if (backStack.last() is AssistantModelDestination) backStack.removeAt(backStack.lastIndex)
+            modelSelection = null
+        })
+    }
     val goBack = if (detailVisible) closeModel else closeChat
     val scene = rememberSceneState(entries, strategies, onBack = goBack)
     val back = rememberNavigationEventState(scene)
-    // 使用 Navigation 3 的场景返回处理器；拖动只寻址圆形裁剪，不切到上一场景。
+    // 在当前 Scene 内寻址助手揭示或详情共享转场。
     NavigationBackHandler(
         sceneState = scene,
         state = back,
         onBackCancelled = {
-            if (reveal.phase == RevealPhase.Dragging) reveal.phase = RevealPhase.Restoring
+            if (backStack.last() is AssistantModelDestination) modelTransition.cancelBack()
+            else if (reveal.phase == RevealPhase.Dragging) reveal.phase = RevealPhase.Restoring
         },
         onBackCompleted = goBack,
     )
     LaunchedEffect(back) {
         snapshotFlow { back.transitionState }.collect { state ->
             if (state is NavigationEventTransitionState.InProgress &&
-                coroutineContext[MotionDurationScale]?.scaleFactor != 0f &&
-                backStack.last() == AssistantDestination && !closing
+                coroutineContext[MotionDurationScale]?.scaleFactor != 0f
             ) {
-                reveal.seekBack(state.latestEvent.progress)
+                when (backStack.last()) {
+                    is AssistantModelDestination -> modelTransition.seekBack(state.latestEvent.progress)
+                    AssistantDestination -> if (!closing) reveal.seekBack(state.latestEvent.progress)
+                    else -> Unit
+                }
             }
         }
     }
@@ -243,6 +267,9 @@ internal fun AssistantNavigation(
 private data class AssistantScene(
     override val entries: List<NavEntry<NavKey>>,
     private val reveal: AssistantReveal,
+    private val modelTransition: ModelDetailTransitionController,
+    private val modelSelection: () -> AssistantModelSelection?,
+    private val onModelExited: () -> Unit,
 ) : Scene<NavKey> {
     override val key = entries.first().contentKey
     override val previousEntries = entries.dropLast(1)
@@ -251,19 +278,94 @@ private data class AssistantScene(
             val chat = entries.getOrNull(1)
             val detail = entries.getOrNull(2)
             Box(Modifier.fillMaxSize().drawWithContent {
-                if (detail == null && (chat == null || reveal.progress < 1f)) drawContent()
+                if (chat == null || reveal.progress < 1f) drawContent()
             }) {
                 entries.first().Content()
             }
-            // 保存助手的阅读状态；详情全屏覆盖时不组合聊天或输入栏。
-            (detail ?: chat)?.Content()
+            if (chat != null) {
+                val selection = modelSelection()
+                AssistantModelPages(modelTransition, selection, onModelExited, chat, detail)
+            }
         }
     }
 }
 
-private class AssistantSceneStrategy(private val reveal: AssistantReveal) : SceneStrategy<NavKey> {
+private class AssistantSceneStrategy(
+    private val reveal: AssistantReveal,
+    private val modelTransition: ModelDetailTransitionController,
+    private val modelSelection: () -> AssistantModelSelection?,
+    private val onModelExited: () -> Unit,
+) : SceneStrategy<NavKey> {
     override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey> =
-        AssistantScene(entries, reveal)
+        AssistantScene(entries, reveal, modelTransition, modelSelection, onModelExited)
+}
+
+@Composable
+private fun AssistantModelPages(
+    transition: ModelDetailTransitionController,
+    selection: AssistantModelSelection?,
+    onExited: () -> Unit,
+    chat: NavEntry<NavKey>,
+    detail: NavEntry<NavKey>?,
+) {
+    val chatVisibility = rememberRetainedPageVisibility(transition.main, transition::onMainTargetComposed)
+    val detailVisibility = rememberRetainedPageVisibility(transition.detail, transition::onDetailTargetComposed)
+    val expansionProgress by detailVisibility.transition.animateFloat(
+        transitionSpec = { tween(ModelTransitionDurationMillis) }, label = "assistant-model-expansion",
+    ) { if (it == EnterExitState.Visible) 1f else 0f }
+    val expansion = remember { { expansionProgress } }
+    var exitFinished by remember { mutableStateOf(false) }
+    LaunchedEffect(transition) { transition.run { exitFinished = true } }
+
+    SharedTransitionLayout(Modifier.fillMaxSize()) {
+        val sharedScope = this
+        val sharedActive = isTransitionActive
+        LaunchedEffect(detail, exitFinished, sharedActive) {
+            if (detail == null) {
+                exitFinished = false
+            } else if (exitFinished && !sharedActive) {
+                // NavDisplay 同步到新 Scene 前，旧详情仍保持停用。
+                onExited()
+            }
+        }
+        Box(Modifier.fillMaxSize().drawWithContent {
+            // 保留聊天布局供返回匹配，详情稳定覆盖时不画聊天。
+            if (detail == null || transition.active || isTransitionActive || exitFinished) drawContent()
+        }) {
+            CompositionLocalProvider(LocalModelSharedTransition provides ModelSharedTransition(
+                sharedScope, chatVisibility, enabled = true, expansionProgress = expansion,
+            )) { chat.Content() }
+        }
+        if (detail != null) {
+            AssistantRetainedPage(interactive = transition.interactive && !exitFinished) {
+                CompositionLocalProvider(LocalModelSharedTransition provides ModelSharedTransition(
+                    sharedScope, detailVisibility, enabled = true, expansionProgress = expansion,
+                    initialIdentity = selection?.identity, source = selection?.source,
+                )) { detail.Content() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantRetainedPage(
+    interactive: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        Modifier.fillMaxSize().then(modifier).then(
+            if (interactive) Modifier
+            else Modifier.focusProperties { canFocus = false }.clearAndSetSemantics { hideFromAccessibility() },
+        ),
+    ) {
+        content()
+        if (!interactive) Box(Modifier.matchParentSize().pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+            }
+        })
+    }
 }
 
 private enum class RevealPhase { Idle, Opening, Dragging, Restoring, Closing }

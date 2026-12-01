@@ -164,6 +164,68 @@ class ChatNavigationTest {
         assertEquals(1, closes.get())
     }
 
+    @Test fun modelDetailHidesImeAndKeepsTheStreamingReplyAtTheSavedReadingPosition() {
+        val client = StreamingClient()
+        lateinit var vm: ChatViewModel
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            vm = ChatViewModel(
+                chatOrchestrator(client), MemoryConfig(), LlmConfigPrefill { null }, MemoryChatHistoryRepository(), Clock.systemUTC(),
+            )
+            store.put("chat", vm)
+        }
+        val model = ModelSummary("openai/streamed", "在途模型")
+        compose.setContent {
+            view = LocalView.current
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelAtlasScaffold(
+                    chatUiState = vm.uiState.collectAsStateWithLifecycle(),
+                    onChatInput = vm::setInput,
+                    onChatSend = vm::send,
+                    onChatStop = vm::stop,
+                    onChatClosed = vm::leaveAssistant,
+                    chatContent = { padding, visible, onBack, openModel ->
+                        ChatRoute(padding, visible, onBack, openModel, viewModel = vm)
+                    },
+                    assistantDetailContent = { id, back ->
+                        Button(onClick = back, modifier = Modifier.testTag("assistant-detail-back")) { Text(id) }
+                    },
+                ) { _, _, _ -> }
+            }
+        }
+        open()
+        compose.waitUntil { vm.uiState.value.configurationReady }
+        compose.onNodeWithTag("chat-input").performTextInput("查找模型")
+        compose.waitUntil(5_000) { imeVisible() }
+        compose.onNodeWithTag("chat-send").performClick()
+        compose.waitUntil { client.active.get() == 1 }
+        compose.runOnIdle {
+            val turn = vm.uiState.value.turns.single()
+            val reply = turn.reply.value
+            turn.update(reply.copy(blocks = listOf(ChatContentBlock.Data(AssistantDataComponent.ModelList(listOf(model))))))
+        }
+        val card = compose.onNodeWithTag("model:${model.id}")
+        val savedTop = card.fetchSemanticsNode().boundsInRoot.top
+        card.performClick()
+        compose.waitUntil(5_000) { !imeVisible() }
+        compose.onNodeWithText(model.id).assertIsDisplayed()
+        compose.onNodeWithTag("chat-input").assertDoesNotExist()
+        compose.onNodeWithTag("chat-screen").assertDoesNotExist()
+        assertEquals(1, client.active.get())
+
+        val appended = (1..45).joinToString("\n\n") { "追加回复段落 $it" }
+        client.channel.trySend(LlmChunk(appended))
+        compose.waitUntil { vm.uiState.value.turns.single().reply.value.text == appended }
+        compose.onNodeWithTag("assistant-detail-back").performClick()
+        assertEquals(savedTop, card.fetchSemanticsNode().boundsInRoot.top, 1f)
+        assertFalse(imeVisible())
+        assertEquals(1, client.active.get())
+        assertEquals(1, client.calls.get())
+
+        compose.onNodeWithTag("chat-back").performClick()
+        compose.waitUntil { client.active.get() == 0 }
+        assertEquals(ChatReplyStatus.STOPPED, vm.uiState.value.turns.single().reply.value.status)
+    }
+
     @Test fun assistantRouteKeepsBottomBarGeometryWhileMorphingAndRestoring() {
         compose.setContent { Content() }
         val navCapsule = compose.onNodeWithTag("glass-navigation-capsule").fetchSemanticsNode().boundsInRoot

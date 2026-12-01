@@ -44,18 +44,19 @@ internal data class ModelIdentitySnapshot(
 
 internal const val ModelTransitionDurationMillis = io.github.chenlongapps.modelatlas.ui.transition.SharedPageTransitionDurationMillis
 
-/** 外层容器与内部身份使用不同类型的键，均以规范模型 ID 匹配。 */
-internal data class ModelContainerKey(val modelId: String)
-internal data class ModelSharedElementKey(val modelId: String, val role: ModelIdentityRole)
+/** 外层容器与内部身份共用规范模型 ID 和可选的来源位置。 */
+internal data class ModelContainerKey(val modelId: String, val source: Any? = null)
+internal data class ModelSharedElementKey(val modelId: String, val role: ModelIdentityRole, val source: Any? = null)
 internal enum class ModelIdentityRole { LOGO, NAME, LAB, WEIGHTS }
 
-internal class ModelSharedTransition(
+internal data class ModelSharedTransition(
     val sharedScope: SharedTransitionScope,
     val visibilityScope: AnimatedVisibilityScope,
     val enabled: Boolean,
     val expansionProgress: () -> Float,
     val initialIdentity: ModelIdentitySnapshot? = null,
     val captureIdentity: (ModelIdentitySnapshot) -> Unit = {},
+    val source: Any? = null,
 )
 
 internal val LocalModelSharedTransition = compositionLocalOf<ModelSharedTransition?> { null }
@@ -80,7 +81,7 @@ internal fun modelCardContainerModifier(modelId: String): Modifier {
     ) { if (it == EnterExitState.Visible) 1f else 0f }
     return with(context.sharedScope) {
         val shape = remember(context.expansionProgress) { ModelContainerShape(context.expansionProgress) }
-        val state = rememberSharedContentState(ModelContainerKey(modelId))
+        val state = rememberSharedContentState(ModelContainerKey(modelId, context.source))
         Modifier.sharedBounds(
             state, context.visibilityScope,
             // 内容只在容器交接时短暂切换；主列表本身不淡出。
@@ -103,7 +104,7 @@ internal fun modelSharedModifier(modelId: String?, role: ModelIdentityRole, enab
     val context = LocalModelSharedTransition.current
     if (modelId == null || context == null || !context.enabled || !enabled) return Modifier
     return with(context.sharedScope) {
-        val state = rememberSharedContentState(ModelSharedElementKey(modelId, role))
+        val state = rememberSharedContentState(ModelSharedElementKey(modelId, role, context.source))
         if (role == ModelIdentityRole.LOGO) {
             Modifier.testTag("model-shared:$modelId:$role").sharedElement(
                 state, context.visibilityScope,
@@ -147,7 +148,7 @@ internal fun ModelDetailContainer(modelId: String, content: @Composable BoxScope
     val cardColor = MaterialTheme.colorScheme.surface
     val pageColor = MaterialTheme.colorScheme.surfaceContainerLowest
     with(context.sharedScope) {
-        val state = rememberSharedContentState(ModelContainerKey(modelId))
+        val state = rememberSharedContentState(ModelContainerKey(modelId, context.source))
         val shape = remember(context.expansionProgress) { ModelContainerShape(context.expansionProgress) }
         Box(
             Modifier.fillMaxSize().testTag("model-container:$modelId:detail")
