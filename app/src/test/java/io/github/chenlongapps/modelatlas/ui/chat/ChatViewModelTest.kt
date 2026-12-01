@@ -643,11 +643,28 @@ class ChatViewModelTest {
         client.finish(); advanceUntilIdle()
     }
 
+    @Test fun textLoopEndsGenerationKeepsPartialReplyAndMarksReasoningInterrupted() = runTest {
+        val vm = create()
+        send(vm)
+        val fragment = "The catalog reports the following facts about model capabilities, pricing, " +
+            "and published benchmark results for this test conversation. "
+        client.channel.send(LlmChunk(reasoning = fragment.repeat(6)))
+        advanceUntilIdle()
+        val partial = reply(vm)
+        assertEquals(ChatReplyStatus.FAILED, partial.status)
+        assertEquals(ChatError.TEXT_LOOP, partial.error)
+        assertTrue(partial.blocks.filterIsInstance<ChatContentBlock.Reasoning>().single().interrupted)
+        assertFalse(vm.uiState.value.isGenerating)
+        assertEquals(1, client.requests.size)
+        assertEquals(0, client.active)
+    }
+
     @Test fun errorsAreTypedAndDoNotExposeArbitraryExceptionMessages() = runTest {
         val vm = create()
         val errors = listOf(
             LlmException.Network() to ChatError.NETWORK, LlmException.Timeout() to ChatError.TIMEOUT,
             LlmException.Http(401, null) to ChatError.HTTP, LlmException.Remote() to ChatError.REMOTE,
+            LlmException.ContextExceeded() to ChatError.CONTEXT_EXCEEDED,
             IllegalStateException("sensitive-secret") to ChatError.UNKNOWN,
         )
         errors.forEach { (error, expected) ->

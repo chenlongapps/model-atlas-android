@@ -309,6 +309,31 @@ class ChatScreenTest {
         assertEquals(1, fake.calls.get())
     }
 
+    @Test fun contextExceededKeepsPartialReplyAndPointsToNewChat() {
+        show(); send()
+        fake.channel.trySend(LlmChunk("部分文本"))
+        fake.channel.close(LlmException.ContextExceeded())
+        awaitReply(1, "部分文本").assertIsDisplayed()
+        compose.onNodeWithText("对话超出模型的上下文上限。请开启新聊天继续。")
+            .assertIsDisplayed().assert(politeStatus)
+        compose.onNodeWithTag("chat-new").assertIsDisplayed().performClick()
+        assertEquals(1, fake.calls.get())
+        compose.runOnIdle { assertTrue(vm.uiState.value.turns.isEmpty()) }
+    }
+
+    @Test fun repeatedTextStopsAndAnnouncesTheReasonWithPartialReply() {
+        show(); send()
+        val fragment = "The catalog reports the following facts about model capabilities, pricing, " +
+            "and published benchmark results for this test conversation. "
+        fake.channel.trySend(LlmChunk(fragment.repeat(6)))
+        compose.waitUntil(5_000) { fake.active.get() == 0 }
+        awaitReply(1, fragment.trimEnd(), substring = true)
+        compose.onNodeWithTag("chat-messages").performScrollToNode(hasText("检测到模型反复生成相同内容，已停止生成。"))
+        compose.onNodeWithText("检测到模型反复生成相同内容，已停止生成。")
+            .assertIsDisplayed().assert(politeStatus)
+        assertEquals(1, fake.calls.get())
+    }
+
     @Test fun toolsShowActualStatesInOrderAndExpansionHidesFreeText() {
         show(tools = setOf(fakeCatalogTool()))
         compose.runOnIdle {

@@ -11,7 +11,9 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** 一次生成独占；只读工具共享已获取的投影，展示动作由编排器串行执行。 */
 internal class ToolSession {
@@ -43,6 +45,18 @@ internal class ToolSession {
 
     fun referenceFor(data: AssistantDataComponent?): String? =
         data?.takeIf { it.isDisplayable() }?.let { "data_${UUID.randomUUID()}" }
+
+    /** 同一页或展示内容可获得多个临时引用，为循环检测比较它们实际指向的值。 */
+    fun comparableArguments(tool: String, arguments: JsonObject): Map<String, Any> =
+        arguments.mapValues { (name, value) ->
+            when {
+                name == "cursor" && value is JsonPrimitive ->
+                    cursors[value.content]?.takeIf { it.query.tool == tool } ?: value
+                tool == ShowDataTool.NAME && name == "data_refs" && value is JsonArray ->
+                    value.map { ref -> if (ref is JsonPrimitive) displayData[ref.content] ?: ref else ref }
+                else -> value
+            }
+        }
 
     fun record(result: ToolResult) {
         when (result) {

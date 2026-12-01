@@ -29,7 +29,7 @@
 - 可见推理优先读取字符串 `reasoning_content`、`reasoning`，再读取 `reasoning_details` 摘要／文本和结构化思考块。密文不显示。原生回传按同协议、端点和模型匹配，DeepSeek 回传 `reasoning_content`，OpenRouter 回传有序 `reasoning_details`，Mistral 回传结构化 `content`。有显式索引的流式详情按索引组装，缺少索引的块保持各自的边界。自定义网关按标准字段发送。 [DeepSeek 思考模式](https://api-docs.deepseek.com/guides/thinking_mode/) · [OpenRouter 推理 Token](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens) · [Mistral 思考模式](https://docs.mistral.ai/inference/conversations/reasoning)
 - 用量按累计快照逐字段更新，零按报告值保留。读取输入、输出、总数及推理数，缓存读取兼容 `prompt_tokens_details.cached_tokens`、`prompt_cache_hit_tokens` 和 `cached_tokens`，缓存写入读取 `prompt_tokens_details.cache_write_tokens`。收到 `[DONE]` 后一次交付用量。 [OpenRouter 缓存用量](https://openrouter.ai/blog/tutorials/prompt-caching-sticky-routing/)
 - 工具定义使用 `tools[].type="function"` 和 `function.{name,description,parameters}`，参数需要 JSON Schema 对象。空工具表省略 `tools`。
-- Assistant 的 `tool_calls` 保留调用 ID、函数名和参数 JSON 字符串。每个结果用 `role="tool"`、对应的 `tool_call_id` 和结构化 JSON 文本发送。同一批的调用消息位于所有结果之前；并行查询以原调用顺序回传，与完成顺序无关。触及[工具预算](chat.md#本地目录工具)后的总结请求省略 `tools`，保留此前完整的调用和结果配对。
+- Assistant 的 `tool_calls` 保留调用 ID、函数名和参数 JSON 字符串。每个结果用 `role="tool"`、对应的 `tool_call_id` 和结构化 JSON 文本发送。同一批的调用消息位于所有结果之前；并行查询以原调用顺序回传，与完成顺序无关。[检测到工具循环](chat.md#本地目录工具)后的总结请求省略 `tools`，保留此前完整的调用和结果配对。
 - 普通响应直接读取完整的调用数组。SSE 按 `delta.tool_calls[].index` 拼接 ID、名称和参数片段，按索引顺序交付。非空调用数组要求 `finish_reason="tool_calls"`，并校验调用 ID 在当前批中唯一。收到 `[DONE]` 才发出调用和原生上下文，编排等待流正常结束。带正文的兼容响应可省略 `finish_reason`。空流、结束后新增内容、截断、过滤及遗留 `function_call` 分别按对应失败处理。
 
 ## OpenAI Responses
@@ -44,7 +44,7 @@
 
 - 发送 `POST messages`，使用 `x-api-key` 及 `anthropic-version: 2023-06-01`。系统消息合并到顶层 `system`，函数声明使用 `input_schema`。默认输出上限为 8,192 Token。 [Messages API](https://platform.claude.com/docs/en/api/messages)
 - 流按索引组装完整的有序内容块，接收正文、可见思考、签名、引用及工具参数增量。普通和流式均保留 `thinking`、仅有签名的思考块及 `redacted_thinking`。Anthropic 官方端点或 Claude 型号的思考块要求有非空签名。其他兼容网关允许返回无签名的思考块。配置的协议、实际端点和 Model ID 都相同时才原样回传。工具结果按调用顺序作为下一条 user 消息开头的 `tool_result` 块，失败结果带 `is_error=true`。 [SSE 事件](https://platform.claude.com/docs/en/build-with-claude/streaming)
-- 收到合法的 `message_stop`，确认终止原因及整批工具的 ID 和对象参数后，才交付上下文和工具。截断和拒绝分别报告不完整及终止。`pause_turn`、压缩续传和未支持的内容块报告暂不支持续传。输入、输出、缓存读取和缓存写入按累计字段取最后报告的值，缺失字段保留为空。
+- 收到合法的 `message_stop`，确认终止原因及整批工具的 ID 和对象参数后，才交付上下文和工具。输出截断、上下文窗口耗尽和拒绝分别报告不完整、上下文超限及终止。`pause_turn`、压缩续传和未支持的内容块报告暂不支持续传。输入、输出、缓存读取和缓存写入按累计字段取最后报告的值，缺失字段保留为空。
 
 ## Gemini GenerateContent
 
@@ -70,8 +70,8 @@
 - 流每次收集都发起一次新请求，`LlmChunk.content` 和 `LlmChunk.reasoning` 分别携带正文及可见推理增量。编排在收集正常结束后执行已完成的工具批次。
 - 普通响应和 SSE 响应体各限 8 MiB，每个 SSE 事件限 1 MiB。SSE 支持 LF、CRLF、CR 与多行 data，计入注释和未知字段。按严格 UTF-8 解码。超限、损坏 JSON、缺失必要结构或意外 EOF 都失败；部分文本不能算成功。
 - 取消调用或提前结束收集都会取消 OkHttp Call（含等待响应头和读取体）；响应总会关闭。不吞 `CancellationException`，不把收集方异常包装为网络错误。
-- `LlmException` 提供脱敏的失败类型。HTTP 保留状态码及可解析的非负 `Retry-After` 秒数；仅在识别参数拒绝时读取 HTTP 错误体。不传播上游消息、原始异常或凭据。
-- 声明工具或显式思考控制时，针对 HTTP 400／422／501 至多查看 8 KiB 错误体，识别脱敏的工具或思考参数拒绝。相同识别也用于内联错误。普通聊天从会话模式切换，服务端错误不触发自动重发。协议结构参考 [OpenAI Function Calling](https://developers.openai.com/api/docs/guides/function-calling)。
+- `LlmException` 提供脱敏的失败类型。HTTP 保留状态码及可解析的非负 `Retry-After` 秒数；按需读取有界的 HTTP 错误体。不传播上游消息、原始异常或凭据。
+- 针对 HTTP 400／413／422 至多查看 8 KiB 错误体，识别明确的上下文超限。声明工具或显式思考控制时，也识别 HTTP 400／422／501 中对应的参数拒绝。相同识别也用于内联错误。普通聊天从会话模式切换，服务端错误不触发自动重发。协议结构参考 [OpenAI Function Calling](https://developers.openai.com/api/docs/guides/function-calling)。
 - **不重定向、不自动重试或重放。** 关闭 OkHttp 连接失败重试，并以 `isOneShot()` 阻止付费 POST 的 follow-up 重放。显式重试可能再次计费。
 - 不记录认证头、请求体、提示词或回复，不添加可能暴露这些数据的日志拦截器。开发密钥不得进入 Git、资源、BuildConfig 或 APK，唯一的打包例外是[本机 Debug 会话预填](debug-release-coexistence.md#本机-debug-会话预填)。
 

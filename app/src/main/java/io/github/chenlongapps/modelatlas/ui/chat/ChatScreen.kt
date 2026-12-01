@@ -727,7 +727,8 @@ private fun ChatReplyStatusNotice(reply: ChatReply, catalogToolsEnabled: Boolean
             ChatError.PROTOCOL -> stringResource(R.string.chat_error_protocol)
             ChatError.REMOTE -> stringResource(R.string.chat_error_remote)
             ChatError.UNSUPPORTED_CONTINUATION -> stringResource(R.string.chat_error_unsupported_continuation)
-            ChatError.LIMIT -> stringResource(R.string.chat_error_limit)
+            ChatError.CONTEXT_EXCEEDED -> stringResource(R.string.chat_error_context_exceeded)
+            ChatError.TEXT_LOOP -> stringResource(R.string.chat_error_text_loop)
             ChatError.TOOLS_UNSUPPORTED -> stringResource(
                 if (catalogToolsEnabled) R.string.chat_error_tools_unsupported else R.string.chat_tools_plain_enabled,
             )

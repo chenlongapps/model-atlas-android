@@ -123,7 +123,8 @@ internal fun anthropicOutput(
 ): LlmResponse {
     when (stop) {
         "end_turn", "stop_sequence", "tool_use" -> Unit
-        "max_tokens", "model_context_window_exceeded" -> throw LlmException.Incomplete()
+        "max_tokens" -> throw LlmException.Incomplete()
+        "model_context_window_exceeded" -> throw LlmException.ContextExceeded()
         "refusal" -> throw LlmException.Terminated()
         "pause_turn", "compaction" -> throw LlmException.UnsupportedContinuation()
         else -> throw LlmException.Protocol()

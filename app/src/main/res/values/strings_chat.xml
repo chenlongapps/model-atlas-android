@@ -103,7 +103,8 @@
     <string name="chat_config_reconfigure_notice">将删除无法读取的本机配置，再重新填写。</string>
     <string name="chat_config_reconfigure_confirm">删除并继续</string>
     <string name="chat_catalog_tools">查询本地模型目录</string>
-    <string name="chat_error_limit">本轮达到工具调用或对话长度上限。可以缩小查询范围后再试。</string>
+    <string name="chat_error_context_exceeded">对话超出模型的上下文上限。请开启新聊天继续。</string>
+    <string name="chat_error_text_loop">检测到模型反复生成相同内容，已停止生成。</string>
     <string name="chat_error_tools_unsupported">当前模型服务不支持目录工具调用。</string>
     <string name="chat_use_plain">切换到普通聊天</string>
     <string name="chat_tools_plain_enabled">已切换到普通聊天。</string>

@@ -83,11 +83,18 @@ internal class LlmTransport @Inject constructor(
     }
 
     fun throwRemoteError(error: JsonElement?, config: LlmConfig, offersTools: Boolean): Nothing {
-        checkParameterRejection(error, config, offersTools)
+        checkRemoteError(error, config, offersTools)
         throw LlmException.Remote()
     }
 
-    private fun checkParameterRejection(error: JsonElement?, config: LlmConfig, offersTools: Boolean) {
+    private fun checkRemoteError(
+        error: JsonElement?,
+        config: LlmConfig,
+        offersTools: Boolean,
+        checkParameters: Boolean = true,
+    ) {
+        if (error.isContextRejection()) throw LlmException.ContextExceeded()
+        if (!checkParameters) return
         if (config.reasoningEffort != null && error.isThinkingRejection()) throw LlmException.ThinkingRejected()
         if (offersTools && error.isToolRejection()) throw LlmException.ToolsUnsupported()
     }
@@ -139,10 +146,12 @@ internal class LlmTransport @Inject constructor(
         try {
             network { awaitResponse(call) }.use { response ->
                 if (!response.isSuccessful) {
-                    if ((offersTools || config.reasoningEffort != null) && response.code in PARAMETER_REJECTION_STATUSES) {
+                    val checkParameters = (offersTools || config.reasoningEffort != null) &&
+                        response.code in PARAMETER_REJECTION_STATUSES
+                    if (checkParameters || response.code in CONTEXT_REJECTION_STATUSES) {
                         val error = readError(response)
                         coroutineContext.ensureActive()
-                        checkParameterRejection(error, config, offersTools)
+                        checkRemoteError(error, config, offersTools, checkParameters)
                     }
                     throw LlmException.Http(
                         statusCode = response.code,
@@ -174,6 +183,13 @@ internal class LlmTransport @Inject constructor(
         null
     } catch (_: IllegalArgumentException) {
         null
+    }
+
+    private fun JsonElement?.isContextRejection(): Boolean {
+        val error = this as? JsonObject ?: return false
+        return error["code"].stringValue()?.lowercase() in CONTEXT_REJECTION_CODES ||
+            error["type"].stringValue()?.lowercase() in CONTEXT_REJECTION_CODES ||
+            CONTEXT_REJECTION_MESSAGE.containsMatchIn(error["message"].stringValue().orEmpty())
     }
 
     private fun JsonElement?.isThinkingRejection(): Boolean {
@@ -217,6 +233,18 @@ internal class LlmTransport @Inject constructor(
 
     private companion object {
         val PARAMETER_REJECTION_STATUSES = setOf(400, 422, 501)
+        val CONTEXT_REJECTION_STATUSES = setOf(400, 413, 422)
+        val CONTEXT_REJECTION_CODES = setOf(
+            "context_length_exceeded", "context_window_exceeded", "model_context_window_exceeded",
+            "input_token_limit_exceeded", "prompt_too_long",
+        )
+        val CONTEXT_REJECTION_MESSAGE = Regex(
+            """\b(?:prompt (?:is )?too long|context (?:length|window) (?:was |is )?exceeded|""" +
+                """exceed(?:s|ed)? [^.\n]{0,60}(?:context (?:length|window|limit)|input token limit)|""" +
+                """maximum context length is [^.\n]{0,60}(?:requested|resulted)|""" +
+                """input token count(?: \([^)]{1,20}\))? (?:exceeds the maximum number of tokens|is \d+ but [^.\n]{0,60} only supports up to))\b""",
+            RegexOption.IGNORE_CASE,
+        )
         val THINKING_PARAMETER = Regex(
             """\b(?:reasoning[._](?:effort|summary)|output_config|thinking(?:_?config|_?level|\.type|\.display)|include_?thoughts)\b""",
             RegexOption.IGNORE_CASE,

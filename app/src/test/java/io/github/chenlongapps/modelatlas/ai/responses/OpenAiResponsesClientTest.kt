@@ -39,6 +39,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockResponseBody
@@ -224,25 +225,30 @@ class OpenAiResponsesClientTest {
         }
     }
 
-    @Test fun toolBatchOverContextBudgetDoesNotReplayUnexecutedNativeItems() = runBlocking {
+    @Test fun toolLoopSummaryKeepsLargeReasoningItemsAndPairedResults() = runBlocking {
         MockWebServer().use { server ->
             server.start()
-            val hidden = reasoning("a", "").replace("opaque-a", "x".repeat(96 * 1024))
-            server.enqueue(sse(terminal(output = "$hidden,$answer,${function("a")}")))
+            val hidden = reasoning("a", "").replace("opaque-a", "x".repeat(100_000))
+            server.enqueue(sse(terminal(output = "$hidden," + function("1", "{}"))))
+            for (id in 2..4) server.enqueue(sse(terminal(output = function(id.toString(), "{}"))))
             server.enqueue(sse(terminal(output = answer)))
             val catalog = FakeToolCatalog()
             val orchestrator = ChatOrchestrator(client(), catalogExecutor(catalog), Clock.systemUTC())
 
-            orchestrator.generate(config(server), emptyList(), "Question", true) {}
-            assertEquals(0, catalog.searches)
-            assertEquals(2, server.requestCount)
-            assertTrue("tools" in server.nextRequest().jsonBody())
+            val completion = orchestrator.generate(config(server), emptyList(), "Question", true) {}
+            assertEquals("answer", completion.exchange.messages.last().content)
+            assertEquals(1, catalog.searches)
+            assertEquals(5, server.requestCount)
+            repeat(4) { assertTrue("tools" in server.nextRequest().jsonBody()) }
             val summaryRequest = server.nextRequest().jsonBody()
             assertFalse("tools" in summaryRequest)
-            val assistant = summaryRequest.input().last()
-            assertEquals(JsonPrimitive("assistant"), assistant["role"])
-            assertEquals(JsonPrimitive("answer"), assistant["content"])
-            assertTrue(summaryRequest.input().none { "encrypted_content" in it || "call_id" in it })
+            val replay = summaryRequest.input().drop(2)
+            assertEquals(Json.parseToJsonElement(hidden), replay.first())
+            assertEquals(listOf("rs_a") + (1..4).flatMap { listOf("fc_$it", "call_$it") }, replay.map(::itemId))
+            assertTrue(replay.filter { it["type"] == JsonPrimitive("function_call_output") }.all {
+                val payload = Json.parseToJsonElement(it.getValue("output").jsonPrimitive.content).jsonObject
+                payload["ok"] == JsonPrimitive(true)
+            })
         }
     }
 

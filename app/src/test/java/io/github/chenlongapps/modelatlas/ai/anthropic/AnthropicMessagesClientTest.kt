@@ -273,6 +273,7 @@ class AnthropicMessagesClientTest {
             val cases = listOf(
                 "pause_turn" to LlmException.UnsupportedContinuation::class.java,
                 "max_tokens" to LlmException.Incomplete::class.java,
+                "model_context_window_exceeded" to LlmException.ContextExceeded::class.java,
                 "refusal" to LlmException.Terminated::class.java,
             )
             val client = client()

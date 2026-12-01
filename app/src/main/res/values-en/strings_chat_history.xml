@@ -43,5 +43,7 @@
     <string name="chat_history_unpin">Unpin</string>
     <string name="chat_history_delete">Delete</string>
     <string name="chat_history_delete_confirm">Delete this conversation?</string>
+    <string name="chat_error_context_exceeded">This conversation exceeds the model’s context limit. Start a new chat to continue.</string>
+    <string name="chat_error_text_loop">Generation stopped because the model kept repeating itself.</string>
     <string name="chat_error_thinking_rejected">The model service rejected the thinking settings. Adjust them in chat configuration.</string>
 </resources>

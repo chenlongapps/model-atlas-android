@@ -58,8 +58,6 @@ data class LlmResponseContext internal constructor(
     internal val scope: String,
     internal val items: JsonArray,
 ) {
-    internal val byteSize = items.toString().encodeToByteArray().size
-
     override fun toString(): String = "LlmResponseContext([redacted])"
 }
 

@@ -58,7 +58,7 @@ internal fun decodeReply(encoded: String): ChatReply {
             ChatReplyStatus.WAITING, ChatReplyStatus.STREAMING -> ChatReplyStatus.STOPPED
             else -> status
         },
-        error = stored.error?.let(ChatError::valueOf),
+        error = stored.error?.let { name -> ChatError.entries.firstOrNull { it.name == name } ?: ChatError.UNKNOWN },
         httpStatus = stored.httpStatus,
         finishReason = stored.finishReason,
         attempt = stored.attempt,

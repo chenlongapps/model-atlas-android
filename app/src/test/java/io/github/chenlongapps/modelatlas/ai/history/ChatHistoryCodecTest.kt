@@ -83,7 +83,8 @@ class ChatHistoryCodecTest {
     @Test fun keepsRawToolResultsIndependentOfRequestContextAndStopsIncompleteRows() {
         val call = LlmToolCall("call-1", "search_models", """{"query":"a"}""")
         val rawResult = """{"ok":true,"data":{"returned_count":1,"models":[{"id":"lab/a"}]}}"""
-        val compactedResult = """{"ok":true,"compacted":true,"data":{"returned_count":1}}"""
+        // 历史已保存的回执原样恢复。
+        val archivedReceipt = """{"ok":true,"compacted":true,"data":{"returned_count":1}}"""
         val completedTool = ChatToolActivity(
             callId = call.id,
             invocation = ToolInvocation(call.name, listOf(ToolArgumentSummary("query", "a"))),
@@ -119,7 +120,7 @@ class ChatHistoryCodecTest {
         val exchange = ChatExchange(listOf(
             LlmMessage(LlmRole.USER, "Find a model"),
             LlmMessage(LlmRole.ASSISTANT, null, listOf(call)),
-            LlmMessage(LlmRole.TOOL, compactedResult, toolCallId = call.id),
+            LlmMessage(LlmRole.TOOL, archivedReceipt, toolCallId = call.id),
         ))
         assertEquals(exchange, decodeExchange(encodeExchange(exchange)))
         assertNull(decodeExchange("[]"))
@@ -127,6 +128,12 @@ class ChatHistoryCodecTest {
         assertEquals(rawResult, decodeReply(encodeReply(reply)).blocks.filterIsInstance<ChatToolActivity>().first().resultContent)
         val failed = ChatReply(status = ChatReplyStatus.FAILED, error = ChatError.HTTP, httpStatus = 429)
         assertEquals(failed, decodeReply(encodeReply(failed)))
+        val archivedFailure = """{"status":"FAILED","error":"LIMIT","blocks":[{"type":"markdown","text":"partial"}]}"""
+        assertEquals(ChatReply("partial", ChatReplyStatus.FAILED, error = ChatError.UNKNOWN), decodeReply(archivedFailure))
+        for (error in listOf(ChatError.CONTEXT_EXCEEDED, ChatError.TEXT_LOOP)) {
+            val reply = failed.copy(error = error, httpStatus = null)
+            assertEquals(reply, decodeReply(encodeReply(reply)))
+        }
     }
 
     @Test fun priorSnapshotsRestoreToolsBeforeContentAndKeepMissingDurationUnknown() {

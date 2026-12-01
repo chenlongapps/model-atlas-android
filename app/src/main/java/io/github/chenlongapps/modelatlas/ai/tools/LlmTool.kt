@@ -40,18 +40,11 @@ internal sealed interface ToolResult {
     data class Displayed(val component: AssistantDataComponent, val rows: Int, val truncated: Boolean) : ToolResult
     data class Failure(val error: ToolError) : ToolResult
 
-    fun toContent(compact: Boolean = false): String = buildJsonObject {
+    fun toContent(): String = buildJsonObject {
         put("ok", this@ToolResult !is Failure)
         when (val result = this@ToolResult) {
             is Success -> {
-                if (compact) {
-                    put("compacted", true)
-                    put("data", JsonObject((result.data as? JsonObject).orEmpty().filterKeys {
-                        it in CompactResultFields
-                    }))
-                } else {
-                    put("data", result.data)
-                }
+                put("data", result.data)
                 result.dataRef?.let {
                     put("data_ref", it)
                     put("component_type", requireNotNull(result.displayData).type.wireName)
@@ -68,8 +61,6 @@ internal sealed interface ToolResult {
         }
     }.toString()
 }
-
-private val CompactResultFields = setOf("total_matches", "returned_count", "truncated", "next_cursor")
 
 internal enum class ToolError(val description: String) {
     UNKNOWN_TOOL("This tool is not registered."),

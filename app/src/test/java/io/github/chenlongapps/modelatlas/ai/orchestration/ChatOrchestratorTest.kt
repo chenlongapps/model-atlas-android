@@ -15,7 +15,11 @@ import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
+import io.github.chenlongapps.modelatlas.ai.ProtocolLlmClient
+import io.github.chenlongapps.modelatlas.ai.anthropic.AnthropicMessagesClient
+import io.github.chenlongapps.modelatlas.ai.gemini.GeminiGenerateContentClient
 import io.github.chenlongapps.modelatlas.ai.openai.OpenAiCompatibleClient
+import io.github.chenlongapps.modelatlas.ai.responses.OpenAiResponsesClient
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantComponentType
 import io.github.chenlongapps.modelatlas.ai.tools.FakeToolCatalog
 import io.github.chenlongapps.modelatlas.ai.tools.ReadOnlyTool
@@ -34,6 +38,7 @@ import java.time.InstantSource
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,8 +48,10 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -61,6 +68,8 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.Dispatcher
 import mockwebserver3.RecordedRequest
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Test
@@ -253,69 +262,161 @@ class ChatOrchestratorTest {
             events.filterIsInstance<ChatEvent.ToolFinished>().map { (it.result as ToolResult.Failure).error })
     }
 
-    @Test fun answersWhenTheRoundOrExecutionBudgetIsReached() = runTest {
-        val executed = mutableListOf<ChatEvent>()
+    @Test fun distinctLookupsCanExceedSixteenRoundsAndSixtyFourExecutions() = runTest {
+        val client = ScriptedClient { attempt, request ->
+            assertTrue(request.tools.isNotEmpty())
+            if (attempt <= 20) emitCalls(List(4) {
+                search("""{"query":"lookup-$attempt-$it"}""", "$attempt-$it")
+            }) else emit(LlmChunk("answer", "stop"))
+        }
+        val completion = createOrchestrator(client).generate(config, emptyList(), "q", true) {}
+        val followUp = client.requests.last()
+        val callIds = followUp.messages.flatMap { it.toolCalls }.map { it.id }
+        assertEquals(80, callIds.size)
+        assertEquals(callIds, followUp.messages.filter { it.role == LlmRole.TOOL }.map { it.toolCallId })
+        assertEquals(21, client.requests.size)
+        assertEquals("answer", completion.exchange.messages.last().content)
+    }
+
+    @Test fun repeatedLookupIgnoresCallIdsJsonKeyOrderAndRandomResultReferences() = runTest {
         val client = ScriptedClient { attempt, request ->
             if (request.tools.isEmpty()) emit(LlmChunk("answer", "stop"))
-            else emitCalls(listOf(search(id = "call-$attempt")))
+            else {
+                assertTrue(attempt <= 4)
+                val arguments = if (attempt % 2 == 0) """{ "limit": 1, "query": "lab" }"""
+                    else """{"query":"lab","limit":1}"""
+                emitCalls(listOf(search(arguments, "call-$attempt")))
+            }
         }
-        val orchestrator = createOrchestrator(client)
-        val completed = orchestrator.generate(config, emptyList(), "q", true) { executed += it }
+        val completed = createOrchestrator(client).generate(config, emptyList(), "q", true) {}
+        val final = client.requests.last()
         assertEquals("answer", completed.exchange.messages.last().content)
-        assertEquals(17, client.requests.size)
-        assertEquals(16, executed.filterIsInstance<ChatEvent.ToolFinished>().size)
-        assertEquals(1, catalog.searches)
-        assertTrue(client.requests.last().tools.isEmpty())
-        assertTrue(client.requests.last().messages.first().content!!.contains("Tool use has ended"))
-
-        executed.clear()
-        val many = ScriptedClient { attempt, request ->
-            if (request.tools.isEmpty()) emit(LlmChunk("partial evidence", "stop"))
-            else emitCalls(List(if (attempt == 1) 40 else 25) { search(id = "$attempt-$it") })
-        }
-        val summarized = createOrchestrator(many).generate(config, emptyList(), "q", true) { executed += it }
-        assertEquals("partial evidence", summarized.exchange.messages.last().content)
-        assertEquals(3, many.requests.size)
-        assertEquals(40, executed.filterIsInstance<ChatEvent.ToolFinished>().size)
-        val final = many.requests.last()
+        assertEquals(5, client.requests.size)
         assertTrue(final.tools.isEmpty())
-        assertEquals((0 until 40).map { "1-$it" }, final.messages.filter { it.role == LlmRole.TOOL }.map { it.toolCallId })
-        assertEquals(40, final.messages.sumOf { it.toolCalls.size })
+        assertTrue(final.messages.first().content!!.contains("Tool use has ended"))
+        val results = final.messages.filter { it.role == LlmRole.TOOL }
+        assertEquals((1..4).map { "call-$it" }, results.map { it.toolCallId })
+        assertEquals(4, final.messages.sumOf { it.toolCalls.size })
+        val payloads = results.map { Json.parseToJsonElement(it.content!!).jsonObject }
+        assertEquals(4, payloads.map { it.getValue("data_ref") }.distinct().size)
+        assertEquals(4, payloads.map { it.getValue("data").jsonObject.getValue("next_cursor") }.distinct().size)
     }
 
-    @Test fun rejectsAnOversizedPromptBeforeSendingIt() = runTest {
-        val client = ScriptedClient { _, _ -> error("unexpected request") }
-        val orchestrator = createOrchestrator(client)
-        assertTrue(runCatching { orchestrator.generate(config, emptyList(), "大".repeat(33_000), true) {} }.exceptionOrNull() is ChatLimitReached)
-        assertTrue(client.requests.isEmpty())
-    }
-
-    @Test fun compactsOldResultsAndPreservesRecentPagesAndProtocolPairing() = runTest {
-        catalog.models = listOf(ModelSummary("lab/a", "a".repeat(13_000)), ModelSummary("lab/z", "Z"))
-        val client = ScriptedClient { attempt, _ ->
-            if (attempt <= 7) emitCalls(List(2) { search("""{"limit":1}""", "$attempt-$it") })
-            else emit(LlmChunk("answer", "stop"))
+    @Test fun alternatingCallsAreDetectedAcrossDifferentBatchBoundaries() = runTest {
+        val client = ScriptedClient { attempt, request ->
+            if (request.tools.isEmpty()) emit(LlmChunk("summary", "stop"))
+            else {
+                val queries = when (attempt) {
+                    1, 4 -> listOf("first")
+                    2 -> listOf("second", "first")
+                    3, 5 -> listOf("second")
+                    else -> error("expected final answer request")
+                }
+                emitCalls(queries.mapIndexed { index, query -> search("""{"query":"$query"}""", "$attempt-$index") })
+            }
         }
+        val completed = createOrchestrator(client).generate(config, emptyList(), "q", true) {}
+        val final = client.requests.last()
+        assertEquals("summary", completed.exchange.messages.last().content)
+        assertEquals(6, client.requests.size)
+        assertTrue(final.tools.isEmpty())
+        val ids = final.messages.flatMap { it.toolCalls }.map { it.id }
+        assertEquals(listOf("1-0", "2-0", "2-1", "3-0", "4-0", "5-0"), ids)
+        assertEquals(ids, final.messages.filter { it.role == LlmRole.TOOL }.map { it.toolCallId })
+    }
+
+    @Test fun newCursorsAndDisplayReferencesDoNotHideToolCycles() = runTest {
+        for (revisitPage in listOf(true, false)) {
+            val usedReferences = mutableListOf<JsonPrimitive>()
+            val client = ScriptedClient { attempt, request ->
+                if (request.tools.isEmpty()) emit(LlmChunk("summary", "stop"))
+                else {
+                    check(attempt <= 6) { "Expected summary for repeated tool calls" }
+                    val id = "call-$attempt"
+                    val call = if (attempt % 2 == 1) search("""{"limit":1}""", id) else {
+                        val previous = Json.parseToJsonElement(request.messages.last().content!!).jsonObject
+                        if (revisitPage) {
+                            val cursor = previous.getValue("data").jsonObject.getValue("next_cursor").jsonPrimitive
+                            usedReferences += cursor
+                            search("""{"limit":1,"cursor":$cursor}""", id)
+                        } else {
+                            val ref = previous.getValue("data_ref").jsonPrimitive
+                            usedReferences += ref
+                            LlmToolCall(id, "show_data", """{"component_type":"model_list","data_refs":[$ref]}""")
+                        }
+                    }
+                    emitCalls(listOf(call))
+                }
+            }
+            val events = mutableListOf<ChatEvent>()
+            val result = createOrchestrator(client).generate(config, emptyList(), "q", true) { events += it }
+            val final = client.requests.last()
+            assertEquals("summary", result.exchange.messages.last().content)
+            assertEquals(7, client.requests.size)
+            assertTrue(final.tools.isEmpty())
+            assertEquals(3, usedReferences.distinct().size)
+            val ids = (1..6).map { "call-$it" }
+            assertEquals(ids, final.messages.flatMap { it.toolCalls }.map { it.id })
+            assertEquals(ids, final.messages.filter { it.role == LlmRole.TOOL }.map { it.toolCallId })
+            assertEquals(if (revisitPage) 0 else 3, events.filterIsInstance<ChatEvent.DataComponent>().size)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun toolTimeoutAllowsRetriesAndAChangedResultCountsAsProgress() = runTest {
+        val tool = object : ReadOnlyTool {
+            override val name = "lookup"
+            override val description = "Look up a model."
+            override val parameters = emptyMap<String, ToolParameter>()
+            var attempts = 0
+            override suspend fun execute(arguments: JsonObject, session: ToolSession): ToolResult {
+                val attempt = ++attempts
+                if (attempt <= 3) awaitCancellation()
+                return ToolResult.Success(JsonPrimitive(attempt))
+            }
+        }
+        val client = ScriptedClient { attempt, request ->
+            assertTrue(request.tools.isNotEmpty())
+            if (attempt <= 8) emitCalls(listOf(LlmToolCall("call-$attempt", tool.name, "{}")))
+            else emit(LlmChunk("recovered", "stop"))
+        }
+        val executor = ToolExecutor(ToolRegistry(setOf(tool)), StandardTestDispatcher(testScheduler))
         val events = mutableListOf<ChatEvent>()
-        val completed = createOrchestrator(client).generate(config, emptyList(), "q", true) { events += it }
-        assertEquals("answer", completed.exchange.messages.last().content)
-        assertEquals(8, client.requests.size)
-        assertEquals(1, catalog.searches)
+        ChatOrchestrator(client, executor, clock).generate(config, emptyList(), "q", true) { events += it }
+        val results = events.filterIsInstance<ChatEvent.ToolFinished>().map { it.result }
+        assertEquals(List(3) { ToolResult.Failure(ToolError.TIMEOUT) }, results.take(3))
+        assertEquals((4..8).map { ToolResult.Success(JsonPrimitive(it)) }, results.drop(3))
+        assertEquals(45_000L, testScheduler.currentTime)
+    }
+
+    @Test fun largePromptAndEveryPageAreSentInFullWithPairedResults() = runTest {
+        catalog.models = (1..8).map { ModelSummary("lab/item-$it", "x".repeat(13_000)) }
+        val user = "大".repeat(33_000)
+        val client = ScriptedClient { attempt, request ->
+            assertTrue(request.tools.isNotEmpty())
+            if (attempt == 1) emitCalls(listOf(search("""{"limit":1}""", "page-1")))
+            else if (attempt <= 8) {
+                val previous = Json.parseToJsonElement(request.messages.last().content!!).jsonObject
+                val cursor = previous.getValue("data").jsonObject.getValue("next_cursor")
+                emitCalls(listOf(search("""{"limit":1,"cursor":$cursor}""", "page-$attempt")))
+            } else emit(LlmChunk("answer", "stop"))
+        }
+        val completion = createOrchestrator(client).generate(config, emptyList(), user, true) {}
         val final = client.requests.last()
         val results = final.messages.filter { it.role == LlmRole.TOOL }
-        assertEquals(14, results.size)
+        assertEquals(user, client.requests.first().messages.last().content)
+        assertEquals(9, client.requests.size)
+        assertEquals(8, results.size)
+        assertEquals(1, catalog.searches)
         assertEquals(final.messages.flatMap { it.toolCalls }.map { it.id }, results.map { it.toolCallId })
-        assertTrue(final.tools.isNotEmpty())
-        val first = Json.parseToJsonElement(results.first().content!!).jsonObject
-        assertEquals(JsonPrimitive(true), first["compacted"])
-        assertTrue("data_ref" in first)
-        assertTrue("next_cursor" in first.getValue("data").jsonObject)
-        assertFalse("models" in first.getValue("data").jsonObject)
-        assertTrue(results.last().content!!.contains("lab/a"))
-        val original = events.filterIsInstance<ChatEvent.ToolFinished>().first { it.callId == results.first().toolCallId }
-        val originalContent = Json.parseToJsonElement(original.result.toContent()).jsonObject
-        assertTrue(originalContent.getValue("data").jsonObject.getValue("models").toString().contains("lab/a"))
-        assertFalse("compacted" in originalContent)
+        assertTrue(results.sumOf { it.content!!.length } > 96 * 1024)
+        results.forEachIndexed { index, result ->
+            val payload = Json.parseToJsonElement(result.content!!).jsonObject
+            val page = payload.getValue("data").jsonObject
+            assertTrue(page.getValue("models").toString().contains("lab/item-" + (index + 1)))
+            assertTrue("data_ref" in payload)
+        }
+        assertEquals(final.messages.drop(1), completion.exchange.messages.dropLast(1))
     }
 
     @Test fun emitsVisibleReasoningWithoutPuttingItInTheRequestContext() = runTest {
@@ -338,8 +439,106 @@ class ChatOrchestratorTest {
         assertEquals("answer", completion.exchange.messages.last().content)
     }
 
+    @Test fun repeatedTextOrReasoningStopsCollectionAndKeepsTheStreamedPrefix() = runTest {
+        val fragment = "The catalog reports the following facts about model capabilities, pricing, " +
+            "and published benchmark results for this test conversation. "
+        for (reasoning in listOf(false, true)) {
+            val prefix = "A useful opening. "
+            val output = prefix + fragment.repeat(6)
+            var collected = true
+            val client = ScriptedClient { _, _ ->
+                try {
+                    for (delta in output.chunked(17)) {
+                        emit(if (reasoning) LlmChunk(reasoning = delta) else LlmChunk(content = delta))
+                    }
+                    awaitCancellation()
+                } finally {
+                    collected = false
+                }
+            }
+            val events = mutableListOf<ChatEvent>()
+            val result = runCatching {
+                createOrchestrator(client).generate(config, emptyList(), "q", false) { events += it }
+            }
+            assertTrue(result.exceptionOrNull() is ChatTextLoop)
+            assertFalse(collected)
+            val partial = if (reasoning) events.filterIsInstance<ChatEvent.ReasoningDelta>().joinToString("") { it.text }
+                else events.filterIsInstance<ChatEvent.TextDelta>().joinToString("") { it.text }
+            assertTrue(partial.startsWith(prefix + fragment.repeat(4)))
+            assertTrue(output.startsWith(partial))
+            assertTrue(partial.length < output.length)
+            assertEquals(1, client.requests.size)
+        }
+    }
+
+    @Test fun shortReasoningLoopAcrossSseFramesCancelsTheInFlightCall() = runBlocking {
+        MockWebServer().use { server ->
+            val cancelled = CompletableDeferred<Unit>()
+            val http = OkHttpClient.Builder().eventListener(object : EventListener() {
+                override fun canceled(call: Call) { cancelled.complete(Unit) }
+            }).build()
+            val opening = "先核对已有依据。"
+            val variants = listOf("再想一下。", "再 想 一下。", "再想\n一下。")
+            val output = opening + (0 until 220).joinToString("") { variants[it % variants.size] }
+            val initialFrames = output.chunked(23).joinToString("") { delta ->
+                "data: " + event(JsonObject(mapOf("reasoning_content" to JsonPrimitive(delta)))) + "\n\n"
+            }
+            server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream")
+                .body(initialFrames + ": stream stays open\n\n")
+                .throttleBody(initialFrames.encodeToByteArray().size.toLong(), 5, TimeUnit.SECONDS).build())
+            server.start()
+
+            val client = OpenAiCompatibleClient(LlmTransport(http, Dispatchers.IO))
+            val config = LlmConfig(server.url("/v1").toString(), "fake", "mock-model")
+            val events = mutableListOf<ChatEvent>()
+            val failure = withTimeout(3_000) {
+                runCatching {
+                    createOrchestrator(client).generate(config, emptyList(), "q", false) { events += it }
+                }.exceptionOrNull().also { cancelled.await() }
+            }
+            assertTrue(failure is ChatTextLoop)
+            val partial = events.filterIsInstance<ChatEvent.ReasoningDelta>().joinToString("") { it.text }
+            assertTrue(partial.startsWith(opening))
+            assertTrue(output.startsWith(partial))
+            assertTrue(partial.length < output.length)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test fun repeatedParagraphsBeyondTheFormerDetectionWindowStopBeforeStreamEnds() = runTest {
+        val paragraph = (1..120).joinToString("\n") { "Model $it: repeat the same data and notes." }
+        val length = paragraph.count { !it.isWhitespace() }
+        assertTrue(length in 2_049..4_096)
+        val client = ScriptedClient { _, _ ->
+            repeat(5) { emit(LlmChunk(content = paragraph + "\n")) }
+            awaitCancellation()
+        }
+        val events = mutableListOf<ChatEvent>()
+        val failure = runCatching {
+            createOrchestrator(client).generate(config, emptyList(), "q", false) { events += it }
+        }.exceptionOrNull()
+        assertTrue(failure is ChatTextLoop)
+        val partial = events.filterIsInstance<ChatEvent.TextDelta>().joinToString("") { it.text }
+        assertTrue(partial.startsWith((paragraph + "\n").repeat(4)))
+        assertTrue(partial.length < (paragraph.length + 1) * 5)
+    }
+
+    @Test fun quotedRepetitionAndShortMarkdownPatternsCanFinishNormally() = runTest {
+        val quoted = "This intentionally repeated quote preserves the original wording from a long passage, " +
+            "including the attribution and the closing quotation marks. "
+        val answer = quoted.repeat(3) + "---\n".repeat(1_000) + "\n" + "请重试。".repeat(8) + " Closing observations."
+        val client = ScriptedClient { _, _ ->
+            // 同一段出现在推理与正文也不合计为连续重复。
+            emit(LlmChunk(reasoning = quoted.repeat(3)))
+            emit(LlmChunk(content = answer, finishReason = "stop"))
+        }
+        val completed = createOrchestrator(client).generate(config, emptyList(), "q", false) {}
+        assertEquals(answer, completed.exchange.messages.last().content)
+    }
+
     @Test fun plainReplyCanStreamBeyondTheFormerTextLimit() = runTest {
-        val answer = "文".repeat(30_000)
+        val answer = (1..25_000).joinToString("\n") { "第 $it 行的正常文本，包含本行编号和正文。" }
+        assertTrue(answer.encodeToByteArray().size > 512 * 1024)
         val client = ScriptedClient { _, _ -> emit(LlmChunk(answer, "stop")) }
         val completed = createOrchestrator(client).generate(config, emptyList(), "q", false) {}
         assertEquals(answer, completed.exchange.messages.last().content)
@@ -405,7 +604,7 @@ class ChatOrchestratorTest {
         assertEquals(3, events.filterIsInstance<ChatEvent.ToolFinished>().count { it.result is ToolResult.Success })
     }
 
-    @Test fun contextTrimsWholeExchangesAndPlainModeOmitsHistoricalToolMessages() = runTest {
+    @Test fun contextKeepsAllExchangesAndPlainModeOmitsHistoricalToolMessages() = runTest {
         val native = LlmResponseContext(config.protocol, config.responseScope(), JsonArray(emptyList()))
         val current = exchange("recent", "latest", "call").let { exchange ->
             ChatExchange(exchange.messages.map {
@@ -416,7 +615,10 @@ class ChatOrchestratorTest {
         val client = ScriptedClient { _, _ -> emit(LlmChunk("answer", "stop")) }
         val orchestrator = createOrchestrator(client)
         orchestrator.generate(config, listOf(old, current), "next", true) {}
-        assertEquals(current.messages, client.requests.single().messages.drop(1).dropLast(1))
+        assertEquals(
+            listOf(old.messages.first(), old.messages.last()) + current.messages,
+            client.requests.single().messages.drop(1).dropLast(1),
+        )
         orchestrator.generate(config, listOf(current), "next", false) {}
         assertTrue(client.requests.last().tools.isEmpty())
         assertEquals(listOf(current.messages.first(), LlmMessage(LlmRole.ASSISTANT, "latest"), LlmMessage(LlmRole.USER, "next")),
@@ -522,6 +724,50 @@ class ChatOrchestratorTest {
         assertTrue(error.exceptionOrNull() is LlmException.Network)
         assertEquals(1, client.requests.size)
         assertEquals(0, catalog.searches)
+    }
+
+    @Test fun contextErrorsFromAllProtocolsAreTypedAndDoNotResendOrTrim() = runBlocking {
+        val errors = mapOf(
+            LlmProtocol.CHAT_COMPLETIONS to """{"code":"context_length_exceeded","message":"private diagnostic"}""",
+            LlmProtocol.OPENAI_RESPONSES to """{"code":"context_length_exceeded","message":"private diagnostic"}""",
+            LlmProtocol.ANTHROPIC_MESSAGES to """{"type":"invalid_request_error","message":"prompt is too long"}""",
+            LlmProtocol.GEMINI_GENERATE_CONTENT to
+                """{"code":400,"status":"INVALID_ARGUMENT","message":"The input token count (200000) exceeds the maximum number of tokens allowed (32768)."}""",
+        )
+        val transport = LlmTransport(OkHttpClient(), Dispatchers.IO)
+        val client = ProtocolLlmClient(
+            OpenAiCompatibleClient(transport), OpenAiResponsesClient(transport),
+            AnthropicMessagesClient(transport), GeminiGenerateContentClient(transport),
+        )
+        val history = listOf(ChatExchange(listOf(
+            LlmMessage(LlmRole.USER, "old question marker"),
+            LlmMessage(LlmRole.ASSISTANT, "old answer"),
+        )))
+        for ((protocol, error) in errors) {
+            MockWebServer().use { server ->
+                server.start()
+                val config = LlmConfig(server.url("/v1").toString(), "fake", "mock-model", protocol = protocol)
+                val inlineError = when (protocol) {
+                    LlmProtocol.CHAT_COMPLETIONS, LlmProtocol.GEMINI_GENERATE_CONTENT ->
+                        """{"error":$error}"""
+                    LlmProtocol.OPENAI_RESPONSES -> """{"type":"response.failed","response":{"error":$error}}"""
+                    LlmProtocol.ANTHROPIC_MESSAGES -> """{"type":"error","error":$error}"""
+                }
+                server.enqueue(MockResponse.Builder().code(400).body("""{"error":$error}""").build())
+                server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream")
+                    .body("data: $inlineError\n\n").build())
+                server.enqueue(MockResponse.Builder().code(413).body("""{"error":{"message":"Payload too large"}}""").build())
+                val orchestrator = createOrchestrator(client)
+                repeat(3) { index ->
+                    val failure = runCatching { orchestrator.generate(config, history, "new question", false) {} }.exceptionOrNull()
+                    if (index < 2) assertTrue("$protocol: $failure", failure is LlmException.ContextExceeded)
+                    else assertEquals(413, (failure as LlmException.Http).statusCode)
+                    assertFalse(failure.toString().contains("private diagnostic"))
+                    assertEquals(index + 1, server.requestCount)
+                    assertTrue(server.takeRequest().body!!.utf8().contains("old question marker"))
+                }
+            }
+        }
     }
 
     @Test fun entireTurnTimesOutAndStopsTheRequest() = runTest {

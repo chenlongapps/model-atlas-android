@@ -26,7 +26,7 @@ import io.github.chenlongapps.modelatlas.ai.history.ChatSessionSummary
 import io.github.chenlongapps.modelatlas.ai.invalidLlmConfigFields
 import io.github.chenlongapps.modelatlas.ai.supportsReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatEvent
-import io.github.chenlongapps.modelatlas.ai.orchestration.ChatLimitReached
+import io.github.chenlongapps.modelatlas.ai.orchestration.ChatTextLoop
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
@@ -551,7 +551,8 @@ internal class ChatViewModel @Inject constructor(
                     is LlmException.ThinkingRejected -> ChatError.THINKING_REJECTED
                     is LlmException.ToolsUnsupported -> ChatError.TOOLS_UNSUPPORTED
                     is LlmException.UnsupportedContinuation -> ChatError.UNSUPPORTED_CONTINUATION
-                    is ChatLimitReached -> ChatError.LIMIT
+                    is LlmException.ContextExceeded -> ChatError.CONTEXT_EXCEEDED
+                    is ChatTextLoop -> ChatError.TEXT_LOOP
                     else -> ChatError.UNKNOWN
                 }
                 val toolError = if (kind == ChatError.TIMEOUT) ToolError.TIMEOUT else ToolError.QUERY_FAILED

@@ -258,7 +258,7 @@ class GeminiGenerateContentClientTest {
         }
     }
 
-    @Test fun archivesCompleteNativeOutputEvenWhenItExceedsNextRequestBudget() = runBlocking {
+    @Test fun restoresAndReplaysLargeNativeOutputWithItsOriginalSignature() = runBlocking {
         MockWebServer().use { server ->
             server.start()
             val signature = "x".repeat(100_000)
@@ -273,7 +273,11 @@ class GeminiGenerateContentClientTest {
             orchestrator.generate(config, listOf(restored), "second", toolsEnabled = false) {}
             server.nextRequest()
             val contents = server.nextRequest().contents()
-            assertEquals(listOf(Json.parseToJsonElement("""{"role":"user","parts":[{"text":"second"}]}""")), contents)
+            assertEquals(Json.parseToJsonElement("""
+                [{"role":"user","parts":[{"text":"first"}]},
+                 {"role":"model","parts":[$signed]},
+                 {"role":"user","parts":[{"text":"second"}]}]
+            """.trimIndent()).jsonArray, contents)
         }
     }
 
