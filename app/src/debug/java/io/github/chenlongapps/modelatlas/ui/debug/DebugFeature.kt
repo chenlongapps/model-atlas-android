@@ -100,9 +100,18 @@ internal object DebugFeature {
 
     @Composable
     fun ComponentsContent(onClose: () -> Unit) {
-        val back = onClose
-        val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-        NavigationBackHandler(state = backState, isBackEnabled = true, onBackCompleted = back)
-        DebugComponentsScreen(onBack = back)
+        DebugComponentsRoute(onBack = onClose)
     }
+}
+
+@Composable
+internal fun DebugComponentsRoute(
+    onBack: () -> Unit,
+    viewModel: DebugComponentsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) { viewModel.load() }
+    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(state = backState, isBackEnabled = true, onBackCompleted = onBack)
+    DebugComponentsScreen(state, onBack = onBack, onRetry = viewModel::load)
 }

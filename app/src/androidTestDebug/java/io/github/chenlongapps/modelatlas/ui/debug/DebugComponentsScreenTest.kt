@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,9 +20,26 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStore
 import androidx.test.espresso.Espresso.pressBack
+import io.github.chenlongapps.modelatlas.ai.tools.ApiPriceRow
+import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
+import io.github.chenlongapps.modelatlas.ai.tools.BenchmarkScoreRow
+import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
+import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
+import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
+import io.github.chenlongapps.modelatlas.data.model.ModelDetail
+import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
+import io.github.chenlongapps.modelatlas.data.model.ModelDetailPrice
+import io.github.chenlongapps.modelatlas.data.model.ModelSummary
+import io.github.chenlongapps.modelatlas.data.repository.BenchmarkRepository
+import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 
@@ -30,22 +48,57 @@ class DebugComponentsScreenTest {
     private val info = DebugDeviceInfo(
         "1.0-debug", 1, "io.github.chenlongapps.modelatlas.debug", true, "Google", "Pixel Test", "17", 37,
     )
+    private val model = ModelSummary("atlas/one", "Local Atlas One")
+    private val score = ModelBenchmark("Local evaluation", 92.5, unit = "%")
+    private val scoreRow = BenchmarkScoreRow(model.id, model.name, score)
+    private val loaded = DebugComponentsUiState.Loaded(mapOf(
+        DebugComponentSection.MODEL_LIST to AssistantDataComponent.ModelList(listOf(model)),
+        DebugComponentSection.MODEL_DETAIL to AssistantDataComponent.ModelDetail(
+            model.id, model.name, ModelDetailMetadata(contextLimitTokens = 32_768), null, null,
+        ),
+        DebugComponentSection.BENCHMARK_RANKING to AssistantDataComponent.BenchmarkRanking(BenchmarkBoard(
+            "evaluation-v1", "evaluation", score.name, "1", "accuracy", "%", null, null, true, 0.0, 100.0,
+            listOf(BenchmarkBoardEntry("1", model.id, model.name, model.lab, score.score, null, 1)),
+        )),
+        DebugComponentSection.BENCHMARK_SCORES_SINGLE to AssistantDataComponent.BenchmarkScores(listOf(scoreRow)),
+        DebugComponentSection.BENCHMARK_SCORES_MULTI to AssistantDataComponent.BenchmarkScores(listOf(
+            scoreRow, BenchmarkScoreRow("atlas/two", "Local Atlas Two", score.copy(score = 88.0)),
+        )),
+        DebugComponentSection.API_PRICE_COMPARISON to AssistantDataComponent.ApiPriceComparison(listOf(
+            ApiPriceRow(model.id, model.name, "Provider", "atlas/one", ModelDetailPrice(input = 0.0)),
+        )),
+    ))
+    private val viewModels = ViewModelStore()
 
-    @Test fun allNativeComponentTypesRenderFromFixedSamples() {
+    @After fun clearViewModels() { viewModels.clear() }
+
+    @Test fun allNativeComponentTypesRenderFromLoadedSamples() {
         compose.setContent {
-            ModelAtlasTheme(dynamicColor = false) { DebugComponentsScreen(onBack = {}) }
+            ModelAtlasTheme(dynamicColor = false) { DebugComponentsScreen(loaded, onBack = {}, onRetry = {}) }
         }
-        compose.onNodeWithText("以下为固定示例数据", substring = true).assertIsDisplayed()
-        debugComponentSamples.forEach { sample ->
+        DebugComponentSection.entries.forEach { section ->
             compose.onNodeWithTag("debug-components-content")
-                .performScrollToNode(hasTestTag("debug-component-${sample.id}"))
-            compose.onNodeWithTag("debug-component-${sample.id}").assertIsDisplayed()
-            compose.onNode(hasTestTag("chat-data:${sample.component.type.wireName}") and
-                hasAnyAncestor(hasTestTag("debug-component-${sample.id}"))).assertExists()
+                .performScrollToNode(hasTestTag("debug-component-${section.id}"))
+            compose.onNodeWithTag("debug-component-${section.id}").assertIsDisplayed()
+            compose.onNode(hasTestTag("chat-data:${section.type.wireName}") and
+                hasAnyAncestor(hasTestTag("debug-component-${section.id}"))).assertExists()
         }
     }
 
-    @Test fun componentsPageOpensFromDebugAndBackRestoresDebug() {
+    @Test fun componentsPageReadsLocalDataAfterRetryAndBackRestoresDebug() {
+        val models = object : ModelRepository {
+            private var reads = 0
+
+            override fun observeModels() = if (reads++ == 0) throw IOException("Local read failed") else flowOf(listOf(model))
+            override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf<ModelDetail?>(null)
+            override suspend fun hasLocalCatalog(): Boolean = error("Unexpected initialization")
+            override suspend fun refresh(): Boolean = error("Unexpected refresh")
+        }
+        val benchmarks = object : BenchmarkRepository {
+            override fun observeBoards(reconcileBenchmarks: Boolean) = flowOf(emptyList<BenchmarkBoard>())
+        }
+        val viewModel = DebugComponentsViewModel(models, benchmarks, Dispatchers.IO)
+        viewModels.put("components", viewModel)
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelAtlasScaffold(
@@ -55,7 +108,7 @@ class DebugComponentsScreenTest {
                             onOpenDatabase = openDatabase, onOpenComponents = openComponents,
                         )
                     },
-                    componentsContent = { close -> DebugFeature.ComponentsContent(close) },
+                    componentsContent = { close -> DebugComponentsRoute(close, viewModel) },
                 ) { _, _, _ -> }
             }
         }
@@ -63,6 +116,15 @@ class DebugComponentsScreenTest {
         compose.onNodeWithTag("debug-content").performScrollToNode(hasTestTag("debug-components-entry"))
         compose.onNodeWithTag("debug-components-entry").performClick()
         compose.onNodeWithTag("debug-components-screen").assertIsDisplayed()
+        compose.waitUntil { compose.onAllNodes(hasText("读取本机目录失败")).fetchSemanticsNodes().size == 1 }
+        compose.onNodeWithText("重试").performClick()
+        compose.waitUntil { compose.onAllNodes(hasText(model.name)).fetchSemanticsNodes().size == 1 }
+        compose.onNodeWithText(model.name).assertIsDisplayed()
+        val priceSection = hasTestTag("debug-component-api_price_comparison")
+        val emptyPrice = hasText("暂无可展示的数据") and hasAnyAncestor(priceSection)
+        compose.onNodeWithTag("debug-components-content").performScrollToNode(emptyPrice)
+        compose.onNode(emptyPrice).assertIsDisplayed()
+        compose.onNodeWithTag("chat-data:api_price_comparison").assertDoesNotExist()
         pressBack()
         compose.onNodeWithTag("debug-screen").assertIsDisplayed()
         compose.onNodeWithTag("debug-components-screen").assertDoesNotExist()
@@ -78,14 +140,14 @@ class DebugComponentsScreenTest {
                 LocalLayoutDirection provides LayoutDirection.Rtl,
             ) {
                 ModelAtlasTheme(darkTheme = true, dynamicColor = false) {
-                    Box(Modifier.width(320.dp)) { DebugComponentsScreen(onBack = {}) }
+                    Box(Modifier.width(320.dp)) { DebugComponentsScreen(loaded, onBack = {}, onRetry = {}) }
                 }
             }
         }
-        debugComponentSamples.forEach { sample ->
+        DebugComponentSection.entries.forEach { section ->
             compose.onNodeWithTag("debug-components-content")
-                .performScrollToNode(hasTestTag("debug-component-${sample.id}"))
-            compose.onNodeWithTag("debug-component-${sample.id}").assertIsDisplayed()
+                .performScrollToNode(hasTestTag("debug-component-${section.id}"))
+            compose.onNodeWithTag("debug-component-${section.id}").assertIsDisplayed()
         }
         compose.onNodeWithContentDescription("返回").assertIsDisplayed()
     }

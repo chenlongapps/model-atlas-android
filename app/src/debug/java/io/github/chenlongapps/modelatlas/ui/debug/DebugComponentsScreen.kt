@@ -16,34 +16,39 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantComponentType
+import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.ui.chat.AssistantDataRenderer
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 
-/** Debug 专用组件画廊：只渲染固定示例数据，便于查看和调整原生组件外观。 */
 @Composable
 internal fun DebugComponentsScreen(
+    state: DebugComponentsUiState,
     onBack: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    samples: List<DebugComponentSample> = debugComponentSamples,
 ) {
     Scaffold(
         modifier = modifier.testTag("debug-components-screen"),
@@ -70,15 +75,21 @@ internal fun DebugComponentsScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item(key = "notice") {
-                    Text(
-                        stringResource(R.string.debug_components_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                items(samples, key = { it.id }) { sample ->
-                    ComponentSample(sample)
+                when (state) {
+                    DebugComponentsUiState.Loading -> item {
+                        CircularProgressIndicator()
+                    }
+                    DebugComponentsUiState.ReadFailed -> item {
+                        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                            Text(stringResource(R.string.debug_components_read_failed))
+                            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                        }
+                    }
+                    is DebugComponentsUiState.Loaded -> {
+                        items(DebugComponentSection.entries, key = { it.id }) { section ->
+                            ComponentSample(section, state.samples[section])
+                        }
+                    }
                 }
             }
         }
@@ -86,10 +97,10 @@ internal fun DebugComponentsScreen(
 }
 
 @Composable
-private fun ComponentSample(sample: DebugComponentSample) {
-    val component = sample.component
+private fun ComponentSample(section: DebugComponentSection, component: AssistantDataComponent?) {
+    val type = section.type
     Surface(
-        modifier = Modifier.fillMaxWidth().testTag("debug-component-${sample.id}"),
+        modifier = Modifier.fillMaxWidth().testTag("debug-component-${section.id}"),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -100,37 +111,42 @@ private fun ComponentSample(sample: DebugComponentSample) {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        stringResource(when (sample.id) {
-                            "benchmark_scores_single" -> R.string.debug_components_benchmark_scores_single
-                            "benchmark_scores_multi" -> R.string.debug_components_benchmark_scores_multi
-                            else -> component.type.labelResource()
-                        }),
+                        stringResource(section.labelResource()),
                         Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        component.type.wireName,
+                        type.wireName,
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Text(
-                    stringResource(R.string.debug_components_source, component.type.sourceTool()),
+                    stringResource(R.string.debug_components_tool, type.sourceTool()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            AssistantDataRenderer(component, onOpenModel = null)
+            if (component == null) {
+                Text(
+                    stringResource(R.string.debug_components_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                AssistantDataRenderer(component, onOpenModel = null)
+            }
         }
     }
 }
 
-private fun AssistantComponentType.labelResource(): Int = when (this) {
-    AssistantComponentType.MODEL_LIST -> R.string.debug_components_model_list
-    AssistantComponentType.MODEL_DETAIL -> R.string.debug_components_model_detail
-    AssistantComponentType.BENCHMARK_RANKING -> R.string.debug_components_benchmark_ranking
-    AssistantComponentType.BENCHMARK_SCORES -> R.string.debug_components_benchmark_scores
-    AssistantComponentType.API_PRICE_COMPARISON -> R.string.debug_components_api_price_comparison
+private fun DebugComponentSection.labelResource(): Int = when (this) {
+    DebugComponentSection.MODEL_LIST -> R.string.debug_components_model_list
+    DebugComponentSection.MODEL_DETAIL -> R.string.debug_components_model_detail
+    DebugComponentSection.BENCHMARK_RANKING -> R.string.debug_components_benchmark_ranking
+    DebugComponentSection.BENCHMARK_SCORES_SINGLE -> R.string.debug_components_benchmark_scores_single
+    DebugComponentSection.BENCHMARK_SCORES_MULTI -> R.string.debug_components_benchmark_scores_multi
+    DebugComponentSection.API_PRICE_COMPARISON -> R.string.debug_components_api_price_comparison
 }
 
 private fun AssistantComponentType.sourceTool(): String = when (this) {
@@ -147,6 +163,6 @@ private fun AssistantComponentType.sourceTool(): String = when (this) {
 @Composable
 private fun DebugComponentsScreenPreview() {
     ModelAtlasTheme(dynamicColor = false) {
-        DebugComponentsScreen(onBack = {})
+        DebugComponentsScreen(DebugComponentsUiState.Loaded(emptyMap()), onBack = {}, onRetry = {})
     }
 }
