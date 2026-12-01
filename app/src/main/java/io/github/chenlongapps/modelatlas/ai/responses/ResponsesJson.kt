@@ -11,12 +11,13 @@ import io.github.chenlongapps.modelatlas.ai.LlmResponseContext
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
 import io.github.chenlongapps.modelatlas.ai.LlmUsage
-import io.github.chenlongapps.modelatlas.ai.transport.apiEndpoint
+import io.github.chenlongapps.modelatlas.ai.transport.nativeItems
+import io.github.chenlongapps.modelatlas.ai.transport.optionalObject
+import io.github.chenlongapps.modelatlas.ai.transport.parts
+import io.github.chenlongapps.modelatlas.ai.transport.requiredString
+import io.github.chenlongapps.modelatlas.ai.transport.responseScope
 import io.github.chenlongapps.modelatlas.ai.transport.stringValue
-import java.security.MessageDigest
-import java.util.Base64
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
+import io.github.chenlongapps.modelatlas.ai.transport.tokenCount
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -27,21 +28,14 @@ import kotlinx.serialization.json.put
 
 internal const val RESPONSES_PATH = "responses"
 
-internal fun LlmConfig.responsesScope(): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    digest.update(apiEndpoint(RESPONSES_PATH).toString().encodeToByteArray())
-    digest.update(0)
-    return Base64.getEncoder().encodeToString(digest.digest(modelId.encodeToByteArray()))
-}
-
 internal fun responsesRequest(config: LlmConfig, request: LlmRequest, streaming: Boolean) = buildJsonObject {
     put("model", config.modelId)
     put("stream", streaming)
     put("store", false)
     put("include", JsonArray(listOf(JsonPrimitive("reasoning.encrypted_content"))))
     put("input", buildJsonArray {
-        val scope = config.responsesScope()
-        request.messages.flatMap { it.responsesInput(scope) }.forEach { add(it) }
+        val scope = config.responseScope()
+        request.messages.flatMap { it.responsesInput(config, scope) }.forEach { add(it) }
     })
     request.temperature?.let { put("temperature", it) }
     request.maxOutputTokens?.let { put("max_output_tokens", it) }
@@ -65,10 +59,10 @@ internal fun responsesRequest(config: LlmConfig, request: LlmRequest, streaming:
     })
 }
 
-private fun LlmMessage.responsesInput(scope: String) = buildList {
-    val context = responseContext
-    if (role == LlmRole.ASSISTANT && context?.protocol == LlmProtocol.OPENAI_RESPONSES && context.scope == scope) {
-        addAll(context.items)
+private fun LlmMessage.responsesInput(config: LlmConfig, scope: String) = buildList {
+    val native = nativeItems(config, scope)
+    if (native != null) {
+        addAll(native)
     } else if (role == LlmRole.TOOL) {
         add(buildJsonObject {
             put("type", "function_call_output")
@@ -93,24 +87,13 @@ private fun LlmMessage.responsesInput(scope: String) = buildList {
     }
 }
 
-@Serializable
-internal data class ResponsesUsage(
-    @SerialName("input_tokens") val input: Long? = null,
-    @SerialName("output_tokens") val output: Long? = null,
-    @SerialName("total_tokens") val total: Long? = null,
-    @SerialName("input_tokens_details") val inputDetails: InputDetails? = null,
-    @SerialName("output_tokens_details") val outputDetails: OutputDetails? = null,
-) {
-    @Serializable
-    data class InputDetails(@SerialName("cached_tokens") val cached: Long? = null)
-
-    @Serializable
-    data class OutputDetails(@SerialName("reasoning_tokens") val reasoning: Long? = null)
-
-    fun toModel() = LlmUsage(input, output, total, inputDetails?.cached, outputDetails?.reasoning)
-}
-
-internal fun JsonObject.requiredString(key: String): String = this[key].stringValue() ?: throw LlmException.Protocol()
+internal fun JsonObject.responsesUsage() = LlmUsage(
+    inputTokens = tokenCount("input_tokens"),
+    outputTokens = tokenCount("output_tokens"),
+    totalTokens = tokenCount("total_tokens"),
+    cachedInputTokens = optionalObject("input_tokens_details")?.tokenCount("cached_tokens"),
+    reasoningTokens = optionalObject("output_tokens_details")?.tokenCount("reasoning_tokens"),
+)
 
 internal fun responsesOutput(
     output: List<JsonObject>,
@@ -163,11 +146,6 @@ internal fun responsesOutput(
         usage = usage,
         toolCalls = calls,
         reasoning = reasoning.toString(),
-        responseContext = LlmResponseContext(LlmProtocol.OPENAI_RESPONSES, config.responsesScope(), JsonArray(output)),
+        responseContext = LlmResponseContext(LlmProtocol.OPENAI_RESPONSES, config.responseScope(), JsonArray(output)),
     )
 }
-
-internal fun JsonObject.parts(key: String): List<JsonObject> =
-    (this[key] as? JsonArray ?: throw LlmException.Protocol()).map {
-        it as? JsonObject ?: throw LlmException.Protocol()
-    }

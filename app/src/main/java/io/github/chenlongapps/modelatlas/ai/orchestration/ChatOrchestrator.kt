@@ -9,6 +9,9 @@ import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponseContext
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
+import io.github.chenlongapps.modelatlas.ai.LlmUsage
+import io.github.chenlongapps.modelatlas.ai.withPrevious
+import io.github.chenlongapps.modelatlas.ai.transport.responseScope
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.ai.tools.PreparedToolCall
 import io.github.chenlongapps.modelatlas.ai.tools.ShowDataTool
@@ -30,7 +33,7 @@ import kotlin.coroutines.coroutineContext
 
 /** 已完成轮次与界面文本独立，裁剪时保留整个工具调用和结果组。 */
 internal data class ChatExchange(val messages: List<LlmMessage>)
-internal data class ChatCompletion(val exchange: ChatExchange, val finishReason: String?)
+internal data class ChatCompletion(val exchange: ChatExchange, val finishReason: String?, val usage: LlmUsage?)
 
 internal sealed interface ChatEvent {
     data class TextDelta(val text: String, val startsResponse: Boolean = false) : ChatEvent
@@ -67,6 +70,7 @@ internal class ChatOrchestrator @Inject constructor(
         toolsEnabled: Boolean,
         onEvent: (ChatEvent) -> Unit,
     ): ChatCompletion {
+        val scope = config.responseScope()
         val definitions = if (toolsEnabled) executor.definitions else emptyList()
         val localTime = clock.instant().atZone(ZoneId.systemDefault()).withNano(0)
             .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
@@ -85,11 +89,12 @@ internal class ChatOrchestrator @Inject constructor(
         var executions = 0
         var finalAnswerOnly = false
         var answerBytes = 0
+        val usageByRequest = mutableListOf<LlmUsage?>()
 
         while (true) {
             val request = LlmRequest(
                 listOf(if (finalAnswerOnly) finalSystem else system) +
-                    context(history, active.fitWithin(contextBudget), contextBudget, definitions.isNotEmpty(), config.protocol),
+                    context(history, active.fitWithin(contextBudget), contextBudget, definitions.isNotEmpty(), config.protocol, scope),
                 tools = if (finalAnswerOnly) emptyList() else definitions,
             )
             val text = StringBuilder()
@@ -97,9 +102,11 @@ internal class ChatOrchestrator @Inject constructor(
             var calls = emptyList<LlmToolCall>()
             var responseContext: LlmResponseContext? = null
             var reasoning = false
+            var usage: LlmUsage? = null
             client.stream(config, request).collect { chunk ->
                 if (chunk.finishReason != null) finishReason = chunk.finishReason
                 chunk.responseContext?.let { responseContext = it }
+                chunk.usage?.let { usage = it.withPrevious(usage) }
                 if (chunk.toolCalls.isNotEmpty()) {
                     if (calls.isNotEmpty()) throw LlmException.Protocol()
                     calls = chunk.toolCalls
@@ -122,14 +129,15 @@ internal class ChatOrchestrator @Inject constructor(
                 }
             }
             coroutineContext.ensureActive()
+            usageByRequest.add(usage)
             if (reasoning) onEvent(ChatEvent.ReasoningEnded)
             if ((finishReason == "tool_calls") != calls.isNotEmpty()) throw LlmException.Protocol()
             if (calls.isEmpty()) {
                 active.add(LlmMessage(
                     LlmRole.ASSISTANT, text.toString(),
-                    responseContext = responseContext?.takeIf { it.byteSize <= contextBudget },
+                    responseContext = responseContext,
                 ))
-                return ChatCompletion(ChatExchange(active.messages.toList()), finishReason)
+                return ChatCompletion(ChatExchange(active.messages.toList()), finishReason, usageByRequest.totalUsage())
             }
 
             if (request.tools.isEmpty() || calls.distinctBy(LlmToolCall::id).size != calls.size) {
@@ -217,13 +225,15 @@ internal class ChatOrchestrator @Inject constructor(
         budget: Int,
         withTools: Boolean,
         protocol: LlmProtocol,
+        scope: String,
     ): List<LlmMessage> {
         var remaining = budget - active.sumOf(LlmMessage::contextSize)
         val recent = mutableListOf<List<LlmMessage>>()
         for (exchange in history.asReversed()) {
-            val nativePlainHistory = protocol == LlmProtocol.OPENAI_RESPONSES &&
-                exchange.messages.none { it.role == LlmRole.TOOL }
-            val messages = if (withTools || nativePlainHistory) exchange.messages else listOf(
+            val native = exchange.messages.mapNotNull(LlmMessage::responseContext)
+            val matchesScope = native.isNotEmpty() && native.all { it.protocol == protocol && it.scope == scope }
+            val hasTools = exchange.messages.any { it.role == LlmRole.TOOL || it.toolCalls.isNotEmpty() }
+            val messages = if (matchesScope && (withTools || !hasTools)) exchange.messages else listOf(
                 exchange.messages.first(),
                 LlmMessage(LlmRole.ASSISTANT, exchange.messages.asSequence().filter { it.role == LlmRole.ASSISTANT }
                     .mapNotNull { it.content?.takeIf(String::isNotEmpty) }.joinToString("\n\n")),
@@ -293,7 +303,7 @@ private class ActiveChatContext(user: String) {
                 reclaimableBytes += saved
             }
         }
-        add(LlmMessage(LlmRole.TOOL, content, toolCallId = id))
+        add(LlmMessage(LlmRole.TOOL, content, toolCallId = id, toolResultIsError = result is ToolResult.Failure))
     }
 
     fun fitWithin(budget: Int): List<LlmMessage> {
@@ -309,6 +319,23 @@ private class ActiveChatContext(user: String) {
     private companion object {
         const val MAX_RECEIPT_BYTES = 512
     }
+}
+
+private fun List<LlmUsage?>.totalUsage(): LlmUsage? {
+    fun sum(reported: (LlmUsage) -> Long?): Long? {
+        var total = 0L
+        for (usage in this) {
+            val value = usage?.let(reported) ?: return null
+            if (value < 0 || value > Long.MAX_VALUE - total) return null
+            total += value
+        }
+        return total
+    }
+    return LlmUsage(
+        sum(LlmUsage::inputTokens), sum(LlmUsage::outputTokens), sum(LlmUsage::totalTokens),
+        sum(LlmUsage::cachedInputTokens), sum(LlmUsage::reasoningTokens),
+        sum(LlmUsage::cacheCreationInputTokens), sum(LlmUsage::toolUseInputTokens),
+    ).takeUnless { it == LlmUsage(null, null, null) }
 }
 
 private fun LlmMessage.contextSize(): Int {

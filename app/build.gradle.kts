@@ -125,6 +125,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("modelatlas.llm.liveTest.enabled", llmLiveTestEnabled.get())
     systemProperty("modelatlas.llm.localProperties", rootProject.file("local.properties").absolutePath)
     if (llmLiveTestEnabled.get()) {
+        systemProperty("modelatlas.llm.liveTest.protocol", providers.gradleProperty("llmLiveProtocol").orElse("CHAT_COMPLETIONS").get())
         // 线上结果不可复用，且本地凭据文件不作为 Gradle 输入或缓存内容。
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("Live LLM requests must run explicitly each time") { true }

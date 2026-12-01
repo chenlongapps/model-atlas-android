@@ -152,6 +152,7 @@ internal fun ChatScreen(
     onEditConfig: (String, String, String) -> Unit = { _, _, _ -> },
     onEditProtocol: (LlmProtocol) -> Unit = {},
     onEditReasoningEffort: (LlmReasoningEffort?) -> Unit = {},
+    onEditThinkingBudget: (String) -> Unit = {},
     onApplyConfig: () -> Unit = {},
     onDismissConfig: () -> Unit = {},
     onReloadConfig: () -> Unit = {},
@@ -197,9 +198,8 @@ internal fun ChatScreen(
         }
     }
     LaunchedEffect(messages) {
-        snapshotFlow { Triple(messages.isScrollInProgress, messages.canScrollForward, messages.lastScrolledBackward) }.collect { (scrolling, canScroll, backwards) ->
-            if (scrolling && !canScroll) followLatest = true
-            else if (scrolling && backwards) followLatest = false
+        snapshotFlow { messages.isScrollInProgress && !messages.canScrollForward }.collect { reachedBottom ->
+            if (reachedBottom) followLatest = true
         }
     }
     if (isVisible && !uiState.historyLoading) {
@@ -420,7 +420,8 @@ internal fun ChatScreen(
             startsNewConversation = draft.changed && uiState.turns.isNotEmpty(),
             onReload = onReloadConfig, onRequestClear = onRequestClearConfig,
             onCancelClear = onCancelClearConfig, onClear = onClearConfig, onEditCatalogTools = onEditCatalogTools,
-            onEditProtocol = onEditProtocol, onEditReasoningEffort = onEditReasoningEffort)
+            onEditProtocol = onEditProtocol, onEditReasoningEffort = onEditReasoningEffort,
+            onEditThinkingBudget = onEditThinkingBudget)
     }
 }
 
@@ -690,6 +691,7 @@ private fun ChatReplyStatusNotice(reply: ChatReply, catalogToolsEnabled: Boolean
             ChatError.HTTP -> stringResource(R.string.chat_error_http, reply.httpStatus ?: 0)
             ChatError.PROTOCOL -> stringResource(R.string.chat_error_protocol)
             ChatError.REMOTE -> stringResource(R.string.chat_error_remote)
+            ChatError.UNSUPPORTED_CONTINUATION -> stringResource(R.string.chat_error_unsupported_continuation)
             ChatError.LIMIT -> stringResource(R.string.chat_error_limit)
             ChatError.TOOLS_UNSUPPORTED -> stringResource(
                 if (catalogToolsEnabled) R.string.chat_error_tools_unsupported else R.string.chat_tools_plain_enabled,
@@ -736,16 +738,13 @@ private fun ChatFollowLatest(turn: ChatTurn?, listState: LazyListState, follow: 
     val shouldFollow by rememberUpdatedState(follow)
     LaunchedEffect(listState, turn) {
         if (turn == null) return@LaunchedEffect
-        var lastViewport = listState.layoutInfo.viewportSize to listState.layoutInfo.afterContentPadding
-        if (shouldFollow) listState.scrollToChatBottom()
         snapshotFlow {
             val layout = listState.layoutInfo
             val viewport = layout.viewportSize to layout.afterContentPadding
-            viewport to layout.visibleItemsInfo.lastOrNull { it.key == turn.id }?.size
-        }.collect { (viewport, height) ->
-            val resized = viewport != lastViewport
-            lastViewport = viewport
-            if ((resized || height != null) && shouldFollow) listState.scrollToChatBottom()
+            Triple(viewport, layout.totalItemsCount, layout.visibleItemsInfo.lastOrNull { it.key == turn.id }?.size)
+        }.collect { (_, itemCount, _) ->
+            // 异步排版可能暂时把末项移出视口。仍在跟随时重新定位到末尾。
+            if (itemCount > 0 && shouldFollow) listState.scrollToChatBottom()
         }
     }
 }

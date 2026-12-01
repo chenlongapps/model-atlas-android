@@ -9,5 +9,6 @@ sealed class LlmException(message: String) : Exception(message) {
     class Protocol : LlmException("Invalid or incomplete LLM response")
     class Remote : LlmException("LLM service reported an error")
     class Incomplete : LlmException("LLM service returned an incomplete response")
+    class UnsupportedContinuation : LlmException("LLM service requires an unsupported continuation or output mode")
     class Terminated : LlmException("LLM service terminated the response")
 }

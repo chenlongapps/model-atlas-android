@@ -79,6 +79,42 @@ class LlmConfigRepositoryTest {
         assertEquals(LlmProtocol.CHAT_COMPLETIONS, reopened.load()!!.protocol)
     }
 
+    @Test fun anthropicBudgetSurvivesReopenAndIsAuthenticated() = runTest {
+        val (_, repo) = repository()
+        val original = LlmConfig(
+            "https://example.test/v1", "private-api-key", "claude-haiku-4-5",
+            protocol = LlmProtocol.ANTHROPIC_MESSAGES, thinkingBudget = 4096,
+        )
+        repo.save(original)
+        scopes.last().coroutineContext.job.cancelAndJoin()
+        val (store, reopened) = repository()
+        val restored = requireNotNull(reopened.load())
+        assertEquals(original.protocol, restored.protocol)
+        assertEquals(original.thinkingBudget, restored.thinkingBudget)
+        assertEquals(original.apiKey, restored.apiKey)
+        store.dataStore.edit { it[intPreferencesKey("thinking_budget")] = 2048 }
+        expectFailure(ConfigFailure.KEY_UNAVAILABLE) { reopened.load() }
+    }
+
+    @Test fun geminiLevelAndZeroBudgetSurviveConfigStorage() = runTest {
+        val (store, repo) = repository()
+        for ((model, effort, budget) in listOf(
+            Triple("gemini-3-flash-preview", LlmReasoningEffort.MINIMAL, null),
+            Triple("gemini-2.5-flash", null, 0),
+        )) {
+            val original = LlmConfig("https://example.test/v1beta", "private-api-key", model,
+                protocol = LlmProtocol.GEMINI_GENERATE_CONTENT, reasoningEffort = effort, thinkingBudget = budget)
+            repo.save(original)
+            val restored = requireNotNull(repo.load())
+            assertEquals(original.protocol, restored.protocol)
+            assertEquals(original.reasoningEffort, restored.reasoningEffort)
+            assertEquals(original.thinkingBudget, restored.thinkingBudget)
+            assertEquals(4, store.dataStore.data.first()[intPreferencesKey("version")])
+        }
+        store.dataStore.edit { it[intPreferencesKey("thinking_budget")] = -1 }
+        expectFailure(ConfigFailure.KEY_UNAVAILABLE) { repo.load() }
+    }
+
     @Test fun corruptProtobufIsNotReplacedByLoadOrSaveButExplicitClearRecovers() = runTest {
         file.writeBytes(byteArrayOf(0, 1, 2, 3, 4))
         val original = file.readBytes()

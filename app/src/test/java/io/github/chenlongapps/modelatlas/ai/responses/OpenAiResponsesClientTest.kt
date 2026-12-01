@@ -14,6 +14,8 @@ import io.github.chenlongapps.modelatlas.ai.LlmUsage
 import io.github.chenlongapps.modelatlas.ai.ProtocolLlmClient
 import io.github.chenlongapps.modelatlas.ai.history.decodeExchange
 import io.github.chenlongapps.modelatlas.ai.history.encodeExchange
+import io.github.chenlongapps.modelatlas.ai.anthropic.AnthropicMessagesClient
+import io.github.chenlongapps.modelatlas.ai.gemini.GeminiGenerateContentClient
 import io.github.chenlongapps.modelatlas.ai.openai.OpenAiCompatibleClient
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatEvent
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
@@ -232,7 +234,7 @@ class OpenAiResponsesClientTest {
             val catalog = FakeToolCatalog()
             val orchestrator = ChatOrchestrator(client(), catalogExecutor(catalog), Clock.systemUTC())
             for ((event, type) in cases) {
-                server.enqueue(sse(*listOfNotNull(textDelta("partial"), done(0, function("a")), event).toTypedArray()))
+                server.enqueue(sse(*listOfNotNull(textDelta("partial"), done(1, function("a")), event).toTypedArray()))
                 val observed = mutableListOf<ChatEvent>()
                 val failure = runCatching {
                     orchestrator.generate(config(server), emptyList(), "Question", true) { observed += it }
@@ -261,6 +263,40 @@ class OpenAiResponsesClientTest {
             assertTrue(runCatching { flow.toList(second) }.exceptionOrNull() is LlmException.Protocol)
             assertTrue(second.none { it.finishReason != null || it.responseContext != null })
             assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun outOfOrderPartsCanWaitForTheirEarlierOutputSlot() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val second = answer.replace("msg_probe", "msg_second").replace("answer", "second")
+            val frames = sse(
+                textDelta("second", index = 1).replace("msg_probe", "msg_second"),
+                textDelta("answer"),
+                terminal(output = "$answer,$second"),
+            )
+            server.enqueue(frames)
+            val chunks = client().stream(config(server), request).toList()
+            assertEquals("answersecond", chunks.joinToString("") { it.content })
+            assertEquals("answer", chunks.first().content)
+        }
+    }
+
+    @Test fun contradictoryFunctionSnapshotsNeverExposeCalls() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val final = function("a")
+            val contradictory = function("a", """{\"query\":\"other\"}""")
+            for (stream in listOf(
+                sse(done(0, contradictory), terminal(output = final)),
+                sse(argsDelta(0, "a", """{\"wrong\":"""), terminal(output = final)),
+            )) {
+                server.enqueue(stream)
+                val chunks = mutableListOf<LlmChunk>()
+                val result = runCatching { client().stream(config(server), request).toList(chunks) }
+                assertTrue(result.exceptionOrNull() is LlmException.Protocol)
+                assertTrue(chunks.none { it.toolCalls.isNotEmpty() || it.responseContext != null })
+            }
         }
     }
 
@@ -355,7 +391,10 @@ class OpenAiResponsesClientTest {
 
     private fun client(http: OkHttpClient = OkHttpClient()): ProtocolLlmClient {
         val transport = LlmTransport(http, Dispatchers.IO)
-        return ProtocolLlmClient(OpenAiCompatibleClient(transport), OpenAiResponsesClient(transport))
+        return ProtocolLlmClient(
+            OpenAiCompatibleClient(transport), OpenAiResponsesClient(transport),
+            AnthropicMessagesClient(transport), GeminiGenerateContentClient(transport),
+        )
     }
 
     private fun config(

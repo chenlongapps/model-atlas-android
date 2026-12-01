@@ -2,6 +2,7 @@ package io.github.chenlongapps.modelatlas.ai.transport
 
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.apiBaseUrl
 import io.github.chenlongapps.modelatlas.di.IoDispatcher
 import java.io.IOException
@@ -46,16 +47,16 @@ internal class LlmTransport @Inject constructor(
 ) {
     suspend fun <T> complete(
         config: LlmConfig,
-        path: String,
+        endpoint: LlmConfig.() -> HttpUrl,
         offersTools: Boolean,
         encode: () -> String,
         decode: (String) -> T,
     ): T = withContext(dispatcher) {
-        withResponse(config, path, encode(), offersTools, streaming = false) { response ->
+        withResponse(config, config.endpoint(), encode(), offersTools, streaming = false) { response ->
             val body = network {
                 val source = response.body.source()
                 if (source.request(MAX_RESPONSE_BYTES + 1)) throw LlmException.Protocol()
-                source.readUtf8()
+                Charsets.UTF_8.newDecoder().decodeLlmUtf8(source.readByteArray())
             }
             decode(body)
         }
@@ -63,12 +64,12 @@ internal class LlmTransport @Inject constructor(
 
     fun <T> stream(
         config: LlmConfig,
-        path: String,
+        endpoint: LlmConfig.() -> HttpUrl,
         offersTools: Boolean,
         encode: () -> String,
         consume: suspend FlowCollector<T>.(ServerSentEvents) -> Unit,
     ): Flow<T> = flow {
-        withResponse(config, path, encode(), offersTools, streaming = true) { response ->
+        withResponse(config, config.endpoint(), encode(), offersTools, streaming = true) { response ->
             if (response.body.contentType()?.let { it.type == "text" && it.subtype == "event-stream" } != true) {
                 throw LlmException.Protocol()
             }
@@ -76,9 +77,9 @@ internal class LlmTransport @Inject constructor(
         }
     }.flowOn(dispatcher)
 
-    suspend fun nextData(events: ServerSentEvents): String {
+    suspend fun nextEvent(events: ServerSentEvents): ServerSentEvent? {
         coroutineContext.ensureActive()
-        return network { events.nextData() } ?: throw LlmException.Protocol()
+        return network { events.nextEvent() }
     }
 
     fun throwRemoteError(error: JsonElement?, offersTools: Boolean): Nothing {
@@ -88,13 +89,12 @@ internal class LlmTransport @Inject constructor(
 
     private suspend fun <T> withResponse(
         config: LlmConfig,
-        path: String,
+        url: HttpUrl,
         body: String,
         offersTools: Boolean,
         streaming: Boolean,
         consume: suspend (Response) -> T,
     ): T = coroutineScope {
-        val url = config.apiEndpoint(path)
         val http = client.newBuilder()
             .connectTimeout(config.timeouts.connectMillis, TimeUnit.MILLISECONDS)
             .readTimeout(config.timeouts.readMillis, TimeUnit.MILLISECONDS)
@@ -114,7 +114,17 @@ internal class LlmTransport @Inject constructor(
             override fun writeTo(sink: BufferedSink) = jsonBody.writeTo(sink)
         }
         val call = http.newCall(Request.Builder().url(url)
-            .header("Authorization", "Bearer ${config.apiKey}")
+            .apply {
+                when (config.protocol) {
+                    LlmProtocol.ANTHROPIC_MESSAGES -> {
+                        header("x-api-key", config.apiKey)
+                        header("anthropic-version", "2023-06-01")
+                    }
+                    LlmProtocol.GEMINI_GENERATE_CONTENT -> header("x-goog-api-key", config.apiKey)
+                    LlmProtocol.CHAT_COMPLETIONS, LlmProtocol.OPENAI_RESPONSES ->
+                        header("Authorization", "Bearer ${config.apiKey}")
+                }
+            }
             .header("Accept", if (streaming) "text/event-stream" else "application/json")
             .post(oneShotBody).build())
         // 持续覆盖响应头之后的阻塞 body/SSE 读取，不仅在等待 enqueue 回调时支持取消。
@@ -168,7 +178,10 @@ internal class LlmTransport @Inject constructor(
         val parameter = (error["param"] as? JsonPrimitive)?.contentOrNull?.lowercase()
         val message = (error["message"] as? JsonPrimitive)?.contentOrNull?.lowercase().orEmpty()
         val mentionsTools = parameter in setOf("tools", "tool_choice", "tool_calls") ||
-            listOf("tools", "tool calling", "tool use", "tool calls", "tool_calls", "function calling").any { it in message }
+            listOf(
+                "tools", "tool calling", "tool use", "tool calls", "tool_calls", "function calling",
+                "function_declarations", "functiondeclarations",
+            ).any { it in message }
         val unsupported = code in setOf("unsupported_parameter", "unsupported_value", "not_supported") ||
             listOf(
                 "does not support", "do not support", "not supported", "unsupported", "not implemented",

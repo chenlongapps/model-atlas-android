@@ -5,6 +5,12 @@ import io.github.chenlongapps.modelatlas.ai.LlmClient
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmResponseContext
+import io.github.chenlongapps.modelatlas.ai.history.decodeExchange
+import io.github.chenlongapps.modelatlas.ai.history.encodeExchange
+import io.github.chenlongapps.modelatlas.ai.transport.responseScope
+import io.github.chenlongapps.modelatlas.ai.LlmUsage
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmRole
@@ -40,6 +46,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -399,7 +406,12 @@ class ChatOrchestratorTest {
     }
 
     @Test fun contextTrimsWholeExchangesAndPlainModeOmitsHistoricalToolMessages() = runTest {
-        val current = exchange("recent", "latest", "call")
+        val native = LlmResponseContext(config.protocol, config.responseScope(), JsonArray(emptyList()))
+        val current = exchange("recent", "latest", "call").let { exchange ->
+            ChatExchange(exchange.messages.map {
+                if (it.role == LlmRole.ASSISTANT) it.copy(responseContext = native) else it
+            })
+        }
         val old = exchange("old", "a".repeat(98_000), "old-call")
         val client = ScriptedClient { _, _ -> emit(LlmChunk("answer", "stop")) }
         val orchestrator = createOrchestrator(client)
@@ -407,8 +419,51 @@ class ChatOrchestratorTest {
         assertEquals(current.messages, client.requests.single().messages.drop(1).dropLast(1))
         orchestrator.generate(config, listOf(current), "next", false) {}
         assertTrue(client.requests.last().tools.isEmpty())
-        assertEquals(listOf(current.messages.first(), current.messages.last(), LlmMessage(LlmRole.USER, "next")),
+        assertEquals(listOf(current.messages.first(), LlmMessage(LlmRole.ASSISTANT, "latest"), LlmMessage(LlmRole.USER, "next")),
             client.requests.last().messages.drop(1))
+    }
+
+    @Test fun restoredForeignToolHistoryReplaysOnlyVisibleText() = runTest {
+        val scope = LlmProtocol.OPENAI_RESPONSES
+        val original = LlmConfig(config.baseUrl, config.apiKey, config.modelId, protocol = scope)
+        val legacy = exchange("recent", "latest", "call")
+        val messages = legacy.messages.map { message ->
+            if (message.role == LlmRole.ASSISTANT) message.copy(responseContext =
+                LlmResponseContext(scope, original.responseScope(), JsonArray(emptyList())))
+            else message
+        }
+        val stored = requireNotNull(decodeExchange(encodeExchange(ChatExchange(messages))))
+        val client = ScriptedClient { _, _ -> emit(LlmChunk("answer", "stop")) }
+        val orchestrator = createOrchestrator(client)
+        orchestrator.generate(original, listOf(stored), "next", true) {}
+        assertEquals(messages, client.requests.last().messages.drop(1).dropLast(1))
+        val foreign = listOf(
+            config,
+            LlmConfig(original.baseUrl, original.apiKey, "different-model", protocol = scope),
+            LlmConfig("https://another.example/v1", original.apiKey, original.modelId, protocol = scope),
+        )
+        for (candidate in foreign) {
+            orchestrator.generate(candidate, listOf(stored), "next", true) {}
+            assertEquals(listOf(messages.first(), LlmMessage(LlmRole.ASSISTANT, "latest")),
+                client.requests.last().messages.drop(1).dropLast(1))
+        }
+        orchestrator.generate(original, listOf(legacy), "next", true) {}
+        assertEquals(listOf(messages.first(), LlmMessage(LlmRole.ASSISTANT, "latest")),
+            client.requests.last().messages.drop(1).dropLast(1))
+    }
+
+    @Test fun toolRoundUsageMergesSnapshotsAndSumsOnlyReportedCounts() = runTest {
+        val client = ScriptedClient { attempt, _ ->
+            if (attempt == 1) {
+                emit(LlmChunk(usage = LlmUsage(8, 1, null, cachedInputTokens = 3, reasoningTokens = 2)))
+                emit(LlmChunk(usage = LlmUsage(null, 4, 12, cachedInputTokens = 0)))
+                emitCalls(listOf(search()))
+            } else {
+                emit(LlmChunk("answer", "stop", LlmUsage(12, 6, 18, cachedInputTokens = 2)))
+            }
+        }
+        val result = createOrchestrator(client).generate(config, emptyList(), "question", true) {}
+        assertEquals(LlmUsage(20, 10, 30, cachedInputTokens = 2), result.usage)
     }
 
     @Test fun currentLocalTimeIsSharedByToolRequestsAndRefreshedForTheNextTurn() = runTest {

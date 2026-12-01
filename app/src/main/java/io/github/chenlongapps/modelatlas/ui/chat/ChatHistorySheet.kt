@@ -1,5 +1,6 @@
 package io.github.chenlongapps.modelatlas.ui.chat
 
+import android.view.WindowInsets as PlatformWindowInsets
 import android.view.WindowManager
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
@@ -9,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -78,6 +81,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.history.ChatSessionSummary
 import java.time.Instant
@@ -86,7 +92,7 @@ import java.time.ZoneId
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatHistorySheet(
     uiState: ChatUiState,
@@ -136,6 +142,7 @@ internal fun ChatHistorySheet(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
             dismissOnClickOutside = false,
+            dismissOnBackPress = false,
         ),
     ) {
         val view = LocalView.current
@@ -151,6 +158,18 @@ internal fun ChatHistorySheet(
         }
         val focus = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
+        val imeVisible = WindowInsets.isImeVisible
+        NavigationBackHandler(
+            state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+            onBackCompleted = {
+                if (view.rootWindowInsets?.isVisible(PlatformWindowInsets.Type.ime()) ?: imeVisible) {
+                    focus.clearFocus()
+                    keyboard?.hide()
+                } else {
+                    beginClosing(null)
+                }
+            },
+        )
         LaunchedEffect(closing) {
             if (closing) {
                 focus.clearFocus()

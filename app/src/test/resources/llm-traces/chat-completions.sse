@@ -1,0 +1,12 @@
+data: {"id":"c_a","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"先"},"finish_reason":null}]}
+
+data: {"id":"c_a","choices":[{"index":0,"delta":{"reasoning_content":"检查","tool_calls":[{"index":1,"id":"c2","type":"function","function":{"name":"lookup","arguments":"{\"id\":"}},{"index":0,"id":"c1","type":"function","function":{"name":"lookup","arguments":"{\"id\":"}}]},"finish_reason":null}]}
+
+data: {"id":"c_a","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"a\"}"}},{"index":1,"function":{"arguments":"\"b\"}"}}]},"finish_reason":null}]}
+
+data: {"id":"c_a","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: {"choices":[],"usage":{"prompt_tokens":18,"completion_tokens":6,"total_tokens":24,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":3}}}
+
+data: [DONE]
+

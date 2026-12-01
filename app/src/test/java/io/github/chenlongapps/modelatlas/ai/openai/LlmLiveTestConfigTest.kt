@@ -30,7 +30,7 @@ class LlmLiveTestConfigTest {
 
     @Test fun completeEnvironmentDoesNotReadMalformedLocalFile() {
         val file = temporaryFolder.newFile().apply { writeText("invalid=\\uZZZZ") }
-        val config = requireNotNull(readLlmLiveTestConfig(file, overrides::get))
+        val config = requireNotNull(readLlmLiveTestConfig(file, environment = overrides::get))
         assertEquals(overrides.getValue("LLM_TEST_API_KEY"), config.apiKey)
         assertEquals(overrides.getValue("LLM_TEST_BASE_URL"), config.baseUrl)
         assertEquals(overrides.getValue("LLM_TEST_MODEL_ID"), config.modelId)
@@ -52,7 +52,7 @@ class LlmLiveTestConfigTest {
         val file = temporaryFolder.root.resolve("missing.properties")
         assertNull(readLlmLiveTestConfig(file) { null })
         assertNull(readLlmLiveTestConfig(null) { null })
-        assertNotNull(readLlmLiveTestConfig(file, overrides::get))
+        assertNotNull(readLlmLiveTestConfig(file, environment = overrides::get))
     }
 
     private fun propertiesFile(values: Map<String, String> = defaults) = temporaryFolder.newFile().apply {

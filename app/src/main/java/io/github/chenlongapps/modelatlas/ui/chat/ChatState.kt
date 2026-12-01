@@ -30,6 +30,7 @@ internal class ChatConfigDraft(
     val catalogToolsEnabled: Boolean = true,
     val protocol: LlmProtocol = LlmProtocol.CHAT_COMPLETIONS,
     val reasoningEffort: LlmReasoningEffort? = null,
+    val thinkingBudget: String = "",
 ) {
     fun copy(
         baseUrl: String = this.baseUrl,
@@ -40,7 +41,8 @@ internal class ChatConfigDraft(
         catalogToolsEnabled: Boolean = this.catalogToolsEnabled,
         protocol: LlmProtocol = this.protocol,
         reasoningEffort: LlmReasoningEffort? = this.reasoningEffort,
-    ) = ChatConfigDraft(baseUrl, apiKey, modelId, invalidFields, changed, catalogToolsEnabled, protocol, reasoningEffort)
+        thinkingBudget: String = this.thinkingBudget,
+    ) = ChatConfigDraft(baseUrl, apiKey, modelId, invalidFields, changed, catalogToolsEnabled, protocol, reasoningEffort, thinkingBudget)
 
     override fun toString() = "ChatConfigDraft([redacted])"
 }

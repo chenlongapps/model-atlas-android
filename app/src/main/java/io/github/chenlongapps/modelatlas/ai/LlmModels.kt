@@ -3,7 +3,7 @@ package io.github.chenlongapps.modelatlas.ai
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-enum class LlmProtocol { CHAT_COMPLETIONS, OPENAI_RESPONSES }
+enum class LlmProtocol { CHAT_COMPLETIONS, OPENAI_RESPONSES, ANTHROPIC_MESSAGES, GEMINI_GENERATE_CONTENT }
 
 enum class LlmReasoningEffort {
     NONE, MINIMAL, LOW, MEDIUM, HIGH, XHIGH, MAX,
@@ -17,13 +17,15 @@ class LlmConfig(
     val timeouts: LlmTimeouts = LlmTimeouts(),
     val protocol: LlmProtocol = LlmProtocol.CHAT_COMPLETIONS,
     val reasoningEffort: LlmReasoningEffort? = null,
+    val thinkingBudget: Int? = null,
 ) {
     init {
         require(apiKey.isValidLlmApiKey()) { "Invalid API key" }
-        require(modelId.isValidLlmModelId()) { "Model ID is required" }
-        require(protocol == LlmProtocol.OPENAI_RESPONSES || reasoningEffort == null) {
-            "Reasoning effort requires Responses"
-        }
+        require(modelId.isValidLlmModelId(protocol)) { "Model ID is required" }
+        val thinking = protocol.thinkingOptions(modelId)
+        require(reasoningEffort == null || reasoningEffort in thinking.efforts) { "Unsupported reasoning effort" }
+        require(thinkingBudget == null || thinking.acceptsBudget(thinkingBudget)) { "Unsupported thinking budget" }
+        require(thinkingBudget == null || reasoningEffort == null) { "Choose one thinking setting" }
     }
 
     // 不使用 data class，避免自动 toString/copy/componentN 意外暴露凭据。
@@ -71,6 +73,7 @@ data class LlmMessage(
     val toolCalls: List<LlmToolCall> = emptyList(),
     val toolCallId: String? = null,
     val responseContext: LlmResponseContext? = null,
+    val toolResultIsError: Boolean = false,
 )
 
 data class LlmRequest(
@@ -92,6 +95,19 @@ data class LlmUsage(
     val totalTokens: Long?,
     val cachedInputTokens: Long? = null,
     val reasoningTokens: Long? = null,
+    val cacheCreationInputTokens: Long? = null,
+    val toolUseInputTokens: Long? = null,
+)
+
+/** One request can report several partial cumulative snapshots. A reported zero is a value. */
+internal fun LlmUsage.withPrevious(previous: LlmUsage?): LlmUsage = LlmUsage(
+    inputTokens ?: previous?.inputTokens,
+    outputTokens ?: previous?.outputTokens,
+    totalTokens ?: previous?.totalTokens,
+    cachedInputTokens ?: previous?.cachedInputTokens,
+    reasoningTokens ?: previous?.reasoningTokens,
+    cacheCreationInputTokens ?: previous?.cacheCreationInputTokens,
+    toolUseInputTokens ?: previous?.toolUseInputTokens,
 )
 
 data class LlmResponse(

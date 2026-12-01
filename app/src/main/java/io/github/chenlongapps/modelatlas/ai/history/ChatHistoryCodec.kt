@@ -158,15 +158,17 @@ private data class RequestMessageSnapshot(
     val toolCalls: List<CallSnapshot> = emptyList(),
     val toolCallId: String? = null,
     val responseContext: ResponseContextSnapshot? = null,
+    val toolResultIsError: Boolean = false,
 ) {
     constructor(message: LlmMessage) : this(
         message.role.name, message.content, message.toolCalls.map(::CallSnapshot), message.toolCallId,
         message.responseContext?.let { ResponseContextSnapshot(it.protocol.name, it.scope, it.items) },
+        message.toolResultIsError,
     )
 
     fun toMessage() = LlmMessage(
         LlmRole.valueOf(role), content, toolCalls.map(CallSnapshot::toCall), toolCallId,
-        responseContext?.toContext(),
+        responseContext?.toContext(), toolResultIsError,
     )
 }
 

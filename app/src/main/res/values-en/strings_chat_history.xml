@@ -5,7 +5,15 @@
     <string name="chat_new_confirm">Start new chat</string>
     <string name="chat_config_title">Chat settings</string>
     <string name="chat_base_url_hint">Enter the full HTTPS API base URL, for example https://api.openai.com/v1/.</string>
-    <string name="chat_use_responses">Use OpenAI Responses API</string>
+    <string name="chat_protocol">Protocol · %1$s</string>
+    <string name="chat_protocol_completions">Chat Completions</string>
+    <string name="chat_protocol_responses">OpenAI Responses</string>
+    <string name="chat_protocol_anthropic">Anthropic Messages</string>
+    <string name="chat_protocol_gemini">Gemini GenerateContent</string>
+    <string name="chat_thinking_budget_choices">Enter a whole number from %1$d to %2$d, or enter %3$s.</string>
+    <string name="chat_thinking_budget">Thinking budget (tokens)</string>
+    <string name="chat_thinking_budget_invalid">Enter a whole number from %1$d to %2$d.</string>
+    <string name="chat_error_unsupported_continuation">The service requires a continuation or output mode this app does not support.</string>
     <string name="chat_reasoning_effort">Reasoning effort · %1$s</string>
     <string name="chat_effort_default">Model default</string>
     <string name="chat_effort_none">Off</string>

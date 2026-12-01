@@ -58,6 +58,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.AnnotatedString
@@ -575,7 +576,8 @@ class ChatScreenTest {
         show()
         openChatConfig()
         compose.onNodeWithTag("chat-reasoning-effort").assertDoesNotExist()
-        compose.onNodeWithTag("chat-use-responses").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-protocol-OPENAI_RESPONSES").performClick()
         compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
         compose.onNodeWithTag("chat-effort-HIGH").performClick()
         compose.runOnIdle { assertEquals(LlmProtocol.CHAT_COMPLETIONS, configs.config?.protocol) }
@@ -590,6 +592,50 @@ class ChatScreenTest {
         compose.onNodeWithTag("chat-effort-HIGH").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.Selected, true),
         )
+        assertEquals(0, fake.calls.get())
+    }
+
+    @Test fun anthropicConfigurationShowsModelOptionsAndValidatesBudget() {
+        show()
+        openChatConfig()
+        compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-protocol-ANTHROPIC_MESSAGES").performClick()
+        compose.onNodeWithTag("chat-reasoning-effort").assertDoesNotExist()
+        compose.onNodeWithTag("chat-model-id").performTextReplacement("claude-haiku-4-5")
+        val budget = compose.onNodeWithTag("chat-thinking-budget")
+        budget.performScrollTo().performTextReplacement("512")
+        compose.onNodeWithTag("chat-config-apply").performClick()
+        compose.onNodeWithTag("chat-config-sheet").assertExists()
+        compose.runOnIdle { assertEquals(LlmProtocol.CHAT_COMPLETIONS, configs.config?.protocol) }
+        budget.performScrollTo().performTextReplacement("4096")
+        compose.onNodeWithTag("chat-config-apply").performClick()
+        compose.runOnIdle {
+            assertEquals(LlmProtocol.ANTHROPIC_MESSAGES, configs.config?.protocol)
+            assertEquals(4096, configs.config?.thinkingBudget)
+        }
+        assertEquals(0, fake.calls.get())
+    }
+
+    @Test fun geminiConfigurationUsesModelSpecificLevelsAndBudget() {
+        show()
+        openChatConfig()
+        compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-protocol-GEMINI_GENERATE_CONTENT").performClick()
+        val model = compose.onNodeWithTag("chat-model-id")
+        model.performScrollTo().performTextReplacement("gemini-3-pro-preview")
+        compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-effort-MINIMAL").assertDoesNotExist()
+        compose.onNodeWithTag("chat-effort-HIGH").performClick()
+        compose.onNodeWithTag("chat-thinking-budget").assertDoesNotExist()
+        model.performScrollTo().performTextReplacement("gemini-2.5-flash-lite")
+        compose.onNodeWithTag("chat-reasoning-effort").assertDoesNotExist()
+        compose.onNodeWithTag("chat-thinking-budget").performScrollTo().performTextReplacement("0")
+        compose.onNodeWithTag("chat-config-apply").performClick()
+        compose.runOnIdle {
+            assertEquals(LlmProtocol.GEMINI_GENERATE_CONTENT, configs.config?.protocol)
+            assertEquals(0, configs.config?.thinkingBudget)
+            assertNull(configs.config?.reasoningEffort)
+        }
         assertEquals(0, fake.calls.get())
     }
 
@@ -705,8 +751,11 @@ class ChatScreenTest {
         loadGate.complete(Unit)
         compose.onNodeWithTag("chat-model-id").assert(hasText("recovered"))
         compose.onNodeWithContentDescription("关闭").performClick()
-        compose.onNodeWithText("recovered").assertIsDisplayed()
-        assertEquals(0, fake.calls.get())
+        compose.onNodeWithTag("chat-config-sheet").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals("recovered", vm.uiState.value.modelId)
+            assertEquals(0, fake.calls.get())
+        }
     }
 
     @Test fun savingFailureRetainsDraftAndOldConfigUntilExplicitRetry() {
@@ -737,12 +786,14 @@ class ChatScreenTest {
             vm.openConfig(); vm.editConfig("https://discarded.test", "discarded-key", "discarded-model"); vm.dismissConfig()
         }
         show(configured = false)
-        compose.onNodeWithText("model").assertIsDisplayed()
         compose.runOnIdle {
+            assertEquals("model", vm.uiState.value.modelId)
             assertEquals("", vm.uiState.value.input)
             assertTrue(vm.uiState.value.turns.isEmpty())
             assertEquals(0, fake.calls.get())
         }
+        openChatConfig()
+        compose.onNodeWithTag("chat-model-id").performScrollTo().assertIsDisplayed().assert(hasText("model"))
     }
 
     @Test fun configurationErrorAndClearConfirmationRemainReachableAtNarrowLargeFontRtl() {

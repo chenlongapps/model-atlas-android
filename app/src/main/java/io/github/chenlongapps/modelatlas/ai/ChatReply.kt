@@ -6,7 +6,7 @@ import io.github.chenlongapps.modelatlas.ai.tools.ToolInvocation
 import kotlin.time.TimeMark
 
 internal enum class ChatReplyStatus { WAITING, STREAMING, COMPLETE, FAILED, STOPPED }
-internal enum class ChatError { NETWORK, TIMEOUT, HTTP, PROTOCOL, REMOTE, LIMIT, TOOLS_UNSUPPORTED, UNKNOWN }
+internal enum class ChatError { NETWORK, TIMEOUT, HTTP, PROTOCOL, REMOTE, LIMIT, TOOLS_UNSUPPORTED, UNSUPPORTED_CONTINUATION, UNKNOWN }
 internal enum class ChatToolStatus { RUNNING, SUCCEEDED, FAILED, CANCELLED }
 
 internal data class ChatToolActivity(

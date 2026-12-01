@@ -81,6 +81,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmConfigField
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
+import io.github.chenlongapps.modelatlas.ai.thinkingOptions
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import kotlinx.coroutines.launch
 
@@ -104,6 +105,7 @@ internal fun ChatConfigSheet(
     onEditCatalogTools: (Boolean) -> Unit = {},
     onEditProtocol: (LlmProtocol) -> Unit = {},
     onEditReasoningEffort: (LlmReasoningEffort?) -> Unit = {},
+    onEditThinkingBudget: (String) -> Unit = {},
 ) {
     val busy = loading || saving
     if (loadFailed && confirmClear) {
@@ -133,6 +135,8 @@ internal fun ChatConfigSheet(
         val urlField = remember { BringIntoViewRequester() }
         val keyField = remember { BringIntoViewRequester() }
         val modelField = remember { BringIntoViewRequester() }
+        val budgetField = remember { BringIntoViewRequester() }
+        val budgetInvalid = LlmConfigField.THINKING_BUDGET in draft.invalidFields
         val urlInvalid = LlmConfigField.BASE_URL in draft.invalidFields
         val keyInvalid = LlmConfigField.API_KEY in draft.invalidFields
         val modelInvalid = LlmConfigField.MODEL_ID in draft.invalidFields
@@ -155,6 +159,7 @@ internal fun ChatConfigSheet(
                     urlInvalid -> urlField
                     keyInvalid -> keyField
                     modelInvalid -> modelField
+                    budgetInvalid -> budgetField
                     else -> null
                 }
                 firstInvalid?.bringIntoView()
@@ -270,12 +275,43 @@ internal fun ChatConfigSheet(
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth().bringIntoViewRequester(modelField).testTag("chat-model-id"),
                         )
-                        val usesResponses = draft.protocol == LlmProtocol.OPENAI_RESPONSES
-                        ChatConfigSwitch(R.string.chat_use_responses, usesResponses, !busy, "chat-use-responses") {
-                            onEditProtocol(if (it) LlmProtocol.OPENAI_RESPONSES else LlmProtocol.CHAT_COMPLETIONS)
+                        ConfigMenu(
+                            R.string.chat_protocol, draft.protocol, LlmProtocol.entries, !busy,
+                            "chat-protocol", "chat-protocol", { requireNotNull(it).label() },
+                            { onEditProtocol(requireNotNull(it)) },
+                        )
+                        val thinking = draft.protocol.thinkingOptions(draft.modelId.trim())
+                        if (thinking.efforts.isNotEmpty()) {
+                            ConfigMenu(
+                                R.string.chat_reasoning_effort, draft.reasoningEffort,
+                                listOf(null) + thinking.efforts, !busy, "chat-reasoning-effort", "chat-effort",
+                                { it.label() }, onEditReasoningEffort,
+                            )
                         }
-                        if (usesResponses) {
-                            ReasoningEffortMenu(draft.reasoningEffort, !busy, onEditReasoningEffort)
+                        if (!thinking.budget.isEmpty()) {
+                            TextField(
+                                value = draft.thinkingBudget,
+                                onValueChange = onEditThinkingBudget,
+                                enabled = !busy,
+                                shape = fieldShape,
+                                colors = fieldColors,
+                                label = { Text(stringResource(R.string.chat_thinking_budget)) },
+                                isError = budgetInvalid,
+                                supportingText = if (budgetInvalid) ({
+                                    Text(if (thinking.specialBudgets.isEmpty()) {
+                                        stringResource(R.string.chat_thinking_budget_invalid, thinking.budget.first, thinking.budget.last)
+                                    } else {
+                                        stringResource(R.string.chat_thinking_budget_choices, thinking.budget.first,
+                                            thinking.budget.last, thinking.specialBudgets.joinToString(", "))
+                                    })
+                                }) else null,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = if (thinking.specialBudgets.any { it < 0 }) KeyboardType.Text else KeyboardType.Number,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                modifier = Modifier.fillMaxWidth().bringIntoViewRequester(budgetField).testTag("chat-thinking-budget"),
+                            )
                         }
                         ChatConfigSwitch(
                             R.string.chat_catalog_tools, draft.catalogToolsEnabled, !busy, "chat-catalog-tools", onEditCatalogTools,
@@ -372,31 +408,44 @@ private fun ChatConfigSwitch(
 }
 
 @Composable
-private fun ReasoningEffortMenu(
-    current: LlmReasoningEffort?,
+private fun <T : Enum<T>> ConfigMenu(
+    @StringRes title: Int,
+    current: T?,
+    values: List<T?>,
     enabled: Boolean,
-    onChange: (LlmReasoningEffort?) -> Unit,
+    tag: String,
+    optionTag: String,
+    label: (T?) -> Int,
+    onChange: (T?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton(
             onClick = { expanded = true },
             enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp).testTag("chat-reasoning-effort"),
+            modifier = Modifier.heightIn(min = 48.dp).testTag(tag),
         ) {
-            Text(stringResource(R.string.chat_reasoning_effort, stringResource(current.label())))
+            Text(stringResource(title, stringResource(label(current))))
         }
         DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
-            (listOf(null) + LlmReasoningEffort.entries).forEach { effort ->
+            values.forEach { value ->
                 DropdownMenuItem(
-                    text = { Text(stringResource(effort.label())) },
-                    onClick = { expanded = false; onChange(effort) },
-                    modifier = Modifier.semantics { selected = effort == current }
-                        .testTag("chat-effort-${effort?.name ?: "DEFAULT"}"),
+                    text = { Text(stringResource(label(value))) },
+                    onClick = { expanded = false; onChange(value) },
+                    modifier = Modifier.semantics { selected = value == current }
+                        .testTag("$optionTag-${value?.name ?: "DEFAULT"}"),
                 )
             }
         }
     }
+}
+
+@StringRes
+private fun LlmProtocol.label(): Int = when (this) {
+    LlmProtocol.CHAT_COMPLETIONS -> R.string.chat_protocol_completions
+    LlmProtocol.OPENAI_RESPONSES -> R.string.chat_protocol_responses
+    LlmProtocol.ANTHROPIC_MESSAGES -> R.string.chat_protocol_anthropic
+    LlmProtocol.GEMINI_GENERATE_CONTENT -> R.string.chat_protocol_gemini
 }
 
 @StringRes

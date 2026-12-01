@@ -1,5 +1,6 @@
 package io.github.chenlongapps.modelatlas.ai.openai
 
+import io.github.chenlongapps.modelatlas.ai.LlmChunk
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
@@ -7,6 +8,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmTimeouts
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
+import io.github.chenlongapps.modelatlas.ai.LlmUsage
 import io.github.chenlongapps.modelatlas.ai.LlmToolDefinition
 import io.github.chenlongapps.modelatlas.ai.transport.LlmTransport
 import io.github.chenlongapps.modelatlas.di.DataModule
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonArray
@@ -216,8 +219,8 @@ class OpenAiCompatibleClientTest {
             ))
             server.start()
             val chunks = client().stream(config(server), request).toList()
-            assertEquals(listOf("先比较", "再核对", ""), chunks.map { it.reasoning })
-            assertEquals(listOf("", "结果", ""), chunks.map { it.content })
+            assertEquals(listOf("先比较", "再核对", ""), chunks.filter { it.responseContext == null }.map { it.reasoning })
+            assertEquals(listOf("", "结果", ""), chunks.filter { it.responseContext == null }.map { it.content })
         }
     }
 
@@ -239,8 +242,8 @@ class OpenAiCompatibleClientTest {
             ))
             server.start()
             val chunks = client().stream(config(server), request).toList()
-            assertEquals(listOf("Summary", " continues", ""), chunks.map { it.reasoning })
-            assertEquals("Answer", chunks.last().content)
+            assertEquals(listOf("Summary", " continues", ""), chunks.filter { it.responseContext == null }.map { it.reasoning })
+            assertEquals("Answer", chunks.single { it.content.isNotEmpty() }.content)
         }
     }
 
@@ -250,8 +253,140 @@ class OpenAiCompatibleClientTest {
             server.start()
             val stream = client().stream(config(server), request)
             assertEquals(0, server.requestCount)
-            repeat(2) { assertEquals("hello", stream.toList().single().content) }
+            repeat(2) { assertEquals("hello", stream.toList().single { it.content.isNotEmpty() }.content) }
             assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun preservesProviderSpecificReasoningOnlyAtTheOriginalChatEndpoint() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/v1/chat/completions")).build())
+            }.build()
+            val client = client(http)
+            val deepSeek = LlmConfig("https://api.deepseek.com/v1", "fixture-key", "deepseek-flash")
+            server.enqueue(sseResponse(
+                """data: {"choices":[null,{"index":0,"delta":{"reasoning_content":"先","reasoning":"display"}}]}""" + "\n\n" +
+                    """data: {"choices":[{"index":0,"delta":{"reasoning_content":"核对","content":"答"},"finish_reason":"stop"}]}""" +
+                    "\n\ndata: [DONE]\n\n",
+            ))
+            val chunks = client.stream(deepSeek, request).toList()
+            assertEquals("先核对", chunks.joinToString("") { it.reasoning })
+            val native = requireNotNull(chunks.last().responseContext)
+            val followUp = request.copy(messages = request.messages + listOf(
+                LlmMessage(LlmRole.ASSISTANT, "答", responseContext = native), LlmMessage(LlmRole.USER, "Follow up"),
+            ))
+            for (config in listOf(deepSeek, LlmConfig("https://api.deepseek.com/other/v1", "fixture-key", "deepseek-flash"))) {
+                server.enqueue(jsonResponse(SUCCESS))
+                client.complete(config, followUp)
+            }
+            server.takeRequest()
+            val same = requireNotNull(server.takeRequest().body).utf8()
+            val foreign = requireNotNull(server.takeRequest().body).utf8()
+            assertTrue(same.contains(""""reasoning_content":"先核对""""))
+            assertFalse(foreign.contains("reasoning_content"))
+            assertFalse(same.contains(""""reasoning":"""))
+        }
+    }
+
+    @Test fun openRouterPreservesIndexedDetailsAndExplicitCacheCounts() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/api/v1/chat/completions")).build())
+            }.build()
+            val client = client(http)
+            val config = LlmConfig("https://openrouter.ai/api/v1", "fixture-key", "routed-model")
+            val frames = listOf(
+                """null""",
+                """{"choices":[{"index":0,"delta":{"reasoning_details":[{"index":1,"type":"reasoning.encrypted","data":"op"},null]}}]}""",
+                """{"choices":[{"index":0,"delta":{"reasoning_details":[{"index":0,"type":"reasoning.text","text":"summary","signature":null},{"index":1,"type":"reasoning.encrypted","data":"aque"}]}}]}""",
+                """{"choices":[{"index":0,"delta":{"reasoning_details":[{"index":0,"type":"reasoning.text","signature":"signed"}],"content":"answer"},"finish_reason":"stop"}]}""",
+                """{"choices":[],"usage":{"cached_tokens":15,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":3}}}""",
+                "[DONE]",
+            ).joinToString("") { "data: $it\n\n" }
+            server.enqueue(sseResponse(frames))
+            val chunks = client.stream(config, request).toList()
+            assertEquals("summary", chunks.joinToString("") { it.reasoning })
+            assertEquals(LlmUsage(null, null, null, 0, cacheCreationInputTokens = 3), chunks.last().usage)
+            val context = requireNotNull(chunks.last().responseContext)
+            val next = request.copy(messages = request.messages + listOf(
+                LlmMessage(LlmRole.ASSISTANT, "answer", responseContext = context),
+                LlmMessage(LlmRole.USER, "continue"),
+            ))
+            server.enqueue(jsonResponse(SUCCESS))
+            client.complete(config, next)
+            server.takeRequest()
+            val sent = Json.parseToJsonElement(requireNotNull(server.takeRequest().body).utf8()).jsonObject
+            val assistant = sent.getValue("messages").jsonArray[sent.getValue("messages").jsonArray.lastIndex - 1].jsonObject
+            assertEquals(Json.parseToJsonElement("""[
+                {"index":0,"type":"reasoning.text","text":"summary","signature":"signed"},
+                {"index":1,"type":"reasoning.encrypted","data":"opaque"}
+            ]"""), assistant["reasoning_details"])
+        }
+    }
+
+    @Test fun mistralKeepsThinkingAndAnswerPartsFromTheSameFrame() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/v1/chat/completions")).build())
+            }.build()
+            val client = client(http)
+            val config = LlmConfig("https://api.mistral.ai/v1", "fixture-key", "magistral-small")
+            val parts = """[{"type":"thinking","thinking":[{"type":"text","text":"check"}]},{"type":"text","text":"answer"}]"""
+            server.enqueue(sseResponse(
+                """data: {"choices":[{"index":0,"delta":{"content":$parts},"finish_reason":"stop"}]}""" + "\n\ndata: [DONE]\n\n",
+            ))
+            val chunks = client.stream(config, request).toList()
+            assertEquals("check", chunks.joinToString("") { it.reasoning })
+            assertEquals("answer", chunks.joinToString("") { it.content })
+            val next = request.copy(messages = request.messages + listOf(
+                LlmMessage(LlmRole.ASSISTANT, "answer", responseContext = requireNotNull(chunks.last().responseContext)),
+                LlmMessage(LlmRole.USER, "continue"),
+            ))
+            server.enqueue(jsonResponse(SUCCESS))
+            client.complete(config, next)
+            server.takeRequest()
+            val sent = Json.parseToJsonElement(requireNotNull(server.takeRequest().body).utf8()).jsonObject.getValue("messages").jsonArray
+            assertEquals(Json.parseToJsonElement(parts), sent[sent.lastIndex - 1].jsonObject["content"])
+        }
+    }
+
+    @Test fun officialRequestAsksForTailUsageAndUsesTheCurrentOutputLimit() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/v1/chat/completions")).build())
+            }.build()
+            val config = LlmConfig("https://api.openai.com/v1", "fixture-key", "o3")
+            server.enqueue(sseResponse(event("answer", "stop") + "data: [DONE]\n\n"))
+            client(http).stream(config, request.copy(maxOutputTokens = 128)).toList()
+            val request = Json.parseToJsonElement(requireNotNull(server.takeRequest().body).utf8()).jsonObject
+            assertEquals(JsonPrimitive(128), request["max_completion_tokens"])
+            assertEquals(JsonPrimitive("developer"), request.getValue("messages").jsonArray.first().jsonObject["role"])
+            assertEquals(JsonPrimitive(true), request["stream_options"]?.jsonObject?.get("include_usage"))
+            assertFalse("max_tokens" in request)
+        }
+    }
+
+    @Test fun partialAndFilteredRepliesCannotCompleteAndPostFinishContentIsRejected() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val cases = listOf(
+                event("partial", "length") to LlmException.Incomplete::class.java,
+                event("", "content_filter") to LlmException.Terminated::class.java,
+                event("answer", "stop") + event("unexpected") to LlmException.Protocol::class.java,
+                "" to LlmException.Protocol::class.java,
+            )
+            for ((frames, type) in cases) {
+                server.enqueue(sseResponse(frames + "data: [DONE]\n\n"))
+                val seen = mutableListOf<LlmChunk>()
+                val result = runCatching { client().stream(config(server), request).toList(seen) }
+                assertTrue(type.isInstance(result.exceptionOrNull()))
+                assertTrue(seen.none { it.responseContext != null || it.toolCalls.isNotEmpty() })
+            }
         }
     }
 

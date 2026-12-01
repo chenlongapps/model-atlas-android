@@ -1,0 +1,24 @@
+event: response.reasoning_summary_text.delta
+data: {"type":"response.reasoning_summary_text.delta","output_index":0,"item_id":"rs_0","summary_index":0,"delta":"Al"}
+
+event: response.reasoning_summary_text.delta
+data: {"type":"response.reasoning_summary_text.delta","output_index":1,"item_id":"rs_1","summary_index":0,"delta":"Beta"}
+
+event: response.reasoning_summary_text.delta
+data: {"type":"response.reasoning_summary_text.delta","output_index":0,"item_id":"rs_0","summary_index":0,"delta":"pha"}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_0","summary":[],"encrypted_content":"opaque"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","output_index":2,"item_id":"m","content_index":0,"delta":"An"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","output_index":2,"item_id":"m","content_index":1,"delta":"!"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","output_index":2,"item_id":"m","content_index":0,"delta":"swer"}
+
+event: response.completed
+data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"reasoning","id":"rs_0","summary":[{"type":"summary_text","text":"Alpha"}]},{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"Beta"}]},{"type":"message","id":"m","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Answer","annotations":[]},{"type":"output_text","text":"!","annotations":[]}]}]}}
+

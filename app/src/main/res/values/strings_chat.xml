@@ -73,7 +73,15 @@
     <string name="chat_api_key_show">显示 API Key</string>
     <string name="chat_api_key_hide">隐藏 API Key</string>
     <string name="chat_model_id">Model ID</string>
-    <string name="chat_use_responses">使用 OpenAI Responses API</string>
+    <string name="chat_protocol">协议 · %1$s</string>
+    <string name="chat_protocol_completions">Chat Completions</string>
+    <string name="chat_protocol_responses">OpenAI Responses</string>
+    <string name="chat_protocol_anthropic">Anthropic Messages</string>
+    <string name="chat_protocol_gemini">Gemini GenerateContent</string>
+    <string name="chat_thinking_budget_choices">请输入 %1$d 至 %2$d 之间的整数，或输入 %3$s</string>
+    <string name="chat_thinking_budget">思考预算（Token）</string>
+    <string name="chat_thinking_budget_invalid">请输入 %1$d 至 %2$d 之间的整数</string>
+    <string name="chat_error_unsupported_continuation">服务需要当前应用尚未支持的续传或输出方式。</string>
     <string name="chat_reasoning_effort">思考程度 · %1$s</string>
     <string name="chat_effort_default">模型默认</string>
     <string name="chat_effort_none">关闭</string>

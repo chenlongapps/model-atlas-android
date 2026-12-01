@@ -8,6 +8,8 @@ import androidx.sqlite.execSQL
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmResponseContext
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.history.ChatHistoryTurn
 import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
@@ -23,6 +25,8 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -60,6 +64,45 @@ class ChatHistoryDatabaseTest {
                 val turn = session.turns.single()
                 assertEquals(first.copy(reply = first.reply.copy(status = ChatReplyStatus.STOPPED)), turn)
                 assertEquals(172L, database.favoriteDao().observeFavorite("lab/model").first()?.favoritedAtEpochMillis)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun reopensOrderedNativeProtocolHistoryFromDisk() = runBlocking {
+        val name = "native-history-${UUID.randomUUID()}.db"
+        val native = listOf(
+            LlmProtocol.ANTHROPIC_MESSAGES to """[
+                {"type":"thinking","thinking":"","signature":"sig"},
+                {"type":"redacted_thinking","data":"hidden"},
+                {"type":"text","text":"Answer"}
+            ]""",
+            LlmProtocol.GEMINI_GENERATE_CONTENT to """[
+                {"text":"visible thought","thought":true},
+                {"text":"Answer"},
+                {"text":"","thoughtSignature":"sig"}
+            ]""",
+        )
+        val turns = native.mapIndexed { index, (protocol, parts) ->
+            ChatHistoryTurn(
+                id = index + 1L, user = "Question", reply = ChatReply("Answer", ChatReplyStatus.COMPLETE),
+                exchange = ChatExchange(listOf(
+                    LlmMessage(LlmRole.USER, "Question"),
+                    LlmMessage(LlmRole.ASSISTANT, "Answer", responseContext =
+                        LlmResponseContext(protocol, "test-scope", Json.parseToJsonElement(parts).jsonArray)),
+                )),
+            )
+        }
+        try {
+            withDatabase(open(name)) { database ->
+                val history = RoomChatHistoryRepository(database, Dispatchers.IO)
+                history.create(ChatSessionSummary("native", "Question", 1), turns.first(), "", ChatScrollPosition())
+                history.appendTurn("native", turns.last(), "", ChatScrollPosition(), 2)
+            }
+            withDatabase(open(name)) { database ->
+                val history = RoomChatHistoryRepository(database, Dispatchers.IO)
+                assertEquals(turns, requireNotNull(history.restore()).turns)
             }
         } finally {
             context.deleteDatabase(name)

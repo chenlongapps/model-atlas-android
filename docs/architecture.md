@@ -30,7 +30,7 @@ DTO、本地 Entity／JSON 和应用模型独立。Repository 不触发导航；
 
 `ChatViewModel` 持有聊天状态和生成协程。`ChatOrchestrator` 协调 LLM、Hilt 集合注册的工具及有界会话上下文。工具通过 `ModelRepository` 和 `BenchmarkRepository` 读取最新本地缓存的首个投影。同一次生成中的翻页和并行查询复用模型列表、评测榜单和每个规范 ID 的详情，同一个键的在途读取合并。详情与榜单查询显式跳过旧缓存的评测关联修复，按当前已存关联生成排名，未关联成绩仍可按模型读取。助手使用只读查询。原生组件与查询投影、引用边界见[聊天说明](chat.md#原生数据组件)。
 
-编排通过 `LlmClient` 发起请求，由显式会话配置选择 Chat Completions 或 Responses，两种客户端共用 HTTP 传输。Responses 在流成功完成后提供原生输出项，随有界请求上下文保存和回传。 [LLM 请求协议](llm-api.md)
+编排通过 `LlmClient` 发起请求，由 `ProtocolLlmClient` 按会话配置分发。各协议独立编码、解码和验证终止状态，共用 HTTP 传输与 SSE 读取。完整的原生输出随有界请求上下文保存，回传时由协议客户端核对作用域。 [LLM 请求协议](llm-api.md)
 
 历史仓库将原始回复与可裁剪的请求上下文分别保存。ViewModel 负责当前会话、生成归属及落盘时机，Room 负责会话选择、消息的持久化和级联删除。UI 从当前会话恢复阅读位置。生命周期与历史内容见[聊天说明](chat.md#历史会话)。
 

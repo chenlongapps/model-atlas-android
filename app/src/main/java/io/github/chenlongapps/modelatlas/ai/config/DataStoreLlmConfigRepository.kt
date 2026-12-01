@@ -32,24 +32,24 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
         if (preferences.asMap().isEmpty()) return@operation null
         val stored = storage {
             val version = preferences[Version]
-            require(version == 1 || version == 2)
             val protocol = if (version == 1) LlmProtocol.CHAT_COMPLETIONS
-                else LlmProtocol.valueOf(requireNotNull(preferences[Protocol])).also {
-                    require(it == LlmProtocol.OPENAI_RESPONSES)
-                }
+                else LlmProtocol.valueOf(requireNotNull(preferences[Protocol]))
+            require(version == protocol.storageVersion)
             StoredConfig(
                 requireNotNull(preferences[BaseUrl]), requireNotNull(preferences[ModelId]),
                 EncryptedApiKey(Base64.getDecoder().decode(requireNotNull(preferences[Iv])),
                     Base64.getDecoder().decode(requireNotNull(preferences[Ciphertext]))),
                 protocol,
-                if (version == 2) preferences[Effort]?.let(LlmReasoningEffort::valueOf) else null,
+                if (version != 1) preferences[Effort]?.let(LlmReasoningEffort::valueOf) else null,
+                if (version >= 3) preferences[Budget] else null,
             )
         }
         val apiKey = cryptography {
-            cipher.decrypt(stored.encrypted, associatedData(stored.baseUrl, stored.modelId, stored.protocol, stored.effort))
+            cipher.decrypt(stored.encrypted, associatedData(stored.baseUrl, stored.modelId, stored.protocol, stored.effort, stored.budget))
         }
         storage {
-            LlmConfig(stored.baseUrl, apiKey, stored.modelId, protocol = stored.protocol, reasoningEffort = stored.effort)
+            LlmConfig(stored.baseUrl, apiKey, stored.modelId, protocol = stored.protocol, reasoningEffort = stored.effort,
+                thinkingBudget = stored.budget)
                 .also { it.validate() }
         }
     }
@@ -58,7 +58,8 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
         config.validate()
         // 加密成功后才进入一次原子提交；绝不将原始 API Key 写入 Preferences。
         val encrypted = cryptography {
-            cipher.encrypt(config.apiKey, associatedData(config.baseUrl, config.modelId, config.protocol, config.reasoningEffort))
+            cipher.encrypt(config.apiKey, associatedData(config.baseUrl, config.modelId, config.protocol,
+                config.reasoningEffort, config.thinkingBudget))
         }
         storage {
             store.dataStore.edit {
@@ -68,9 +69,10 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
                 it[ModelId] = config.modelId
                 it[Iv] = Base64.getEncoder().encodeToString(encrypted.iv)
                 it[Ciphertext] = Base64.getEncoder().encodeToString(encrypted.ciphertext)
-                if (config.protocol == LlmProtocol.OPENAI_RESPONSES) {
+                if (config.protocol != LlmProtocol.CHAT_COMPLETIONS) {
                     it[Protocol] = config.protocol.name
                     config.reasoningEffort?.let { effort -> it[Effort] = effort.name }
+                    config.thinkingBudget?.let { budget -> it[Budget] = budget }
                 }
             }
             Unit
@@ -102,6 +104,7 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
         val Iv = stringPreferencesKey("api_key_iv")
         val Ciphertext = stringPreferencesKey("api_key_ciphertext")
         val Protocol = stringPreferencesKey("protocol")
+        val Budget = intPreferencesKey("thinking_budget")
         val Effort = stringPreferencesKey("reasoning_effort")
     }
 
@@ -111,6 +114,7 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
         val encrypted: EncryptedApiKey,
         val protocol: LlmProtocol,
         val effort: LlmReasoningEffort?,
+        val budget: Int?,
     )
 }
 
@@ -118,6 +122,8 @@ private val LlmProtocol.storageVersion: Int
     get() = when (this) {
         LlmProtocol.CHAT_COMPLETIONS -> 1
         LlmProtocol.OPENAI_RESPONSES -> 2
+        LlmProtocol.ANTHROPIC_MESSAGES -> 3
+        LlmProtocol.GEMINI_GENERATE_CONTENT -> 4
     }
 
 /** 长度前缀避免字段边界歧义；格式版本也纳入认证，URL 被改动不能继续解密密钥。 */
@@ -126,11 +132,19 @@ internal fun associatedData(
     modelId: String,
     protocol: LlmProtocol = LlmProtocol.CHAT_COMPLETIONS,
     effort: LlmReasoningEffort? = null,
+    budget: Int? = null,
 ): ByteArray = ByteArrayOutputStream().apply {
     DataOutputStream(this).use { output ->
         output.writeInt(protocol.storageVersion)
-        val fields = if (protocol == LlmProtocol.CHAT_COMPLETIONS) listOf(baseUrl, modelId)
-            else listOf(baseUrl, modelId, protocol.name, effort?.name.orEmpty())
+        val fields = buildList {
+            add(baseUrl)
+            add(modelId)
+            if (protocol.storageVersion >= 2) {
+                add(protocol.name)
+                add(effort?.name.orEmpty())
+            }
+            if (protocol.storageVersion >= 3) add(budget?.toString().orEmpty())
+        }
         for (value in fields) {
             val bytes = value.toByteArray(Charsets.UTF_8)
             output.writeInt(bytes.size)
