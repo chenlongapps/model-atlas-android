@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.view.WindowInsets as PlatformWindowInsets
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +63,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -74,6 +78,8 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.LlmConfigField
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import kotlinx.coroutines.launch
@@ -96,6 +102,8 @@ internal fun ChatConfigSheet(
     onCancelClear: () -> Unit = {},
     onClear: () -> Unit = {},
     onEditCatalogTools: (Boolean) -> Unit = {},
+    onEditProtocol: (LlmProtocol) -> Unit = {},
+    onEditReasoningEffort: (LlmReasoningEffort?) -> Unit = {},
 ) {
     val busy = loading || saving
     if (loadFailed && confirmClear) {
@@ -262,20 +270,16 @@ internal fun ChatConfigSheet(
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth().bringIntoViewRequester(modelField).testTag("chat-model-id"),
                         )
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
-                                value = draft.catalogToolsEnabled, enabled = !busy, role = Role.Switch,
-                                onValueChange = onEditCatalogTools,
-                            ).testTag("chat-catalog-tools"),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(R.string.chat_catalog_tools), modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Switch(checked = draft.catalogToolsEnabled, onCheckedChange = null, enabled = !busy)
+                        val usesResponses = draft.protocol == LlmProtocol.OPENAI_RESPONSES
+                        ChatConfigSwitch(R.string.chat_use_responses, usesResponses, !busy, "chat-use-responses") {
+                            onEditProtocol(if (it) LlmProtocol.OPENAI_RESPONSES else LlmProtocol.CHAT_COMPLETIONS)
                         }
+                        if (usesResponses) {
+                            ReasoningEffortMenu(draft.reasoningEffort, !busy, onEditReasoningEffort)
+                        }
+                        ChatConfigSwitch(
+                            R.string.chat_catalog_tools, draft.catalogToolsEnabled, !busy, "chat-catalog-tools", onEditCatalogTools,
+                        )
                     }
                 }
             }
@@ -345,6 +349,66 @@ internal fun ChatConfigSheet(
         )
         content()
     }
+}
+
+@Composable
+private fun ChatConfigSwitch(
+    @StringRes label: Int,
+    checked: Boolean,
+    enabled: Boolean,
+    tag: String,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .testTag(tag),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(label), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+@Composable
+private fun ReasoningEffortMenu(
+    current: LlmReasoningEffort?,
+    enabled: Boolean,
+    onChange: (LlmReasoningEffort?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("chat-reasoning-effort"),
+        ) {
+            Text(stringResource(R.string.chat_reasoning_effort, stringResource(current.label())))
+        }
+        DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
+            (listOf(null) + LlmReasoningEffort.entries).forEach { effort ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(effort.label())) },
+                    onClick = { expanded = false; onChange(effort) },
+                    modifier = Modifier.semantics { selected = effort == current }
+                        .testTag("chat-effort-${effort?.name ?: "DEFAULT"}"),
+                )
+            }
+        }
+    }
+}
+
+@StringRes
+private fun LlmReasoningEffort?.label(): Int = when (this) {
+    null -> R.string.chat_effort_default
+    LlmReasoningEffort.NONE -> R.string.chat_effort_none
+    LlmReasoningEffort.MINIMAL -> R.string.chat_effort_minimal
+    LlmReasoningEffort.LOW -> R.string.chat_effort_low
+    LlmReasoningEffort.MEDIUM -> R.string.chat_effort_medium
+    LlmReasoningEffort.HIGH -> R.string.chat_effort_high
+    LlmReasoningEffort.XHIGH -> R.string.chat_effort_xhigh
+    LlmReasoningEffort.MAX -> R.string.chat_effort_max
 }
 
 @Composable

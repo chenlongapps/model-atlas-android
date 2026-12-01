@@ -4,6 +4,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.di.IoDispatcher
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -28,30 +30,48 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
     override suspend fun load(): LlmConfig? = operation {
         val preferences = storage { store.dataStore.data.first() }
         if (preferences.asMap().isEmpty()) return@operation null
-        val (baseUrl, modelId, encrypted) = storage {
-            require(preferences[Version] == 1)
-            Triple(
+        val stored = storage {
+            val version = preferences[Version]
+            require(version == 1 || version == 2)
+            val protocol = if (version == 1) LlmProtocol.CHAT_COMPLETIONS
+                else LlmProtocol.valueOf(requireNotNull(preferences[Protocol])).also {
+                    require(it == LlmProtocol.OPENAI_RESPONSES)
+                }
+            StoredConfig(
                 requireNotNull(preferences[BaseUrl]), requireNotNull(preferences[ModelId]),
                 EncryptedApiKey(Base64.getDecoder().decode(requireNotNull(preferences[Iv])),
                     Base64.getDecoder().decode(requireNotNull(preferences[Ciphertext]))),
+                protocol,
+                if (version == 2) preferences[Effort]?.let(LlmReasoningEffort::valueOf) else null,
             )
         }
-        val apiKey = cryptography { cipher.decrypt(encrypted, associatedData(baseUrl, modelId)) }
-        storage { LlmConfig(baseUrl, apiKey, modelId).also { it.validate() } }
+        val apiKey = cryptography {
+            cipher.decrypt(stored.encrypted, associatedData(stored.baseUrl, stored.modelId, stored.protocol, stored.effort))
+        }
+        storage {
+            LlmConfig(stored.baseUrl, apiKey, stored.modelId, protocol = stored.protocol, reasoningEffort = stored.effort)
+                .also { it.validate() }
+        }
     }
 
     override suspend fun save(config: LlmConfig) = operation {
         config.validate()
         // 加密成功后才进入一次原子提交；绝不将原始 API Key 写入 Preferences。
-        val encrypted = cryptography { cipher.encrypt(config.apiKey, associatedData(config.baseUrl, config.modelId)) }
+        val encrypted = cryptography {
+            cipher.encrypt(config.apiKey, associatedData(config.baseUrl, config.modelId, config.protocol, config.reasoningEffort))
+        }
         storage {
             store.dataStore.edit {
                 it.clear()
-                it[Version] = 1
+                it[Version] = config.protocol.storageVersion
                 it[BaseUrl] = config.baseUrl
                 it[ModelId] = config.modelId
                 it[Iv] = Base64.getEncoder().encodeToString(encrypted.iv)
                 it[Ciphertext] = Base64.getEncoder().encodeToString(encrypted.ciphertext)
+                if (config.protocol == LlmProtocol.OPENAI_RESPONSES) {
+                    it[Protocol] = config.protocol.name
+                    config.reasoningEffort?.let { effort -> it[Effort] = effort.name }
+                }
             }
             Unit
         }
@@ -81,14 +101,37 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
         val ModelId = stringPreferencesKey("model_id")
         val Iv = stringPreferencesKey("api_key_iv")
         val Ciphertext = stringPreferencesKey("api_key_ciphertext")
+        val Protocol = stringPreferencesKey("protocol")
+        val Effort = stringPreferencesKey("reasoning_effort")
     }
+
+    private class StoredConfig(
+        val baseUrl: String,
+        val modelId: String,
+        val encrypted: EncryptedApiKey,
+        val protocol: LlmProtocol,
+        val effort: LlmReasoningEffort?,
+    )
 }
 
+private val LlmProtocol.storageVersion: Int
+    get() = when (this) {
+        LlmProtocol.CHAT_COMPLETIONS -> 1
+        LlmProtocol.OPENAI_RESPONSES -> 2
+    }
+
 /** 长度前缀避免字段边界歧义；格式版本也纳入认证，URL 被改动不能继续解密密钥。 */
-internal fun associatedData(baseUrl: String, modelId: String): ByteArray = ByteArrayOutputStream().apply {
+internal fun associatedData(
+    baseUrl: String,
+    modelId: String,
+    protocol: LlmProtocol = LlmProtocol.CHAT_COMPLETIONS,
+    effort: LlmReasoningEffort? = null,
+): ByteArray = ByteArrayOutputStream().apply {
     DataOutputStream(this).use { output ->
-        output.writeInt(1)
-        for (value in listOf(baseUrl, modelId)) {
+        output.writeInt(protocol.storageVersion)
+        val fields = if (protocol == LlmProtocol.CHAT_COMPLETIONS) listOf(baseUrl, modelId)
+            else listOf(baseUrl, modelId, protocol.name, effort?.name.orEmpty())
+        for (value in fields) {
             val bytes = value.toByteArray(Charsets.UTF_8)
             output.writeInt(bytes.size)
             output.write(bytes)

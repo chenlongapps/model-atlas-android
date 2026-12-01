@@ -6,8 +6,8 @@
 
 ## 暂缓
 
-- [ ] LLM 其他协议的支持
-- [ ] LLM 设置模型思考程度的支持
+- [ ] 自研接入 Anthropic Messages 和 Gemini GenerateContent，分别沿用 [Koog 验证场景](docs/llm-api.md#koog-可行性验证)。
+- [ ] OpenAI Responses 线上模型及兼容网关冒烟，核对各目标模型支持的思考档位与工具回传。
 - [ ] LLM 页面的 从原生组件打开的页面也增加“共享元素“动画
 - [ ] 模型的死循环处理
 - [ ] 增加模型上下文自动压缩机制

@@ -103,6 +103,8 @@ import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.kyant.backdrop.Backdrop
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
 import io.github.chenlongapps.modelatlas.ai.ChatError
 import io.github.chenlongapps.modelatlas.ai.ChatReply
@@ -148,6 +150,8 @@ internal fun ChatScreen(
     onRetry: () -> Unit = {},
     onOpenConfig: () -> Unit = {},
     onEditConfig: (String, String, String) -> Unit = { _, _, _ -> },
+    onEditProtocol: (LlmProtocol) -> Unit = {},
+    onEditReasoningEffort: (LlmReasoningEffort?) -> Unit = {},
     onApplyConfig: () -> Unit = {},
     onDismissConfig: () -> Unit = {},
     onReloadConfig: () -> Unit = {},
@@ -415,7 +419,8 @@ internal fun ChatScreen(
             failure = uiState.configFailure, confirmClear = uiState.confirmClearConfig,
             startsNewConversation = draft.changed && uiState.turns.isNotEmpty(),
             onReload = onReloadConfig, onRequestClear = onRequestClearConfig,
-            onCancelClear = onCancelClearConfig, onClear = onClearConfig, onEditCatalogTools = onEditCatalogTools)
+            onCancelClear = onCancelClearConfig, onClear = onClearConfig, onEditCatalogTools = onEditCatalogTools,
+            onEditProtocol = onEditProtocol, onEditReasoningEffort = onEditReasoningEffort)
     }
 }
 

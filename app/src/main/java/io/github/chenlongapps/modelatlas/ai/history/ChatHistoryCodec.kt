@@ -7,6 +7,8 @@ import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
 import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
 import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmResponseContext
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatExchange
@@ -16,6 +18,7 @@ import io.github.chenlongapps.modelatlas.ai.tools.ToolInvocation
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 
 private val historyJson = Json { ignoreUnknownKeys = true }
 
@@ -154,10 +157,21 @@ private data class RequestMessageSnapshot(
     val content: String?,
     val toolCalls: List<CallSnapshot> = emptyList(),
     val toolCallId: String? = null,
+    val responseContext: ResponseContextSnapshot? = null,
 ) {
     constructor(message: LlmMessage) : this(
         message.role.name, message.content, message.toolCalls.map(::CallSnapshot), message.toolCallId,
+        message.responseContext?.let { ResponseContextSnapshot(it.protocol.name, it.scope, it.items) },
     )
 
-    fun toMessage() = LlmMessage(LlmRole.valueOf(role), content, toolCalls.map(CallSnapshot::toCall), toolCallId)
+    fun toMessage() = LlmMessage(
+        LlmRole.valueOf(role), content, toolCalls.map(CallSnapshot::toCall), toolCallId,
+        responseContext?.toContext(),
+    )
+}
+
+@Serializable
+private data class ResponseContextSnapshot(val protocol: String, val scope: String, val items: JsonArray) {
+    fun toContext(): LlmResponseContext? = LlmProtocol.entries.firstOrNull { it.name == protocol }
+        ?.let { LlmResponseContext(it, scope, items) }
 }

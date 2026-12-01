@@ -13,6 +13,9 @@ hilt = "2.60.1"
 androidxHilt = "1.4.0"
 retrofit = "3.0.0"
 okhttp = "5.5.0"
+koog = "1.4.0"
+koog-google = "1.4.0-beta"
+ktor = "3.3.3"
 serialization = "1.11.0"
 coroutines = "1.11.0"
 room3 = "3.0.3"
@@ -58,6 +61,11 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver3", version.ref = "okhttp" }
+koog-anthropic = { module = "ai.koog:prompt-executor-anthropic-client", version.ref = "koog" }
+koog-google = { module = "ai.koog:prompt-executor-google-client", version.ref = "koog-google" }
+koog-http-ktor = { module = "ai.koog:http-client-ktor", version.ref = "koog" }
+koog-openai = { module = "ai.koog:prompt-executor-openai-client", version.ref = "koog" }
+ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 androidx-room3-runtime = { group = "androidx.room3", name = "room3-runtime", version.ref = "room3" }
 androidx-room3-compiler = { group = "androidx.room3", name = "room3-compiler", version.ref = "room3" }
 androidx-sqlite-framework = { group = "androidx.sqlite", name = "sqlite-framework", version.ref = "sqlite" }

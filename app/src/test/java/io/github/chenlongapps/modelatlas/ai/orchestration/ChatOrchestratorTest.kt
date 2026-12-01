@@ -20,6 +20,7 @@ import io.github.chenlongapps.modelatlas.ai.tools.ToolRegistry
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
 import io.github.chenlongapps.modelatlas.ai.tools.ToolSession
 import io.github.chenlongapps.modelatlas.ai.tools.catalogExecutor
+import io.github.chenlongapps.modelatlas.ai.transport.LlmTransport
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import java.time.Clock
 import java.time.Instant
@@ -81,7 +82,7 @@ class ChatOrchestratorTest {
         MockWebServer().use { server ->
             server.start()
             val config = LlmConfig(server.url("/v1/").toString(), "fake", "mock-model")
-            val client = OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO)
+            val client = OpenAiCompatibleClient(LlmTransport(OkHttpClient(), Dispatchers.IO))
             val orchestrator = createOrchestrator(client)
             val history = mutableListOf<ChatExchange>()
             for ((index, scenario) in scenarios.withIndex()) {
@@ -145,7 +146,7 @@ class ChatOrchestratorTest {
             for (calls in batches) server.enqueue(sse(toolEvent(calls), finish("tool_calls")))
             server.enqueue(sse(textEvent(reply), finish("stop")))
             val config = LlmConfig(server.url("/v1/").toString(), "fake", "mock-model")
-            val orchestrator = createOrchestrator(OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO))
+            val orchestrator = createOrchestrator(OpenAiCompatibleClient(LlmTransport(OkHttpClient(), Dispatchers.IO)))
             val turn = orchestrator.generate(config, emptyList(), "推荐适合编程且价格合适的模型", true) {}
 
             assertEquals(reply, turn.exchange.messages.last().content)
@@ -202,7 +203,7 @@ class ChatOrchestratorTest {
             }
             server.start()
             val config = LlmConfig(server.url("/v1/").toString(), "fake", "mock-model")
-            val orchestrator = createOrchestrator(OpenAiCompatibleClient(OkHttpClient(), Dispatchers.IO))
+            val orchestrator = createOrchestrator(OpenAiCompatibleClient(LlmTransport(OkHttpClient(), Dispatchers.IO)))
             val events = mutableListOf<ChatEvent>()
             orchestrator.generate(config, emptyList(), "列出模型并显示详情", true) { events += it }
             val answer = events.mapNotNull {

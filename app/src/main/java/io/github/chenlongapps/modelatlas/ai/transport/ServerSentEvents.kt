@@ -1,4 +1,4 @@
-package io.github.chenlongapps.modelatlas.ai.openai
+package io.github.chenlongapps.modelatlas.ai.transport
 
 import io.github.chenlongapps.modelatlas.ai.LlmException
 import java.io.EOFException

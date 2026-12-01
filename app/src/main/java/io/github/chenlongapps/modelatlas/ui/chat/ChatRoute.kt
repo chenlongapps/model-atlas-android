@@ -41,6 +41,8 @@ internal fun ChatRoute(
         onEditCatalogTools = viewModel::editCatalogTools,
         onOpenConfig = viewModel::openConfig,
         onEditConfig = viewModel::editConfig,
+        onEditProtocol = viewModel::editProtocol,
+        onEditReasoningEffort = viewModel::editReasoningEffort,
         onApplyConfig = viewModel::applyConfig,
         onDismissConfig = viewModel::dismissConfig,
         onReloadConfig = viewModel::retryLoadConfig,

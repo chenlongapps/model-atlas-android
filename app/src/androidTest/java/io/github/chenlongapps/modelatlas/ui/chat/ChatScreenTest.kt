@@ -99,6 +99,8 @@ import io.github.chenlongapps.modelatlas.ai.LlmClient
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmRole
@@ -567,6 +569,28 @@ class ChatScreenTest {
         compose.onNodeWithContentDescription("关闭").performClick()
         openChatConfig()
         key.assert(masked and obfuscated)
+    }
+
+    @Test fun responsesSettingsAreOptInAndPersistOnlyWhenApplied() {
+        show()
+        openChatConfig()
+        compose.onNodeWithTag("chat-reasoning-effort").assertDoesNotExist()
+        compose.onNodeWithTag("chat-use-responses").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-effort-HIGH").performClick()
+        compose.runOnIdle { assertEquals(LlmProtocol.CHAT_COMPLETIONS, configs.config?.protocol) }
+        compose.onNodeWithTag("chat-config-apply").performClick()
+        compose.runOnIdle {
+            assertEquals(LlmProtocol.OPENAI_RESPONSES, configs.config?.protocol)
+            assertEquals(LlmReasoningEffort.HIGH, configs.config?.reasoningEffort)
+            assertEquals("test-key", configs.config?.apiKey)
+        }
+        openChatConfig()
+        compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-effort-HIGH").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.Selected, true),
+        )
+        assertEquals(0, fake.calls.get())
     }
 
     @Test fun prefilledConfigurationMasksTheKeyAndWaitsForApply() {

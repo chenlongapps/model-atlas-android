@@ -8,13 +8,10 @@ import io.github.chenlongapps.modelatlas.ai.LlmToolDefinition
 import io.github.chenlongapps.modelatlas.ai.LlmUsage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import io.github.chenlongapps.modelatlas.ai.transport.stringValue
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-
-internal val LlmJson = Json { ignoreUnknownKeys = true }
 
 @Serializable
 internal data class ChatRequestDto(
@@ -75,8 +72,6 @@ internal data class MessageDto(
         )
     }
 }
-
-private fun JsonElement?.stringValue(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 @Serializable
 internal data class ToolDefinitionDto(val type: String, val function: FunctionDefinitionDto) {

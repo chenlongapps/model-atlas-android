@@ -2,6 +2,8 @@ package io.github.chenlongapps.modelatlas.ui.chat
 
 import io.github.chenlongapps.modelatlas.ai.ChatReply
 import io.github.chenlongapps.modelatlas.ai.LlmConfigField
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
 import io.github.chenlongapps.modelatlas.ai.history.ChatSessionSummary
@@ -26,7 +28,20 @@ internal class ChatConfigDraft(
     val invalidFields: Set<LlmConfigField> = emptySet(),
     val changed: Boolean = false,
     val catalogToolsEnabled: Boolean = true,
+    val protocol: LlmProtocol = LlmProtocol.CHAT_COMPLETIONS,
+    val reasoningEffort: LlmReasoningEffort? = null,
 ) {
+    fun copy(
+        baseUrl: String = this.baseUrl,
+        apiKey: String = this.apiKey,
+        modelId: String = this.modelId,
+        invalidFields: Set<LlmConfigField> = this.invalidFields,
+        changed: Boolean = this.changed,
+        catalogToolsEnabled: Boolean = this.catalogToolsEnabled,
+        protocol: LlmProtocol = this.protocol,
+        reasoningEffort: LlmReasoningEffort? = this.reasoningEffort,
+    ) = ChatConfigDraft(baseUrl, apiKey, modelId, invalidFields, changed, catalogToolsEnabled, protocol, reasoningEffort)
+
     override fun toString() = "ChatConfigDraft([redacted])"
 }
 

@@ -11,6 +11,8 @@ import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
 import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigPrefill
@@ -309,15 +311,15 @@ internal class ChatViewModel @Inject constructor(
         source?.baseUrl.orEmpty(), source?.apiKey.orEmpty(), source?.modelId.orEmpty(),
         changed = config == null && source != null,
         catalogToolsEnabled = state.value.catalogToolsEnabled,
+        protocol = source?.protocol ?: LlmProtocol.CHAT_COMPLETIONS,
+        reasoningEffort = source?.reasoningEffort,
     )
 
     fun editCatalogTools(enabled: Boolean) {
         val current = state.value
         val draft = current.configDraft ?: return
         if (current.configSaving || current.configLoading || current.configLoadFailed) return
-        state.update { it.copy(configDraft = ChatConfigDraft(
-            draft.baseUrl, draft.apiKey, draft.modelId, draft.invalidFields, draft.changed, enabled,
-        )) }
+        state.update { it.copy(configDraft = draft.copy(catalogToolsEnabled = enabled)) }
     }
 
     fun usePlainChat() {
@@ -326,15 +328,30 @@ internal class ChatViewModel @Inject constructor(
         state.update { it.copy(catalogToolsEnabled = false) }
     }
 
-    fun editConfig(baseUrl: String, apiKey: String, modelId: String) {
+    fun editConfig(baseUrl: String, apiKey: String, modelId: String) =
+        updateConfigDraft { it.copy(baseUrl = baseUrl, apiKey = apiKey, modelId = modelId) }
+
+    fun editProtocol(protocol: LlmProtocol) = updateConfigDraft {
+        it.copy(protocol = protocol, reasoningEffort = it.reasoningEffort.takeIf { _ -> protocol == LlmProtocol.OPENAI_RESPONSES })
+    }
+
+    fun editReasoningEffort(effort: LlmReasoningEffort?) = updateConfigDraft {
+        if (it.protocol == LlmProtocol.OPENAI_RESPONSES) it.copy(reasoningEffort = effort) else it
+    }
+
+    private fun updateConfigDraft(edit: (ChatConfigDraft) -> ChatConfigDraft) {
         val current = state.value
         val draft = current.configDraft ?: return
         if (current.configSaving || current.configLoading || current.configLoadFailed) return
-        val changed = config?.let { it.baseUrl != baseUrl.trim() || it.apiKey != apiKey || it.modelId != modelId.trim() } ?: true
+        val edited = edit(draft)
+        val changed = config?.let {
+            it.baseUrl != edited.baseUrl.trim() || it.apiKey != edited.apiKey || it.modelId != edited.modelId.trim() ||
+                it.protocol != edited.protocol || it.reasoningEffort != edited.reasoningEffort
+        } ?: true
         val invalidFields = if (draft.invalidFields.isEmpty()) emptySet()
-            else invalidLlmConfigFields(baseUrl.trim(), apiKey, modelId.trim()).intersect(draft.invalidFields)
+            else invalidLlmConfigFields(edited.baseUrl.trim(), edited.apiKey, edited.modelId.trim()).intersect(draft.invalidFields)
         state.update { it.copy(
-            configDraft = ChatConfigDraft(baseUrl, apiKey, modelId, invalidFields, changed, draft.catalogToolsEnabled), configFailure = null,
+            configDraft = edited.copy(invalidFields = invalidFields, changed = changed), configFailure = null,
         ) }
     }
 
@@ -350,14 +367,14 @@ internal class ChatViewModel @Inject constructor(
         val modelId = draft.modelId.trim()
         val invalidFields = invalidLlmConfigFields(baseUrl, draft.apiKey, modelId)
         if (invalidFields.isNotEmpty()) {
-            state.update { it.copy(configDraft = ChatConfigDraft(draft.baseUrl, draft.apiKey, draft.modelId, invalidFields, draft.changed, draft.catalogToolsEnabled)) }
+            state.update { it.copy(configDraft = draft.copy(invalidFields = invalidFields)) }
             return
         }
         if (!draft.changed && draft.catalogToolsEnabled != state.value.catalogToolsEnabled) {
             state.update { it.copy(configDraft = null, catalogToolsEnabled = draft.catalogToolsEnabled) }
             return
         }
-        val candidate = LlmConfig(baseUrl, draft.apiKey, modelId)
+        val candidate = LlmConfig(baseUrl, draft.apiKey, modelId, protocol = draft.protocol, reasoningEffort = draft.reasoningEffort)
         state.update { it.copy(configSaving = true, configFailure = null) }
         viewModelScope.launch {
             try {
@@ -517,6 +534,7 @@ internal class ChatViewModel @Inject constructor(
                     is LlmException.Http -> ChatError.HTTP
                     is LlmException.Protocol -> ChatError.PROTOCOL
                     is LlmException.Remote -> ChatError.REMOTE
+                    is LlmException.Incomplete, is LlmException.Terminated -> ChatError.REMOTE
                     is LlmException.ToolsUnsupported -> ChatError.TOOLS_UNSUPPORTED
                     is ChatLimitReached -> ChatError.LIMIT
                     else -> ChatError.UNKNOWN

@@ -4,6 +4,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import java.io.File
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -48,7 +50,33 @@ class LlmConfigRepositoryTest {
         assertEquals(config().baseUrl, restored.baseUrl)
         assertEquals(config().modelId, restored.modelId)
         assertEquals(config().apiKey, restored.apiKey)
+        assertEquals(LlmProtocol.CHAT_COMPLETIONS, restored.protocol)
+        assertNull(restored.reasoningEffort)
         assertFalse(restored.toString().contains("private-api-key"))
+    }
+
+    @Test fun responsesConfigSurvivesReopenAndAuthenticatesEffort() = runTest {
+        val (_, repo) = repository()
+        val original = LlmConfig(
+            "https://example.test/v1", "private-api-key", "model",
+            protocol = LlmProtocol.OPENAI_RESPONSES, reasoningEffort = LlmReasoningEffort.HIGH,
+        )
+        repo.save(original)
+        scopes.last().coroutineContext.job.cancelAndJoin()
+        val (store, reopened) = repository()
+        val restored = reopened.load()!!
+        assertEquals(LlmProtocol.OPENAI_RESPONSES, restored.protocol)
+        assertEquals(LlmReasoningEffort.HIGH, restored.reasoningEffort)
+        assertEquals(original.apiKey, restored.apiKey)
+        store.dataStore.edit { it[stringPreferencesKey("reasoning_effort")] = "LOW" }
+        expectFailure(ConfigFailure.KEY_UNAVAILABLE) { reopened.load() }
+
+        reopened.save(config())
+        val prefs = store.dataStore.data.first()
+        assertEquals(1, prefs[intPreferencesKey("version")])
+        assertNull(prefs[stringPreferencesKey("protocol")])
+        assertNull(prefs[stringPreferencesKey("reasoning_effort")])
+        assertEquals(LlmProtocol.CHAT_COMPLETIONS, reopened.load()!!.protocol)
     }
 
     @Test fun corruptProtobufIsNotReplacedByLoadOrSaveButExplicitClearRecovers() = runTest {

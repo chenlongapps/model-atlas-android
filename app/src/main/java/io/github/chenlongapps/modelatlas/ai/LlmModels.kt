@@ -1,17 +1,29 @@
 package io.github.chenlongapps.modelatlas.ai
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-/** baseUrl 是 API 根路径（例如 https://host/v1/），客户端只追加 chat/completions。 */
+enum class LlmProtocol { CHAT_COMPLETIONS, OPENAI_RESPONSES }
+
+enum class LlmReasoningEffort {
+    NONE, MINIMAL, LOW, MEDIUM, HIGH, XHIGH, MAX,
+}
+
+/** baseUrl 是 API 根路径（例如 https://host/v1/）；协议客户端追加对应路径。 */
 class LlmConfig(
     val baseUrl: String,
     val apiKey: String,
     val modelId: String,
     val timeouts: LlmTimeouts = LlmTimeouts(),
+    val protocol: LlmProtocol = LlmProtocol.CHAT_COMPLETIONS,
+    val reasoningEffort: LlmReasoningEffort? = null,
 ) {
     init {
         require(apiKey.isValidLlmApiKey()) { "Invalid API key" }
         require(modelId.isValidLlmModelId()) { "Model ID is required" }
+        require(protocol == LlmProtocol.OPENAI_RESPONSES || reasoningEffort == null) {
+            "Reasoning effort requires Responses"
+        }
     }
 
     // 不使用 data class，避免自动 toString/copy/componentN 意外暴露凭据。
@@ -41,11 +53,24 @@ data class LlmToolDefinition(val name: String, val description: String, val para
 
 data class LlmToolCall(val id: String, val name: String, val arguments: String)
 
+/** 原样交回生成它的协议与模型端点；界面和工具执行器只读取可见文本与调用。 */
+@ConsistentCopyVisibility
+data class LlmResponseContext internal constructor(
+    internal val protocol: LlmProtocol,
+    internal val scope: String,
+    internal val items: JsonArray,
+) {
+    internal val byteSize = items.toString().encodeToByteArray().size
+
+    override fun toString(): String = "LlmResponseContext([redacted])"
+}
+
 data class LlmMessage(
     val role: LlmRole,
     val content: String?,
     val toolCalls: List<LlmToolCall> = emptyList(),
     val toolCallId: String? = null,
+    val responseContext: LlmResponseContext? = null,
 )
 
 data class LlmRequest(
@@ -61,7 +86,13 @@ data class LlmRequest(
     }
 }
 
-data class LlmUsage(val inputTokens: Long?, val outputTokens: Long?, val totalTokens: Long?)
+data class LlmUsage(
+    val inputTokens: Long?,
+    val outputTokens: Long?,
+    val totalTokens: Long?,
+    val cachedInputTokens: Long? = null,
+    val reasoningTokens: Long? = null,
+)
 
 data class LlmResponse(
     val content: String,
@@ -71,6 +102,7 @@ data class LlmResponse(
     val usage: LlmUsage?,
     val toolCalls: List<LlmToolCall> = emptyList(),
     val reasoning: String = "",
+    val responseContext: LlmResponseContext? = null,
 )
 
 /** 空文本可能携带 finishReason 或 usage；finishReason 不代表 SSE 已完整结束。 */
@@ -81,4 +113,6 @@ data class LlmChunk(
     /** 客户端收到完整结束事件后才提供已拼接的调用。 */
     val toolCalls: List<LlmToolCall> = emptyList(),
     val reasoning: String = "",
+    /** 只在协议确认完成后发送。 */
+    val responseContext: LlmResponseContext? = null,
 )

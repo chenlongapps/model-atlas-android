@@ -36,15 +36,25 @@
 
 | 改动 | 优先检查 |
 | --- | --- |
-| 请求 | `OpenAiCompatibleClientTest`、`LlmLiveTestConfigTest`：协议、SSE、取消、关闭与脱敏 |
+| 请求 | `OpenAiCompatibleClientTest`、`OpenAiResponsesClientTest`、`LlmLiveTestConfigTest`：协议分发、SSE、取消、限制、脱敏和上下文回传 |
+| Koog 协议评估 | `KoogAnthropicCompatibilityTest`、`KoogOpenAiResponsesCompatibilityTest`、`KoogGeminiCompatibilityTest` 使用 MockWebServer 独立验证。用例既覆盖可用行为，也复现当前阻塞。保留为 [Koog 验证记录](llm-api.md#koog-可行性验证)，自研协议沿用对应验收场景。 |
 | 目录工具 | `CatalogToolsTest`、`ChatOrchestratorTest`（含 MockWebServer）。设备选 `ChatScreenTest` 的工具状态、展开与普通聊天回退，以及 `BenchmarkRankingDatabaseTest` 的只读详情查询。 |
 | 聊天 | `ChatViewModelTest`、`ChatScreenTest`、`ChatNavigationTest`：Fake 请求、真实 IME 两阶段返回、重建／预测性取消不重复发送、退出后旧操作不可用；`AssistantRevealTest`、`AssistantRevealNavigationTest`、`AssistantRevealReducedMotionTest`：圆心／半径、双向中间帧、来源保留和零动画 |
 | 历史会话 | `ChatViewModelTest` 验证生成中切换、取消、草稿和位置恢复，`ChatHistoryCodecTest` 验证组件与工具结果往返。设备用 `ChatHistoryDatabaseTest` 验证显式迁移和文件重开，用 `ChatHistoryScreenTest` 验证搜索、管理和关闭 |
 | 回复排版 | `AssistantMarkdownTest`、`AssistantMarkdownScreenTest`，另选 `ChatScreenTest` 的流式、停止／重试、代码复制及阅读锚点用例 |
 | 回复原生组件 | `ShowDataToolTest`、`ChatViewModelTest` 的块顺序与引用隔离；设备用 `AssistantDataScreenTest` 与 `ChatNavigationTest` 的卡片详情返回链路 |
-| 配置存储 | `LlmConfigRepositoryTest`、`KeystoreConfigTest`、`AppearanceBackupRulesTest`：失败不覆盖、确认清除、真实 Keystore 与备份排除；只用测试别名和文件 |
+| 配置存储 | `LlmConfigRepositoryTest`、`KeystoreConfigTest`、`AppearanceBackupRulesTest`：失败不覆盖、确认清除、旧配置兼容、Responses 选项往返、真实 Keystore 与备份排除。选 `ChatScreenTest` 验证选择、提交和恢复会话配置；只用测试别名和文件 |
 
 不默认调用付费 API；[线上冒烟](llm-api.md#线上冒烟)只在显式启用后执行，默认跳过不算通过。
+
+按改动协议保留下列对应的 `--tests` 参数。比较包体时分别构建同签名、同构建选项的 `assembleRelease`，记录 APK 字节数，以 `:app:dependencies --configuration releaseRuntimeClasspath` 核对实际运行时依赖。只有生产路径接入后才测量端到端开销。
+
+```sh
+./gradlew --build-cache :app:testDebugUnitTest \
+  --tests '*KoogAnthropicCompatibilityTest' \
+  --tests '*KoogOpenAiResponsesCompatibilityTest' \
+  --tests '*KoogGeminiCompatibilityTest'
+```
 
 ## 执行与复用
 

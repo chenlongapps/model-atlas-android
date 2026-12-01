@@ -8,6 +8,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmTimeouts
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
 import io.github.chenlongapps.modelatlas.ai.LlmToolDefinition
+import io.github.chenlongapps.modelatlas.ai.transport.LlmTransport
 import io.github.chenlongapps.modelatlas.di.DataModule
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -520,7 +521,7 @@ class OpenAiCompatibleClientTest {
         put("additionalProperties", false)
     })
 
-    private fun client(http: OkHttpClient = DataModule.httpClient()) = OpenAiCompatibleClient(http, Dispatchers.IO)
+    private fun client(http: OkHttpClient = DataModule.httpClient()) = OpenAiCompatibleClient(LlmTransport(http, Dispatchers.IO))
     private fun assertRedacted(error: Throwable) {
         generateSequence(error) { it.cause }.forEach {
             assertTrue(it is LlmException)
