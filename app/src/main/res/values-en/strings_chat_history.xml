@@ -10,9 +10,9 @@
     <string name="chat_protocol_responses">OpenAI Responses</string>
     <string name="chat_protocol_anthropic">Anthropic Messages</string>
     <string name="chat_protocol_gemini">Gemini GenerateContent</string>
-    <string name="chat_thinking_budget_choices">Enter a whole number from %1$d to %2$d, or enter %3$s.</string>
-    <string name="chat_thinking_budget">Thinking budget (tokens)</string>
-    <string name="chat_thinking_budget_invalid">Enter a whole number from %1$d to %2$d.</string>
+    <string name="chat_thinking_mode">Thinking mode · %1$s</string>
+    <string name="chat_thinking_level">Thinking level · %1$s</string>
+    <string name="chat_thinking_adaptive">Adaptive</string>
     <string name="chat_error_unsupported_continuation">The service requires a continuation or output mode this app does not support.</string>
     <string name="chat_reasoning_effort">Reasoning effort · %1$s</string>
     <string name="chat_effort_default">Model default</string>
@@ -46,4 +46,5 @@
     <string name="chat_history_unpin">Unpin</string>
     <string name="chat_history_delete">Delete</string>
     <string name="chat_history_delete_confirm">Delete this conversation?</string>
+    <string name="chat_error_thinking_rejected">The model service rejected the thinking settings. Adjust them in chat configuration.</string>
 </resources>

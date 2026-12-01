@@ -82,9 +82,14 @@ internal class LlmTransport @Inject constructor(
         return network { events.nextEvent() }
     }
 
-    fun throwRemoteError(error: JsonElement?, offersTools: Boolean): Nothing {
-        if (offersTools && error.isToolRejection()) throw LlmException.ToolsUnsupported()
+    fun throwRemoteError(error: JsonElement?, config: LlmConfig, offersTools: Boolean): Nothing {
+        checkParameterRejection(error, config, offersTools)
         throw LlmException.Remote()
+    }
+
+    private fun checkParameterRejection(error: JsonElement?, config: LlmConfig, offersTools: Boolean) {
+        if (config.hasThinkingControls && error.isThinkingRejection()) throw LlmException.ThinkingRejected()
+        if (offersTools && error.isToolRejection()) throw LlmException.ToolsUnsupported()
     }
 
     private suspend fun <T> withResponse(
@@ -134,10 +139,10 @@ internal class LlmTransport @Inject constructor(
         try {
             network { awaitResponse(call) }.use { response ->
                 if (!response.isSuccessful) {
-                    if (offersTools && response.code in TOOL_REJECTION_STATUSES) {
+                    if ((offersTools || config.hasThinkingControls) && response.code in PARAMETER_REJECTION_STATUSES) {
                         val error = readError(response)
                         coroutineContext.ensureActive()
-                        if (error.isToolRejection()) throw LlmException.ToolsUnsupported()
+                        checkParameterRejection(error, config, offersTools)
                     }
                     throw LlmException.Http(
                         statusCode = response.code,
@@ -171,6 +176,17 @@ internal class LlmTransport @Inject constructor(
         null
     }
 
+    private fun JsonElement?.isThinkingRejection(): Boolean {
+        val error = this as? JsonObject ?: return false
+        val parameter = error["param"].stringValue().orEmpty()
+        if (parameter.isNotEmpty()) {
+            return parameter.equals("reasoning", ignoreCase = true) || parameter.equals("thinking", ignoreCase = true) ||
+                THINKING_PARAMETER.containsMatchIn(parameter)
+        }
+        val message = error["message"].stringValue().orEmpty()
+        return THINKING_PARAMETER.containsMatchIn(message) || THINKING_REJECTION.containsMatchIn(message)
+    }
+
     private fun JsonElement?.isToolRejection(): Boolean {
         val error = this as? JsonObject ?: return false
         val code = (error["code"] as? JsonPrimitive)?.contentOrNull?.lowercase()
@@ -200,7 +216,15 @@ internal class LlmTransport @Inject constructor(
     }
 
     private companion object {
-        val TOOL_REJECTION_STATUSES = setOf(400, 422, 501)
+        val PARAMETER_REJECTION_STATUSES = setOf(400, 422, 501)
+        val THINKING_PARAMETER = Regex(
+            """\b(?:reasoning[._](?:effort|summary)|output_config|thinking(?:_?config|_?level|\.type|\.display)|include_?thoughts)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        val THINKING_REJECTION = Regex(
+            """["'`](?:thinking|reasoning)["'`]|\bthinking (?:is )?(?:not supported|unsupported)\b|\bdoes not support thinking\b""",
+            RegexOption.IGNORE_CASE,
+        )
         val TOOL_REJECTION_CODES = setOf("tool_calling_not_supported", "tools_not_supported", "unsupported_tools")
         const val MAX_RESPONSE_BYTES = 8L * 1024 * 1024
     }

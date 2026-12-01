@@ -4,6 +4,7 @@ import io.github.chenlongapps.modelatlas.ai.ChatReply
 import io.github.chenlongapps.modelatlas.ai.LlmConfigField
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
+import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
 import io.github.chenlongapps.modelatlas.ai.history.ChatSessionSummary
@@ -30,7 +31,7 @@ internal class ChatConfigDraft(
     val catalogToolsEnabled: Boolean = true,
     val protocol: LlmProtocol = LlmProtocol.CHAT_COMPLETIONS,
     val reasoningEffort: LlmReasoningEffort? = null,
-    val thinkingBudget: String = "",
+    val thinkingMode: LlmThinkingMode? = null,
 ) {
     fun copy(
         baseUrl: String = this.baseUrl,
@@ -41,8 +42,10 @@ internal class ChatConfigDraft(
         catalogToolsEnabled: Boolean = this.catalogToolsEnabled,
         protocol: LlmProtocol = this.protocol,
         reasoningEffort: LlmReasoningEffort? = this.reasoningEffort,
-        thinkingBudget: String = this.thinkingBudget,
-    ) = ChatConfigDraft(baseUrl, apiKey, modelId, invalidFields, changed, catalogToolsEnabled, protocol, reasoningEffort, thinkingBudget)
+        thinkingMode: LlmThinkingMode? = this.thinkingMode,
+    ) = ChatConfigDraft(
+        baseUrl, apiKey, modelId, invalidFields, changed, catalogToolsEnabled, protocol, reasoningEffort, thinkingMode,
+    )
 
     override fun toString() = "ChatConfigDraft([redacted])"
 }

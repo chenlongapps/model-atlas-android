@@ -20,9 +20,12 @@ import io.github.chenlongapps.modelatlas.ai.LlmConfigField.BASE_URL
 import io.github.chenlongapps.modelatlas.ai.LlmConfigField.MODEL_ID
 import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmRole
+import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
 import io.github.chenlongapps.modelatlas.ai.LlmUsage
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
@@ -105,6 +108,21 @@ class ChatViewModelTest {
         ), client.requests.last().messages.drop(1))
         assertEquals(2, client.requests.size)
         client.finish(); advanceUntilIdle()
+    }
+
+    @Test fun thinkingRejectionFailsCurrentReplyWithoutChangingConfigOrResending() = runTest {
+        configs.saved = LlmConfig("https://example.test/v1", "test-key", "provider/alias",
+            reasoningEffort = LlmReasoningEffort.HIGH)
+        val vm = create(configured = false)
+        send(vm)
+        client.channel.close(LlmException.ThinkingRejected())
+        advanceUntilIdle()
+        assertEquals(ChatReplyStatus.FAILED, reply(vm).status)
+        assertEquals(ChatError.THINKING_REJECTED, reply(vm).error)
+        assertEquals(1, client.requests.size)
+        assertEquals(0, configs.saves)
+        vm.openConfig()
+        assertEquals(LlmReasoningEffort.HIGH, vm.uiState.value.configDraft?.reasoningEffort)
     }
 
     @Test fun switchingToPlainChatAfterRejectionRequiresAnExplicitRetry() = runTest {
@@ -639,6 +657,36 @@ class ChatViewModelTest {
             assertFalse(reply(vm).toString().contains("sensitive-secret"))
             if (expected == ChatError.HTTP) assertEquals(401, reply(vm).httpStatus)
         }
+    }
+
+    @Test fun thinkingChoicesSurviveModelEditsAndProtocolSwitchKeepsCompatibleControls() = runTest {
+        val vm = create()
+        vm.openConfig()
+        fun draft() = requireNotNull(vm.uiState.value.configDraft)
+        vm.editReasoningEffort(LlmReasoningEffort.HIGH)
+        vm.editConfig(draft().baseUrl, draft().apiKey, "provider/private-alias")
+        vm.editProtocol(LlmProtocol.OPENAI_RESPONSES)
+        assertEquals(LlmReasoningEffort.HIGH, draft().reasoningEffort)
+        vm.editReasoningEffort(LlmReasoningEffort.NONE)
+        vm.editProtocol(LlmProtocol.ANTHROPIC_MESSAGES)
+        assertNull(draft().reasoningEffort)
+        vm.editThinkingMode(LlmThinkingMode.ADAPTIVE)
+        vm.editReasoningEffort(LlmReasoningEffort.MAX)
+        vm.editConfig(draft().baseUrl, draft().apiKey, "models/provider/new-alias")
+        assertEquals(LlmThinkingMode.ADAPTIVE, draft().thinkingMode)
+        assertEquals(LlmReasoningEffort.MAX, draft().reasoningEffort)
+        vm.editProtocol(LlmProtocol.GEMINI_GENERATE_CONTENT)
+        assertNull(draft().thinkingMode)
+        assertNull(draft().reasoningEffort)
+        vm.editReasoningEffort(LlmReasoningEffort.XHIGH)
+        vm.editProtocol(LlmProtocol.ANTHROPIC_MESSAGES)
+        assertEquals(LlmReasoningEffort.XHIGH, draft().reasoningEffort)
+        vm.editThinkingMode(LlmThinkingMode.ADAPTIVE)
+        vm.applyConfig()
+        runCurrent()
+        assertEquals("models/provider/new-alias", configs.saved?.modelId)
+        assertEquals(LlmThinkingMode.ADAPTIVE, configs.saved?.thinkingMode)
+        assertEquals(LlmReasoningEffort.XHIGH, configs.saved?.reasoningEffort)
     }
 
     private fun TestScope.configure(vm: ChatViewModel) {

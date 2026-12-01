@@ -9,6 +9,8 @@ enum class LlmReasoningEffort {
     NONE, MINIMAL, LOW, MEDIUM, HIGH, XHIGH, MAX,
 }
 
+enum class LlmThinkingMode { ADAPTIVE, DISABLED }
+
 /** baseUrl 是 API 根路径（例如 https://host/v1/）；协议客户端追加对应路径。 */
 class LlmConfig(
     val baseUrl: String,
@@ -17,16 +19,18 @@ class LlmConfig(
     val timeouts: LlmTimeouts = LlmTimeouts(),
     val protocol: LlmProtocol = LlmProtocol.CHAT_COMPLETIONS,
     val reasoningEffort: LlmReasoningEffort? = null,
-    val thinkingBudget: Int? = null,
+    val thinkingMode: LlmThinkingMode? = null,
 ) {
     init {
         require(apiKey.isValidLlmApiKey()) { "Invalid API key" }
         require(modelId.isValidLlmModelId(protocol)) { "Model ID is required" }
-        val thinking = protocol.thinkingOptions(modelId)
+        val thinking = protocol.thinkingOptions()
         require(reasoningEffort == null || reasoningEffort in thinking.efforts) { "Unsupported reasoning effort" }
-        require(thinkingBudget == null || thinking.acceptsBudget(thinkingBudget)) { "Unsupported thinking budget" }
-        require(thinkingBudget == null || reasoningEffort == null) { "Choose one thinking setting" }
+        require(thinkingMode == null || thinkingMode in thinking.modes) { "Unsupported thinking mode" }
     }
+
+    internal val hasThinkingControls: Boolean
+        get() = reasoningEffort != null || thinkingMode != null
 
     // 不使用 data class，避免自动 toString/copy/componentN 意外暴露凭据。
     override fun toString(): String = "LlmConfig([redacted])"

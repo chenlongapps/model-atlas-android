@@ -102,6 +102,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
+import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmRole
@@ -575,7 +576,7 @@ class ChatScreenTest {
     @Test fun responsesSettingsAreOptInAndPersistOnlyWhenApplied() {
         show()
         openChatConfig()
-        compose.onNodeWithTag("chat-reasoning-effort").assertDoesNotExist()
+        compose.onNodeWithTag("chat-reasoning-effort").assertExists()
         compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
         compose.onNodeWithTag("chat-protocol-OPENAI_RESPONSES").performClick()
         compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
@@ -595,48 +596,56 @@ class ChatScreenTest {
         assertEquals(0, fake.calls.get())
     }
 
-    @Test fun anthropicConfigurationShowsModelOptionsAndValidatesBudget() {
+    @Test fun anthropicConfigurationOffersAdaptiveModeWithoutManualBudget() {
         show()
         openChatConfig()
         compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
         compose.onNodeWithTag("chat-protocol-ANTHROPIC_MESSAGES").performClick()
-        compose.onNodeWithTag("chat-reasoning-effort").assertDoesNotExist()
-        compose.onNodeWithTag("chat-model-id").performTextReplacement("claude-haiku-4-5")
-        val budget = compose.onNodeWithTag("chat-thinking-budget")
-        budget.performScrollTo().performTextReplacement("512")
-        compose.onNodeWithTag("chat-config-apply").performClick()
-        compose.onNodeWithTag("chat-config-sheet").assertExists()
-        compose.runOnIdle { assertEquals(LlmProtocol.CHAT_COMPLETIONS, configs.config?.protocol) }
-        budget.performScrollTo().performTextReplacement("4096")
+        compose.onNodeWithTag("chat-reasoning-effort").assertExists()
+        compose.onNodeWithTag("chat-thinking-budget").assertDoesNotExist()
+        compose.onNodeWithTag("chat-model-id").performScrollTo().performTextReplacement("provider/private-alias")
+        compose.onNodeWithTag("chat-thinking-mode").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-mode-MANUAL").assertDoesNotExist()
+        compose.onNodeWithTag("chat-mode-ADAPTIVE").performClick()
         compose.onNodeWithTag("chat-config-apply").performClick()
         compose.runOnIdle {
             assertEquals(LlmProtocol.ANTHROPIC_MESSAGES, configs.config?.protocol)
-            assertEquals(4096, configs.config?.thinkingBudget)
+            assertEquals(LlmThinkingMode.ADAPTIVE, configs.config?.thinkingMode)
         }
         assertEquals(0, fake.calls.get())
     }
 
-    @Test fun geminiConfigurationUsesModelSpecificLevelsAndBudget() {
+    @Test fun geminiConfigurationKeepsLevelAcrossModelEditsWithoutBudget() {
         show()
         openChatConfig()
         compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
         compose.onNodeWithTag("chat-protocol-GEMINI_GENERATE_CONTENT").performClick()
         val model = compose.onNodeWithTag("chat-model-id")
-        model.performScrollTo().performTextReplacement("gemini-3-pro-preview")
+        model.performScrollTo().performTextReplacement("provider/private-alias")
         compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
-        compose.onNodeWithTag("chat-effort-MINIMAL").assertDoesNotExist()
+        compose.onNodeWithTag("chat-effort-MINIMAL").assertExists()
         compose.onNodeWithTag("chat-effort-HIGH").performClick()
+        model.performScrollTo().performTextReplacement("models/provider/new-alias")
+        compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-effort-HIGH").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+            .performClick()
         compose.onNodeWithTag("chat-thinking-budget").assertDoesNotExist()
-        model.performScrollTo().performTextReplacement("gemini-2.5-flash-lite")
-        compose.onNodeWithTag("chat-reasoning-effort").assertDoesNotExist()
-        compose.onNodeWithTag("chat-thinking-budget").performScrollTo().performTextReplacement("0")
         compose.onNodeWithTag("chat-config-apply").performClick()
         compose.runOnIdle {
             assertEquals(LlmProtocol.GEMINI_GENERATE_CONTENT, configs.config?.protocol)
-            assertEquals(0, configs.config?.thinkingBudget)
-            assertNull(configs.config?.reasoningEffort)
+            assertEquals(LlmReasoningEffort.HIGH, configs.config?.reasoningEffort)
         }
         assertEquals(0, fake.calls.get())
+    }
+
+    @Test fun thinkingRejectionPromptsForConfigurationWithoutResending() {
+        show()
+        send()
+        fake.channel.close(LlmException.ThinkingRejected())
+        val notice = compose.onNodeWithText("模型服务拒绝了思考参数。请在会话配置中调整思考设置。")
+        compose.waitUntil(5_000) { notice.isDisplayed() }
+        notice.assert(politeStatus)
+        assertEquals(1, fake.calls.get())
     }
 
     @Test fun prefilledConfigurationMasksTheKeyAndWaitsForApply() {

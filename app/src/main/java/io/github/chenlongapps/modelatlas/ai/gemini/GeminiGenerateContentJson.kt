@@ -6,7 +6,6 @@ import io.github.chenlongapps.modelatlas.ai.LlmMessage
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
-import io.github.chenlongapps.modelatlas.ai.thinkingOptions
 import io.github.chenlongapps.modelatlas.ai.transport.apiEndpoint
 import io.github.chenlongapps.modelatlas.ai.transport.decodeLlmJson
 import io.github.chenlongapps.modelatlas.ai.transport.nativeItems
@@ -34,15 +33,15 @@ internal fun geminiRequest(config: LlmConfig, request: LlmRequest) = buildJsonOb
     val systems = request.messages.filter { it.role == LlmRole.SYSTEM }.flatMap(LlmMessage::textParts)
     if (systems.isNotEmpty()) put("systemInstruction", geminiContent(parts = systems))
     put("contents", geminiContents(config, request.messages))
-    val thinking = config.protocol.thinkingOptions(config.modelId)
     val generation = buildJsonObject {
         request.temperature?.let { put("temperature", it) }
         request.maxOutputTokens?.let { put("maxOutputTokens", it) }
-        if (thinking.efforts.isNotEmpty() || !thinking.budget.isEmpty()) put("thinkingConfig", buildJsonObject {
-            if (config.thinkingBudget != 0) put("includeThoughts", true)
-            config.reasoningEffort?.let { put("thinkingLevel", it.name.lowercase()) }
-            config.thinkingBudget?.let { put("thinkingBudget", it) }
-        })
+        config.reasoningEffort?.let { level ->
+            put("thinkingConfig", buildJsonObject {
+                put("includeThoughts", true)
+                put("thinkingLevel", level.name)
+            })
+        }
     }
     if (generation.isNotEmpty()) put("generationConfig", generation)
     if (request.tools.isNotEmpty()) put("tools", JsonArray(listOf(buildJsonObject {

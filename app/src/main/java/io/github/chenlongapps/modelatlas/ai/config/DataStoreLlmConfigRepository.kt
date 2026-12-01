@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
+import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.di.IoDispatcher
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -31,26 +32,39 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
         val preferences = storage { store.dataStore.data.first() }
         if (preferences.asMap().isEmpty()) return@operation null
         val stored = storage {
-            val version = preferences[Version]
+            val version = requireNotNull(preferences[Version])
             val protocol = if (version == 1) LlmProtocol.CHAT_COMPLETIONS
                 else LlmProtocol.valueOf(requireNotNull(preferences[Protocol]))
-            require(version == protocol.storageVersion)
+            require(version == CURRENT_VERSION || version == protocol.legacyStorageVersion)
             StoredConfig(
                 requireNotNull(preferences[BaseUrl]), requireNotNull(preferences[ModelId]),
                 EncryptedApiKey(Base64.getDecoder().decode(requireNotNull(preferences[Iv])),
                     Base64.getDecoder().decode(requireNotNull(preferences[Ciphertext]))),
                 protocol,
                 if (version != 1) preferences[Effort]?.let(LlmReasoningEffort::valueOf) else null,
-                if (version >= 3) preferences[Budget] else null,
+                if (version >= 3) preferences[LegacyBudget] else null,
+                if (version == CURRENT_VERSION) preferences[Mode] else null,
+                version,
             )
         }
         val apiKey = cryptography {
-            cipher.decrypt(stored.encrypted, associatedData(stored.baseUrl, stored.modelId, stored.protocol, stored.effort, stored.budget))
+            cipher.decrypt(stored.encrypted, associatedData(
+                stored.baseUrl, stored.modelId, stored.protocol, stored.effort, stored.legacyBudget, stored.mode, stored.version,
+            ))
         }
         storage {
-            LlmConfig(stored.baseUrl, apiKey, stored.modelId, protocol = stored.protocol, reasoningEffort = stored.effort,
-                thinkingBudget = stored.budget)
-                .also { it.validate() }
+            val legacyAnthropic = stored.version < CURRENT_VERSION && stored.protocol == LlmProtocol.ANTHROPIC_MESSAGES
+            val legacyDisabled = legacyAnthropic && stored.effort == LlmReasoningEffort.NONE
+            val mode = when {
+                legacyDisabled -> LlmThinkingMode.DISABLED
+                stored.mode == "MANUAL" && stored.protocol == LlmProtocol.ANTHROPIC_MESSAGES -> null
+                else -> stored.mode?.let(LlmThinkingMode::valueOf)
+            }
+            LlmConfig(
+                stored.baseUrl, apiKey, stored.modelId, protocol = stored.protocol,
+                reasoningEffort = stored.effort.takeUnless { legacyDisabled },
+                thinkingMode = mode,
+            ).also { it.validate() }
         }
     }
 
@@ -58,22 +72,22 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
         config.validate()
         // 加密成功后才进入一次原子提交；绝不将原始 API Key 写入 Preferences。
         val encrypted = cryptography {
-            cipher.encrypt(config.apiKey, associatedData(config.baseUrl, config.modelId, config.protocol,
-                config.reasoningEffort, config.thinkingBudget))
+            cipher.encrypt(config.apiKey, associatedData(
+                config.baseUrl, config.modelId, config.protocol,
+                config.reasoningEffort, mode = config.thinkingMode?.name,
+            ))
         }
         storage {
             store.dataStore.edit {
                 it.clear()
-                it[Version] = config.protocol.storageVersion
+                it[Version] = CURRENT_VERSION
                 it[BaseUrl] = config.baseUrl
                 it[ModelId] = config.modelId
                 it[Iv] = Base64.getEncoder().encodeToString(encrypted.iv)
                 it[Ciphertext] = Base64.getEncoder().encodeToString(encrypted.ciphertext)
-                if (config.protocol != LlmProtocol.CHAT_COMPLETIONS) {
-                    it[Protocol] = config.protocol.name
-                    config.reasoningEffort?.let { effort -> it[Effort] = effort.name }
-                    config.thinkingBudget?.let { budget -> it[Budget] = budget }
-                }
+                it[Protocol] = config.protocol.name
+                config.reasoningEffort?.let { effort -> it[Effort] = effort.name }
+                config.thinkingMode?.let { mode -> it[Mode] = mode.name }
             }
             Unit
         }
@@ -104,8 +118,9 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
         val Iv = stringPreferencesKey("api_key_iv")
         val Ciphertext = stringPreferencesKey("api_key_ciphertext")
         val Protocol = stringPreferencesKey("protocol")
-        val Budget = intPreferencesKey("thinking_budget")
+        val LegacyBudget = intPreferencesKey("thinking_budget")
         val Effort = stringPreferencesKey("reasoning_effort")
+        val Mode = stringPreferencesKey("thinking_mode")
     }
 
     private class StoredConfig(
@@ -114,11 +129,15 @@ internal class DataStoreLlmConfigRepository @Inject constructor(
         val encrypted: EncryptedApiKey,
         val protocol: LlmProtocol,
         val effort: LlmReasoningEffort?,
-        val budget: Int?,
+        val legacyBudget: Int?,
+        val mode: String?,
+        val version: Int,
     )
 }
 
-private val LlmProtocol.storageVersion: Int
+private const val CURRENT_VERSION = 5
+
+private val LlmProtocol.legacyStorageVersion: Int
     get() = when (this) {
         LlmProtocol.CHAT_COMPLETIONS -> 1
         LlmProtocol.OPENAI_RESPONSES -> 2
@@ -132,18 +151,22 @@ internal fun associatedData(
     modelId: String,
     protocol: LlmProtocol = LlmProtocol.CHAT_COMPLETIONS,
     effort: LlmReasoningEffort? = null,
-    budget: Int? = null,
+    legacyBudget: Int? = null,
+    mode: String? = null,
+    version: Int = CURRENT_VERSION,
 ): ByteArray = ByteArrayOutputStream().apply {
     DataOutputStream(this).use { output ->
-        output.writeInt(protocol.storageVersion)
+        output.writeInt(version)
         val fields = buildList {
             add(baseUrl)
             add(modelId)
-            if (protocol.storageVersion >= 2) {
+            if (version >= 2) {
                 add(protocol.name)
                 add(effort?.name.orEmpty())
             }
-            if (protocol.storageVersion >= 3) add(budget?.toString().orEmpty())
+            // 旧预算参与原密文认证。新记录仍以空字段保留 AAD 格式。
+            if (version >= 3) add(legacyBudget?.toString().orEmpty())
+            if (version >= CURRENT_VERSION) add(mode.orEmpty())
         }
         for (value in fields) {
             val bytes = value.toByteArray(Charsets.UTF_8)

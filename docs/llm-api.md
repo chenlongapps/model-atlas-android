@@ -12,6 +12,17 @@
 | `LlmRequest` | 有序的 system／user／assistant／tool 消息，可选函数工具定义、`temperature` 和 `maxOutputTokens` |
 | 默认超时 | 连接 15 秒、空闲读取 60 秒、写入 30 秒、完整调用 300 秒；可覆盖为正值 |
 
+### 思考控制
+
+选项仅由 API 协议决定，自定义、带服务商前缀或带版本的 Model ID 同样可配置。默认省略所有可选思考控制字段。服务端负责校验实际模型支持的参数。识别出思考参数被拒绝时，聊天显示对应提示，保留已选配置且不自动重发。
+
+| 协议 | 显式参数 |
+| --- | --- |
+| OpenAI Chat Completions | 顶层 `reasoning_effort`。可选 `none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`。 [Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) |
+| OpenAI Responses | `reasoning.effort` 使用同一组 OpenAI 枚举。显式档位同时请求 `summary="auto"`，`none` 省略摘要。原生加密上下文的 `include` 独立于思考配置。 [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) |
+| Anthropic Messages | `output_config.effort` 可独立配置，档位为 `low`、`medium`、`high`、`xhigh`、`max`。自适应发送 `thinking.type="adaptive"` 并请求 `display="summarized"`，同时省略自定义采样温度。关闭发送 `type="disabled"`。 [思考模式](https://platform.claude.com/docs/en/api/cli/messages) · [Effort](https://platform.claude.com/docs/en/build-with-claude/effort) |
+| Gemini GenerateContent | 显式使用 `generationConfig.thinkingConfig.thinkingLevel`，档位为 `MINIMAL`、`LOW`、`MEDIUM`、`HIGH`、`XHIGH`，同时请求 `includeThoughts`。 [GenerateContent API](https://ai.google.dev/api/generate-content) |
+
 ## OpenAI Chat Completions
 
 - OpenAI 官方主机 `api.openai.com` 使用 `max_completion_tokens`，并在 SSE 请求中启用 `stream_options.include_usage`。已知 OpenAI 官方推理模型使用 `developer` 指令角色。其他主机保留 `max_tokens` 和 `system`，读取其已返回的用量。普通和 SSE 响应只取 index 0，支持正文、拒绝文本和 Mistral 结构化文本块。 [Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
@@ -23,7 +34,7 @@
 
 ## OpenAI Responses
 
-- 发送 `POST responses`、`store=false` 和 `include=["reasoning.encrypted_content"]`。按消息顺序构造 `input`，以 `max_output_tokens` 和 `temperature` 传递已设置的请求参数。思考程度为「模型默认」时省略 `reasoning`，显式设定时发送 `reasoning.effort`，开启思考的档位同时请求 `summary="auto"`。模型和网关决定可用档位与参数。 [Responses 请求参考](https://developers.openai.com/api/reference/resources/responses/methods/create)
+- 发送 `POST responses`、`store=false` 和 `include=["reasoning.encrypted_content"]`。按消息顺序构造 `input`，以 `max_output_tokens` 和 `temperature` 传递已设置的请求参数。[Responses 请求参考](https://developers.openai.com/api/reference/resources/responses/methods/create)
 - `output_text` 和拒绝信息作为正文，`reasoning_summary_text` 作为可见思考摘要。流以 `response.completed` 且 `status="completed"` 的输出快照确认成功。正文、拒绝和摘要按输出项与 part 索引分别校验，首个 part 可即时显示，其余在完成时按输出顺序补齐，再交付工具和用量。普通响应同样验证 `status`。输入、输出、总 Token 数及缓存输入、推理 Token 数分别读取，缺失保留为空。 [Responses 流事件](https://developers.openai.com/api/reference/resources/responses/streaming-events)
 - 函数定义使用扁平的 `tools[]`，通过 `strict=false` 保留目录工具的可选参数。按完成快照中的输出顺序交付函数、完整参数和唯一的 `call_id`，回执使用同一 `call_id` 及 `function_call_output`。参数分片按输出索引关联，若有 `item_id` 也验证。参数完成事件与输出项完成事件须和最终快照一致，编排随后校验并执行。
 - 同一协议、根路径和模型的后续请求在原位置回传已完成的输出项，包含助手正文、函数项和加密推理。优先从 `output_item.done` 读取完成的加密字段，合并两个快照中各自提供的摘要和其他字段，无摘要的项也会保留。响应 ID 不作为远端会话引用。 [OpenAI 推理指南](https://developers.openai.com/api/docs/guides/reasoning)
@@ -31,15 +42,14 @@
 
 ## Anthropic Messages
 
-- 发送 `POST messages`，使用 `x-api-key` 及 `anthropic-version: 2023-06-01`。系统消息合并到顶层 `system`，函数声明使用 `input_schema`。默认输出上限为 8,192 Token，显式思考预算可抬高默认上限，为正文预留至少 1,024 Token。 [Messages API](https://platform.claude.com/docs/en/api/messages)
-- 已知 Claude 型号按能力提供自适应思考、`output_config.effort` 或手动 `budget_tokens`。自适应模型请求可见摘要。兼容手动预算的型号可填 1,024–31,999 Token。无法识别的自定义 Model ID 沿用服务端默认思考行为。 [思考配置](https://platform.claude.com/docs/en/build-with-claude/thinking) · [Effort 档位](https://platform.claude.com/docs/en/build-with-claude/effort)
+- 发送 `POST messages`，使用 `x-api-key` 及 `anthropic-version: 2023-06-01`。系统消息合并到顶层 `system`，函数声明使用 `input_schema`。默认输出上限为 8,192 Token。 [Messages API](https://platform.claude.com/docs/en/api/messages)
 - 流按索引组装完整的有序内容块，接收正文、可见思考、签名、引用及工具参数增量。普通和流式均保留 `thinking`、仅有签名的思考块及 `redacted_thinking`。Anthropic 官方端点或 Claude 型号的思考块要求有非空签名。其他兼容网关允许返回无签名的思考块。配置的协议、实际端点和 Model ID 都相同时才原样回传。工具结果按调用顺序作为下一条 user 消息开头的 `tool_result` 块，失败结果带 `is_error=true`。 [SSE 事件](https://platform.claude.com/docs/en/build-with-claude/streaming)
 - 收到合法的 `message_stop`，确认终止原因及整批工具的 ID 和对象参数后，才交付上下文和工具。截断和拒绝分别报告不完整及终止。`pause_turn`、压缩续传和未支持的内容块报告暂不支持续传。输入、输出、缓存读取和缓存写入按累计字段取最后报告的值，缺失字段保留为空。
 
 ## Gemini GenerateContent
 
 - 请求根路径包含 API 版本，例如 `https://generativelanguage.googleapis.com/v1beta/`。普通请求使用 `POST models/{model}:generateContent`，流式请求使用 `POST models/{model}:streamGenerateContent?alt=sse`。两种方式均使用 `x-goog-api-key`，可填模型名称或 `models/` 前缀形式。兼容网关的命名空间 ID（如 `provider/model`）作为一个路径段编码，斜杠写为 `%2F`。 [GenerateContent API](https://ai.google.dev/api/generate-content)
-- 按顺序编码 `systemInstruction` 和 `contents`，函数声明使用 `functionDeclarations[].parametersJsonSchema`，沿用目录工具的可选参数。已知 Gemini 3／4 型号提供各自的 `thinkingLevel`，已知 Gemini 2.5 型号提供各自的 `thinkingBudget` 范围。支持关闭的型号可填 `0`，支持动态预算的型号可填 `-1`。有思考能力的型号请求 `includeThoughts`，关闭思考时省略。无法识别的自定义型号沿用服务默认设置。 [思考配置](https://ai.google.dev/gemini-api/docs/generate-content/thinking)
+- 按顺序编码 `systemInstruction` 和 `contents`，函数声明使用 `functionDeclarations[].parametersJsonSchema`，沿用目录工具的可选参数。
 - 按接收顺序保存候选 0 的原始 part。可见思考由 `thought=true` 的文本提供。签名保留在原 part 上，包括正文为空的签名 part。工具结果按原调用顺序放入同一条 user 消息的 `functionResponse`，提供函数名、结构化结果和原 ID。服务端未提供 ID 时，仅为本地执行分配编号，请求中省略 ID。缺少应有的签名、ID 重复或参数格式不合法时，整批失败。 [思考签名](https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures) · [函数调用](https://ai.google.dev/gemini-api/docs/function-calling)
 - 普通和流式使用相同的原生回传作用域。协议、实际端点或 Model ID 改变时，Gemini 回传历史的用户和助手可见文本，跳过不兼容的原生 part 与工具往返。
 - 流式成功要求候选 0 给出 `STOP`，且 SSE 响应体完整结束。`STOP` 后接受用量等元数据和独立的签名尾部 part，保持其原位置。末尾的 `usageMetadata` 可带空候选或省略候选，输入、输出、缓存、思考、工具输入和总数按字段取最终报告值，一次交付。没有终止帧、部分事件、网络错误或异常终止时不交付工具和回传上下文。
@@ -60,8 +70,8 @@
 - 流每次收集都发起一次新请求，`LlmChunk.content` 和 `LlmChunk.reasoning` 分别携带正文及可见推理增量。编排在收集正常结束后执行已完成的工具批次。
 - 普通响应和 SSE 响应体各限 8 MiB，每个 SSE 事件限 1 MiB。SSE 支持 LF、CRLF、CR 与多行 data，计入注释和未知字段。按严格 UTF-8 解码。超限、损坏 JSON、缺失必要结构或意外 EOF 都失败；部分文本不能算成功。
 - 取消调用或提前结束收集都会取消 OkHttp Call（含等待响应头和读取体）；响应总会关闭。不吞 `CancellationException`，不把收集方异常包装为网络错误。
-- `LlmException` 提供脱敏的失败类型。HTTP 保留状态码及可解析的非负 `Retry-After` 秒数；工具拒绝识别以外不读取 HTTP 错误体。不传播上游消息、原始异常或凭据。
-- 声明工具时，针对 HTTP 400／422／501 至多查看 8 KiB 错误体，用已知错误码和兼容服务的拒绝特征识别工具不受支持。符合特征的 SSE 内联错误同样转为 `ToolsUnsupported`。普通聊天从会话模式切换，服务端错误不触发自动重发。协议结构参考 [OpenAI Function Calling](https://developers.openai.com/api/docs/guides/function-calling)。
+- `LlmException` 提供脱敏的失败类型。HTTP 保留状态码及可解析的非负 `Retry-After` 秒数；仅在识别参数拒绝时读取 HTTP 错误体。不传播上游消息、原始异常或凭据。
+- 声明工具或显式思考控制时，针对 HTTP 400／422／501 至多查看 8 KiB 错误体，识别脱敏的工具或思考参数拒绝。相同识别也用于内联错误。普通聊天从会话模式切换，服务端错误不触发自动重发。协议结构参考 [OpenAI Function Calling](https://developers.openai.com/api/docs/guides/function-calling)。
 - **不重定向、不自动重试或重放。** 关闭 OkHttp 连接失败重试，并以 `isOneShot()` 阻止付费 POST 的 follow-up 重放。显式重试可能再次计费。
 - 不记录认证头、请求体、提示词或回复，不添加可能暴露这些数据的日志拦截器。开发密钥不得进入 Git、资源、BuildConfig 或 APK，唯一的打包例外是[本机 Debug 会话预填](debug-release-coexistence.md#本机-debug-会话预填)。
 

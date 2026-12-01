@@ -80,6 +80,7 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.LlmConfigField
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
+import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.thinkingOptions
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
@@ -105,7 +106,7 @@ internal fun ChatConfigSheet(
     onEditCatalogTools: (Boolean) -> Unit = {},
     onEditProtocol: (LlmProtocol) -> Unit = {},
     onEditReasoningEffort: (LlmReasoningEffort?) -> Unit = {},
-    onEditThinkingBudget: (String) -> Unit = {},
+    onEditThinkingMode: (LlmThinkingMode?) -> Unit = {},
 ) {
     val busy = loading || saving
     if (loadFailed && confirmClear) {
@@ -135,8 +136,6 @@ internal fun ChatConfigSheet(
         val urlField = remember { BringIntoViewRequester() }
         val keyField = remember { BringIntoViewRequester() }
         val modelField = remember { BringIntoViewRequester() }
-        val budgetField = remember { BringIntoViewRequester() }
-        val budgetInvalid = LlmConfigField.THINKING_BUDGET in draft.invalidFields
         val urlInvalid = LlmConfigField.BASE_URL in draft.invalidFields
         val keyInvalid = LlmConfigField.API_KEY in draft.invalidFields
         val modelInvalid = LlmConfigField.MODEL_ID in draft.invalidFields
@@ -159,7 +158,6 @@ internal fun ChatConfigSheet(
                     urlInvalid -> urlField
                     keyInvalid -> keyField
                     modelInvalid -> modelField
-                    budgetInvalid -> budgetField
                     else -> null
                 }
                 firstInvalid?.bringIntoView()
@@ -280,39 +278,20 @@ internal fun ChatConfigSheet(
                             "chat-protocol", "chat-protocol", { requireNotNull(it).label() },
                             { onEditProtocol(requireNotNull(it)) },
                         )
-                        val thinking = draft.protocol.thinkingOptions(draft.modelId.trim())
-                        if (thinking.efforts.isNotEmpty()) {
+                        val thinking = draft.protocol.thinkingOptions()
+                        if (thinking.modes.isNotEmpty()) {
                             ConfigMenu(
-                                R.string.chat_reasoning_effort, draft.reasoningEffort,
-                                listOf(null) + thinking.efforts, !busy, "chat-reasoning-effort", "chat-effort",
-                                { it.label() }, onEditReasoningEffort,
+                                R.string.chat_thinking_mode, draft.thinkingMode,
+                                listOf(null) + thinking.modes, !busy, "chat-thinking-mode", "chat-mode",
+                                { it.label() }, onEditThinkingMode,
                             )
                         }
-                        if (!thinking.budget.isEmpty()) {
-                            TextField(
-                                value = draft.thinkingBudget,
-                                onValueChange = onEditThinkingBudget,
-                                enabled = !busy,
-                                shape = fieldShape,
-                                colors = fieldColors,
-                                label = { Text(stringResource(R.string.chat_thinking_budget)) },
-                                isError = budgetInvalid,
-                                supportingText = if (budgetInvalid) ({
-                                    Text(if (thinking.specialBudgets.isEmpty()) {
-                                        stringResource(R.string.chat_thinking_budget_invalid, thinking.budget.first, thinking.budget.last)
-                                    } else {
-                                        stringResource(R.string.chat_thinking_budget_choices, thinking.budget.first,
-                                            thinking.budget.last, thinking.specialBudgets.joinToString(", "))
-                                    })
-                                }) else null,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = if (thinking.specialBudgets.any { it < 0 }) KeyboardType.Text else KeyboardType.Number,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                modifier = Modifier.fillMaxWidth().bringIntoViewRequester(budgetField).testTag("chat-thinking-budget"),
-                            )
-                        }
+                        ConfigMenu(
+                            if (draft.protocol == LlmProtocol.GEMINI_GENERATE_CONTENT) R.string.chat_thinking_level
+                            else R.string.chat_reasoning_effort,
+                            draft.reasoningEffort, listOf(null) + thinking.efforts, !busy,
+                            "chat-reasoning-effort", "chat-effort", { it.label() }, onEditReasoningEffort,
+                        )
                         ChatConfigSwitch(
                             R.string.chat_catalog_tools, draft.catalogToolsEnabled, !busy, "chat-catalog-tools", onEditCatalogTools,
                         )
@@ -458,6 +437,13 @@ private fun LlmReasoningEffort?.label(): Int = when (this) {
     LlmReasoningEffort.HIGH -> R.string.chat_effort_high
     LlmReasoningEffort.XHIGH -> R.string.chat_effort_xhigh
     LlmReasoningEffort.MAX -> R.string.chat_effort_max
+}
+
+@StringRes
+private fun LlmThinkingMode?.label(): Int = when (this) {
+    null -> R.string.chat_effort_default
+    LlmThinkingMode.ADAPTIVE -> R.string.chat_thinking_adaptive
+    LlmThinkingMode.DISABLED -> R.string.chat_effort_none
 }
 
 @Composable

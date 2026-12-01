@@ -9,7 +9,7 @@
 | 维度 | Chat Completions | OpenAI Responses | Anthropic Messages | Gemini GenerateContent |
 | --- | --- | --- | --- | --- |
 | 路径及认证 | 根路径追加 `chat/completions`，Bearer Key | 追加 `responses`，Bearer Key，`store=false` | 追加 `messages`，`x-api-key`，固定 API 版本头 | `models/{id}:generateContent`／`streamGenerateContent?alt=sse`，`x-goog-api-key` |
-| 参数和角色 | 有序指令、user/assistant/tool，官方已知推理模型使用 developer，其他使用 system。官方主机使用 `max_completion_tokens` 并请求尾部用量，通用网关沿用 `max_tokens`。思考参数由服务决定 | 有序 input，`max_output_tokens`，显式 `reasoning.effort` 和摘要，默认档位省略 | 顶层 system，合并同角色消息，已知模型走自适应、手动预算或关闭 | 顶层 systemInstruction，user/model content，已知 Gemini 3／4 使用 thinkingLevel，2.5 使用 thinkingBudget |
+| 参数和角色 | 有序指令、user/assistant/tool，官方已知推理模型使用 developer，其他使用 system。官方主机使用 `max_completion_tokens` 并请求尾部用量，通用网关沿用 `max_tokens`。支持显式 `reasoning_effort` | 有序 input，`max_output_tokens`，显式 `reasoning.effort` 和摘要，默认档位省略 | 顶层 system，合并同角色消息，支持显式档位、自适应和关闭 | 顶层 systemInstruction，user/model content，支持 `thinkingLevel` |
 | 流结束及异常 | `[DONE]` 后交付，兼容有输出且缺 finish reason，拒绝部分帧、结束后内容、空流及旧式函数调用 | `response.completed` 与完成快照，按项及 part 校验分片。失败、不完整、取消和无终止 EOF 各有对应错误 | `message_start`、有序 block、`message_delta`、`message_stop`，接受 ping 和新增顶层事件，识别截断、拒绝及未支持续传 | 候选 0 发出 `STOP` 且 SSE 体正常结束，尾段可含用量和独立签名，不允许继续正文或新增调用 |
 | 推理及无文字符号 | 支持 `reasoning_content`、`reasoning`、`reasoning_details`、Mistral thinking part。已知主机回传对应格式，密文只作为上下文 | 可见摘要、完整 reasoning 项及 `encrypted_content`，空摘要和仅密文项可回传，服务若返回明文 reasoning item，保存在原生上下文 | 保留 `thinking`、分片签名、空推理和 `redacted_thinking` 的独立块 | 保留 `thought=true`、签名独立 part 和原始原位载体，需要签名的首个函数调用缺签名时失败 |
 | 工具 | JSON Schema 内嵌，按调用索引组装，`tool_call_id` 对应结果 | 扁平 Schema，`strict=false`，核对分片及完成项，用 `call_id` 回传有序 `function_call_output` | `input_schema`，拼接 `input_json_delta`，`tool_result` 排在 user 消息前且失败带 `is_error` | `parametersJsonSchema`，本地与服务 ID 分离，回执按原调用顺序放同一 user content。拒绝持续或分片函数参数 beta 扩展 |
@@ -50,8 +50,8 @@
 
 ## 待验证与边界
 
-- **真实 API 与网关。** 官方端点及目标网关的工具续轮、原生签名和用量待验证。优先覆核 OpenAI 官方尾部用量、Responses 加密无状态续轮和 CPA/Codex 混合明文项，DeepSeek／OpenRouter／Mistral 至少两轮原生推理回传，Anthropic 自适应及手动思考、Gemini 2.5 与 Gemini 3／4 的并行调用、缓存和签名。自定义网关可能要求额外头、专用路径或异构终止语义。 [线上冒烟](llm-api.md#线上冒烟)
-- **协议扩展。** Chat Completions 仍委托服务端选择默认思考模式，未增加各网关专属推理参数或路由配置。Responses 原生明文 reasoning item 随上下文保留，目前可见推理显示官方摘要。Responses 和 Anthropic 的服务端工具、Gemini Vertex／Interactions、媒体与续传扩展，以及第三方端点别名之间的原生签名迁移，均需单独验收。当前应用执行本地目录工具和有界的正常工具续轮。
+- **真实 API 与网关。** 官方端点及目标网关的工具续轮、原生签名和用量待验证。优先覆核 OpenAI 官方尾部用量、Responses 加密无状态续轮和 CPA/Codex 混合明文项，DeepSeek／OpenRouter／Mistral 至少两轮原生推理回传，Anthropic 自适应思考、Gemini 2.5 与 Gemini 3／4 的并行调用、缓存和签名。自定义网关可能要求额外头、专用路径或异构终止语义。 [线上冒烟](llm-api.md#线上冒烟)
+- **协议扩展。** Chat Completions 支持协议的 `reasoning_effort`，网关专属推理参数和路由配置待扩展。Responses 原生明文 reasoning item 随上下文保留，目前可见推理显示官方摘要。Responses 和 Anthropic 的服务端工具、Gemini Vertex／Interactions、媒体与续传扩展，以及第三方端点别名之间的原生签名迁移，均需单独验收。当前应用执行本地目录工具和有界的正常工具续轮。
 - **计数口径。** Anthropic 的 `input_tokens` 是直接报出的未缓存部分，缓存读写单列，Gemini 的候选 Token 与思考 Token 分列，OpenAI 的推理数可能已包含在输出数中。应用不据此计算费用或补造总数。当前用量汇总可由编排调用方读取。
 - **设备范围。** 模拟器验证真实 Room、Android Keystore 和会话配置行为。生产 HTTPS、真机、厂商证书环境、远端统计、真实 TalkBack 与外接键盘滚动仍需要独立验证。
 

@@ -6,7 +6,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
+import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.File
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -73,46 +77,112 @@ class LlmConfigRepositoryTest {
 
         reopened.save(config())
         val prefs = store.dataStore.data.first()
-        assertEquals(1, prefs[intPreferencesKey("version")])
-        assertNull(prefs[stringPreferencesKey("protocol")])
+        assertEquals(5, prefs[intPreferencesKey("version")])
+        assertEquals("CHAT_COMPLETIONS", prefs[stringPreferencesKey("protocol")])
         assertNull(prefs[stringPreferencesKey("reasoning_effort")])
         assertEquals(LlmProtocol.CHAT_COMPLETIONS, reopened.load()!!.protocol)
     }
 
-    @Test fun anthropicBudgetSurvivesReopenAndIsAuthenticated() = runTest {
-        val (_, repo) = repository()
-        val original = LlmConfig(
-            "https://example.test/v1", "private-api-key", "claude-haiku-4-5",
-            protocol = LlmProtocol.ANTHROPIC_MESSAGES, thinkingBudget = 4096,
-        )
+    @Test fun savesGeminiLevelWithoutBudget() = runTest {
+        val (store, repo) = repository()
+        val original = LlmConfig("https://example.test/v1beta", "private-api-key", "provider/alias",
+            protocol = LlmProtocol.GEMINI_GENERATE_CONTENT, reasoningEffort = LlmReasoningEffort.MINIMAL)
         repo.save(original)
-        scopes.last().coroutineContext.job.cancelAndJoin()
-        val (store, reopened) = repository()
-        val restored = requireNotNull(reopened.load())
-        assertEquals(original.protocol, restored.protocol)
-        assertEquals(original.thinkingBudget, restored.thinkingBudget)
-        assertEquals(original.apiKey, restored.apiKey)
-        store.dataStore.edit { it[intPreferencesKey("thinking_budget")] = 2048 }
-        expectFailure(ConfigFailure.KEY_UNAVAILABLE) { reopened.load() }
+        assertEquals(LlmReasoningEffort.MINIMAL, repo.load()?.reasoningEffort)
+        assertNull(store.dataStore.data.first()[intPreferencesKey("thinking_budget")])
     }
 
-    @Test fun geminiLevelAndZeroBudgetSurviveConfigStorage() = runTest {
+    @Test fun chatEffortAndAnthropicAdaptiveModeSurviveReopenAndAuthenticateMode() = runTest {
+        val (_, repo) = repository()
+        val base = "https://example.test/v1"
+        val model = "provider/private-alias"
+        repo.save(LlmConfig(base, "private-api-key", model, reasoningEffort = LlmReasoningEffort.MAX))
+        scopes.last().coroutineContext.job.cancelAndJoin()
+        val (_, reopened) = repository()
+        assertEquals(LlmReasoningEffort.MAX, reopened.load()?.reasoningEffort)
+        reopened.save(LlmConfig(base, "private-api-key", model, protocol = LlmProtocol.ANTHROPIC_MESSAGES,
+            reasoningEffort = LlmReasoningEffort.HIGH, thinkingMode = LlmThinkingMode.ADAPTIVE))
+        scopes.last().coroutineContext.job.cancelAndJoin()
+        val (store, adaptiveRepo) = repository()
+        val adaptive = requireNotNull(adaptiveRepo.load())
+        assertEquals(model, adaptive.modelId)
+        assertEquals(LlmThinkingMode.ADAPTIVE, adaptive.thinkingMode)
+        assertEquals(LlmReasoningEffort.HIGH, adaptive.reasoningEffort)
+        store.dataStore.edit { it[stringPreferencesKey("thinking_mode")] = "DISABLED" }
+        expectFailure(ConfigFailure.KEY_UNAVAILABLE) { adaptiveRepo.load() }
+    }
+
+    @Test fun authenticatesAndReadsAllLegacyVersionsWithoutRewritingThem() = runTest {
         val (store, repo) = repository()
-        for ((model, effort, budget) in listOf(
-            Triple("gemini-3-flash-preview", LlmReasoningEffort.MINIMAL, null),
-            Triple("gemini-2.5-flash", null, 0),
-        )) {
-            val original = LlmConfig("https://example.test/v1beta", "private-api-key", model,
-                protocol = LlmProtocol.GEMINI_GENERATE_CONTENT, reasoningEffort = effort, thinkingBudget = budget)
-            repo.save(original)
+        data class Legacy(
+            val version: Int,
+            val protocol: LlmProtocol,
+            val effort: LlmReasoningEffort? = null,
+            val budget: Int? = null,
+            val storedMode: String? = null,
+        )
+        val cases = listOf(
+            Legacy(1, LlmProtocol.CHAT_COMPLETIONS),
+            Legacy(2, LlmProtocol.OPENAI_RESPONSES, LlmReasoningEffort.HIGH),
+            Legacy(3, LlmProtocol.ANTHROPIC_MESSAGES, LlmReasoningEffort.NONE),
+            Legacy(3, LlmProtocol.ANTHROPIC_MESSAGES, budget = 4096),
+            Legacy(3, LlmProtocol.ANTHROPIC_MESSAGES, LlmReasoningEffort.XHIGH),
+            Legacy(4, LlmProtocol.GEMINI_GENERATE_CONTENT, budget = 0),
+            Legacy(5, LlmProtocol.ANTHROPIC_MESSAGES, LlmReasoningEffort.HIGH, budget = 4096, storedMode = "MANUAL"),
+            Legacy(5, LlmProtocol.GEMINI_GENERATE_CONTENT, budget = 0),
+        )
+        for ((version, protocol, effort, budget, storedMode) in cases) {
+            val base = "https://example.test/v1"
+            val model = "provider/legacy-alias"
+            val aad = ByteArrayOutputStream().apply {
+                DataOutputStream(this).use { output ->
+                    output.writeInt(version)
+                    val fields = buildList {
+                        add(base)
+                        add(model)
+                        if (version >= 2) addAll(listOf(protocol.name, effort?.name.orEmpty()))
+                        if (version >= 3) add(budget?.toString().orEmpty())
+                        if (version >= 5) add(storedMode.orEmpty())
+                    }
+                    for (field in fields) {
+                        val bytes = field.toByteArray()
+                        output.writeInt(bytes.size)
+                        output.write(bytes)
+                    }
+                }
+            }.toByteArray()
+            val encrypted = cipher.encrypt("private-api-key", aad)
+            store.dataStore.edit {
+                it.clear()
+                it[intPreferencesKey("version")] = version
+                it[stringPreferencesKey("base_url")] = base
+                it[stringPreferencesKey("model_id")] = model
+                it[stringPreferencesKey("api_key_iv")] = Base64.getEncoder().encodeToString(encrypted.iv)
+                it[stringPreferencesKey("api_key_ciphertext")] = Base64.getEncoder().encodeToString(encrypted.ciphertext)
+                if (version >= 2) it[stringPreferencesKey("protocol")] = protocol.name
+                effort?.let { value -> it[stringPreferencesKey("reasoning_effort")] = value.name }
+                budget?.let { value -> it[intPreferencesKey("thinking_budget")] = value }
+                storedMode?.let { value -> it[stringPreferencesKey("thinking_mode")] = value }
+            }
+            val before = file.readBytes()
             val restored = requireNotNull(repo.load())
-            assertEquals(original.protocol, restored.protocol)
-            assertEquals(original.reasoningEffort, restored.reasoningEffort)
-            assertEquals(original.thinkingBudget, restored.thinkingBudget)
-            assertEquals(4, store.dataStore.data.first()[intPreferencesKey("version")])
+            assertEquals("private-api-key", restored.apiKey)
+            assertEquals(protocol, restored.protocol)
+            val explicitlyDisabled = protocol == LlmProtocol.ANTHROPIC_MESSAGES && effort == LlmReasoningEffort.NONE
+            assertEquals(effort.takeUnless { explicitlyDisabled }, restored.reasoningEffort)
+            assertEquals(LlmThinkingMode.DISABLED.takeIf { explicitlyDisabled }, restored.thinkingMode)
+            assertArrayEquals(before, file.readBytes())
+            if (budget != null) {
+                store.dataStore.edit { it[intPreferencesKey("thinking_budget")] = budget + 1 }
+                expectFailure(ConfigFailure.KEY_UNAVAILABLE) { repo.load() }
+                store.dataStore.edit { it[intPreferencesKey("thinking_budget")] = budget }
+                repo.save(requireNotNull(repo.load()))
+                val saved = store.dataStore.data.first()
+                assertNull(saved[intPreferencesKey("thinking_budget")])
+                assertNull(saved[stringPreferencesKey("thinking_mode")])
+                assertEquals(restored.reasoningEffort, repo.load()?.reasoningEffort)
+            }
         }
-        store.dataStore.edit { it[intPreferencesKey("thinking_budget")] = -1 }
-        expectFailure(ConfigFailure.KEY_UNAVAILABLE) { repo.load() }
     }
 
     @Test fun corruptProtobufIsNotReplacedByLoadOrSaveButExplicitClearRecovers() = runTest {

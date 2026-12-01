@@ -77,24 +77,46 @@ class GeminiGenerateContentClientTest {
             assertEquals(Json.parseToJsonElement("""{"parts":[{"text":"system prompt"}]}"""), streamBody["systemInstruction"])
             val generation = streamBody.getValue("generationConfig").jsonObject
             assertEquals(JsonPrimitive(4096), generation["maxOutputTokens"])
-            assertEquals(Json.parseToJsonElement("""{"includeThoughts":true,"thinkingLevel":"high"}"""), generation["thinkingConfig"])
+            assertEquals(Json.parseToJsonElement("""{"includeThoughts":true,"thinkingLevel":"HIGH"}"""), generation["thinkingConfig"])
 
-            for ((model, budget, expectedThinking) in listOf(
-                Triple("gemini-2.5-flash-lite", 0, """{"thinkingBudget":0}"""),
-                Triple("gemini-2.5-pro", -1, """{"includeThoughts":true,"thinkingBudget":-1}"""),
-                Triple("custom-model", null, null),
-            )) {
+            for (model in listOf("custom-model", "gemini-3-flash-preview", "gemini-2.5-flash")) {
                 server.enqueue(json(candidate(answer, "STOP")))
-                val result = client.complete(config(server, model, budget = budget), request)
+                val result = client.complete(config(server, model), request)
                 assertEquals("answer", result.content)
                 assertNull(result.usage)
                 val sent = server.nextRequest()
                 assertEquals("/gateway/v1beta/models/$model:generateContent", sent.url.encodedPath)
                 assertEquals("test-key", sent.headers["x-goog-api-key"])
                 assertNull(sent.url.query)
-                assertEquals(expectedThinking?.let(Json::parseToJsonElement), sent.json()
-                    .getValue("generationConfig").jsonObject["thinkingConfig"])
+                assertNull(sent.json().getValue("generationConfig").jsonObject["thinkingConfig"])
             }
+        }
+    }
+
+    @Test fun sendsOnlyLevelAndSummaryRequestForAlias() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val model = "models/provider/next-alias"
+            server.enqueue(json(candidate(answer, "STOP")))
+            client().complete(config(server, model, effort = LlmReasoningEffort.XHIGH), request)
+            assertEquals(
+                Json.parseToJsonElement("""{"includeThoughts":true,"thinkingLevel":"XHIGH"}"""),
+                server.nextRequest().json().getValue("generationConfig").jsonObject["thinkingConfig"],
+            )
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test fun reportsRejectedThinkingLevelFromNativeHttpError() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().code(400).body(
+                """{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Unknown name \"thinkingLevel\""}}""",
+            ).build())
+            val config = config(server, "provider/alias", effort = LlmReasoningEffort.HIGH)
+            assertTrue(runCatching { client().complete(config, request) }
+                .exceptionOrNull() is LlmException.ThinkingRejected)
+            assertEquals(1, server.requestCount)
         }
     }
 
@@ -392,10 +414,9 @@ class GeminiGenerateContentClientTest {
         server: MockWebServer,
         model: String = "gemini-3-flash-preview",
         effort: LlmReasoningEffort? = null,
-        budget: Int? = null,
         root: String = "/gateway/v1beta",
         timeouts: LlmTimeouts = LlmTimeouts(),
-    ) = LlmConfig(server.url(root).toString(), "test-key", model, timeouts, LlmProtocol.GEMINI_GENERATE_CONTENT, effort, budget)
+    ) = LlmConfig(server.url(root).toString(), "test-key", model, timeouts, LlmProtocol.GEMINI_GENERATE_CONTENT, effort)
 
     private fun call(id: String?, signed: Boolean = false): String {
         val identity = id?.let { """"id":"$it",""" }.orEmpty()

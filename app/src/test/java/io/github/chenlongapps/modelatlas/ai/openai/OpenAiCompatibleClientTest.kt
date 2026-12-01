@@ -4,6 +4,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmChunk
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmTimeouts
@@ -101,8 +102,38 @@ class OpenAiCompatibleClientTest {
                 assertEquals("Bearer other-key", sent.headers["Authorization"])
                 val json = Json.parseToJsonElement(requireNotNull(sent.body).utf8()).jsonObject
                 assertEquals("other-model", json.getValue("model").jsonPrimitive.content)
+                assertFalse(json.containsKey("reasoning_effort"))
                 assertFalse(json.containsKey("temperature"))
                 assertFalse(json.containsKey("max_tokens"))
+            }
+        }
+    }
+
+    @Test fun explicitlySendsEffortForNamespacedAliasAndReportsRejectionsWithoutReplay() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = client()
+            val model = "provider/next-alias"
+            val config = LlmConfig(server.url("/v1").toString(), "test-secret", model, reasoningEffort = LlmReasoningEffort.HIGH)
+            val failure = """{"error":{"param":"reasoning_effort","code":"unsupported_value","message":"secret diagnostic"}}"""
+            server.enqueue(jsonResponse(SUCCESS))
+            server.enqueue(MockResponse.Builder().code(400).body(failure).build())
+            server.enqueue(sseResponse("event: error\ndata: $failure\n\n"))
+            client.complete(config, request)
+            val http = runCatching { client.complete(config, request) }.exceptionOrNull()
+            val stream = runCatching {
+                client.stream(config, request.copy(tools = listOf(searchTool))).toList()
+            }.exceptionOrNull()
+            for (error in listOf(http, stream)) {
+                assertTrue(error is LlmException.ThinkingRejected)
+                assertFalse(error.toString().contains("secret diagnostic"))
+            }
+            assertEquals(3, server.requestCount)
+            repeat(3) {
+                val sent = requireNotNull(server.takeRequest(3, TimeUnit.SECONDS))
+                val body = Json.parseToJsonElement(requireNotNull(sent.body).utf8()).jsonObject
+                assertEquals(JsonPrimitive(model), body["model"])
+                assertEquals(JsonPrimitive("high"), body["reasoning_effort"])
             }
         }
     }

@@ -21,7 +21,7 @@ internal class GeminiGenerateContentClient @Inject constructor(
         transport.complete(config, { geminiEndpoint(streaming = false) }, request.tools.isNotEmpty(), {
             geminiRequest(config, request).toString()
         }) { data ->
-            GeminiResponse(config).apply { accept(decodeResponse(data, request)) }.finish()
+            GeminiResponse(config).apply { accept(decodeResponse(data, config, request)) }.finish()
         }
 
     override fun stream(config: LlmConfig, request: LlmRequest): Flow<LlmChunk> =
@@ -31,7 +31,7 @@ internal class GeminiGenerateContentClient @Inject constructor(
             val response = GeminiResponse(config)
             while (true) {
                 val frame = transport.nextEvent(events) ?: break
-                for (chunk in response.accept(decodeResponse(frame.data, request, frame.name == "error"))) emit(chunk)
+                for (chunk in response.accept(decodeResponse(frame.data, config, request, frame.name == "error"))) emit(chunk)
                 response.requireCompleteOutput()
             }
             // STOP can precede usage-only frames. The batch is committed after a clean body EOF.
@@ -40,11 +40,11 @@ internal class GeminiGenerateContentClient @Inject constructor(
                 responseContext = result.responseContext))
         }
 
-    private fun decodeResponse(data: String, request: LlmRequest, namedError: Boolean = false): JsonObject =
+    private fun decodeResponse(data: String, config: LlmConfig, request: LlmRequest, namedError: Boolean = false): JsonObject =
         decodeLlmJson<JsonObject>(data).also { frame ->
             val error = frame["error"]
             if (error != null && error != JsonNull || namedError) {
-                transport.throwRemoteError(error ?: frame, request.tools.isNotEmpty())
+                transport.throwRemoteError(error ?: frame, config, request.tools.isNotEmpty())
             }
         }
 }

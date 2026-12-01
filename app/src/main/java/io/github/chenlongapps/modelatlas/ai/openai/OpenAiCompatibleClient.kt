@@ -27,7 +27,7 @@ internal class OpenAiCompatibleClient @Inject constructor(
 ) : LlmClient {
     override suspend fun complete(config: LlmConfig, request: LlmRequest): LlmResponse =
         transport.complete(config, { apiEndpoint(CHAT_COMPLETIONS_PATH) }, request.tools.isNotEmpty(), { encode(config, request, streaming = false) }) { data ->
-            val dto = decode(data, request.tools.isNotEmpty())
+            val dto = decode(data, config, request.tools.isNotEmpty())
             val choice = dto.choices.filterNotNull().singleOrNull { it.index == 0 } ?: throw LlmException.Protocol()
             val message = choice.message ?: throw LlmException.Protocol()
             if (message.role != "assistant") throw LlmException.Protocol()
@@ -64,7 +64,7 @@ internal class OpenAiCompatibleClient @Inject constructor(
                     if (event.data.trim() == "[DONE]") break
                     if (event.data.trim() == "null") continue
                 }
-                val dto = decode(event.data, request.tools.isNotEmpty(), event.name == "error")
+                val dto = decode(event.data, config, request.tools.isNotEmpty(), event.name == "error")
                 usage = dto.usage?.chatUsage()?.withPrevious(usage) ?: usage
                 val choices = dto.choices.filterNotNull()
                 val choice = choices.singleOrNull { it.index == 0 }
@@ -101,13 +101,13 @@ internal class OpenAiCompatibleClient @Inject constructor(
     private fun encode(config: LlmConfig, request: LlmRequest, streaming: Boolean) =
         LlmJson.encodeToString(ChatRequestDto.from(config, request, streaming))
 
-    private fun decode(data: String, offersTools: Boolean, namedError: Boolean = false): ChatResponseDto {
+    private fun decode(data: String, config: LlmConfig, offersTools: Boolean, namedError: Boolean = false): ChatResponseDto {
         if (namedError) {
             val body = decodeLlmJson<JsonObject>(data)
-            transport.throwRemoteError(body["error"] ?: body, offersTools)
+            transport.throwRemoteError(body["error"] ?: body, config, offersTools)
         }
         val dto = decodeLlmJson<ChatResponseDto>(data)
-        if (dto.error != null && dto.error != JsonNull) transport.throwRemoteError(dto.error, offersTools)
+        if (dto.error != null && dto.error != JsonNull) transport.throwRemoteError(dto.error, config, offersTools)
         return dto
     }
 

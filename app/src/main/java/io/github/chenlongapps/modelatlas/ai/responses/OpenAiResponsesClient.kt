@@ -40,7 +40,7 @@ internal class OpenAiResponsesClient @Inject constructor(
                 val frame = transport.nextEvent(events) ?: throw LlmException.Protocol()
                 val event = decodeLlmJson<JsonObject>(frame.data)
                 val type = event["type"].stringValue()
-                if (frame.name == "error" && type == null) transport.throwRemoteError(event["error"] ?: event, offersTools)
+                if (frame.name == "error" && type == null) transport.throwRemoteError(event["error"] ?: event, config, offersTools)
                 if (type == null || (frame.name != null && frame.name != "message" && frame.name != type)) {
                     throw LlmException.Protocol()
                 }
@@ -65,10 +65,10 @@ internal class OpenAiResponsesClient @Inject constructor(
                         ))
                         break
                     }
-                    "response.failed" -> transport.throwRemoteError(event.response()["error"], offersTools)
+                    "response.failed" -> transport.throwRemoteError(event.response()["error"], config, offersTools)
                     "response.incomplete" -> throw LlmException.Incomplete()
                     "response.cancelled" -> throw LlmException.Terminated()
-                    "error" -> transport.throwRemoteError(event["error"] ?: event, offersTools)
+                    "error" -> transport.throwRemoteError(event["error"] ?: event, config, offersTools)
                 }
             }
         }
@@ -80,7 +80,7 @@ internal class OpenAiResponsesClient @Inject constructor(
         streamed: ResponsesStreamOutput? = null,
     ): LlmResponse {
         val error = response["error"]
-        if (error != null && error != JsonNull) transport.throwRemoteError(error, offersTools)
+        if (error != null && error != JsonNull) transport.throwRemoteError(error, config, offersTools)
         when (response.requiredString("status")) {
             "completed" -> Unit
             "failed" -> throw LlmException.Remote()

@@ -6,6 +6,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
+import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
@@ -138,24 +139,43 @@ class AnthropicMessagesClientTest {
         }
     }
 
-    @Test fun sendsAdaptiveEffortManualBudgetAndExplicitOff() = runBlocking {
+    @Test fun sendsExplicitThinkingControlsIndependentlyOfModelId() = runBlocking {
         MockWebServer().use { server ->
             server.start()
+            val model = "provider/private-alias-20250929"
             val cases = listOf(
-                config(server, "claude-opus-4-7", LlmReasoningEffort.XHIGH) to
-                    """{"type":"adaptive","display":"summarized"}""",
-                config(server, "claude-sonnet-4-5-20250929", budget = 12000) to """{"type":"enabled","budget_tokens":12000}""",
-                config(server, "claude-haiku-4-5", LlmReasoningEffort.NONE) to """{"type":"disabled"}""",
+                Triple(config(server, "claude-opus-4-7"), null, null),
+                Triple(config(server, model, mode = LlmThinkingMode.ADAPTIVE),
+                    """{"type":"adaptive","display":"summarized"}""", null),
+                Triple(config(server, model, LlmReasoningEffort.XHIGH, mode = LlmThinkingMode.ADAPTIVE),
+                    """{"type":"adaptive","display":"summarized"}""", "xhigh"),
+                Triple(config(server, model, LlmReasoningEffort.MAX), null, "max"),
+                Triple(config(server, model, mode = LlmThinkingMode.DISABLED), """{"type":"disabled"}""", null),
             )
-            for ((config, thinking) in cases) {
+            for ((config, thinking, effort) in cases) {
                 server.enqueue(json(message(answer)))
                 client().complete(config, request.copy(temperature = 0.5))
                 val body = server.nextRequest().json()
-                assertEquals(Json.parseToJsonElement(thinking), body["thinking"])
-                assertEquals(if (config.reasoningEffort == LlmReasoningEffort.XHIGH)
-                    Json.parseToJsonElement("""{"effort":"xhigh"}""") else null, body["output_config"])
-                if (config.thinkingBudget != null) assertEquals(JsonPrimitive(13024), body["max_tokens"])
+                assertEquals(thinking?.let(Json::parseToJsonElement), body["thinking"])
+                assertEquals(effort?.let { Json.parseToJsonElement("""{"effort":"$it"}""") }, body["output_config"])
+                assertEquals(JsonPrimitive(8192), body["max_tokens"])
+                assertEquals(
+                    JsonPrimitive(0.5).takeUnless { config.thinkingMode == LlmThinkingMode.ADAPTIVE },
+                    body["temperature"],
+                )
             }
+        }
+    }
+
+    @Test fun reportsRejectedEffortFromNativeErrorEvent() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val error = """{"type":"error","error":{"type":"invalid_request_error","message":"output_config: Extra inputs are not permitted"}}"""
+            server.enqueue(sse(error))
+            val config = config(server, "provider/alias", effort = LlmReasoningEffort.HIGH)
+            assertTrue(runCatching { client().stream(config, request).toList() }
+                .exceptionOrNull() is LlmException.ThinkingRejected)
+            assertEquals(1, server.requestCount)
         }
     }
 
@@ -318,10 +338,10 @@ class AnthropicMessagesClientTest {
         server: MockWebServer,
         model: String = "probe",
         effort: LlmReasoningEffort? = null,
-        budget: Int? = null,
         root: String = "/gateway/v1",
         timeouts: LlmTimeouts = LlmTimeouts(),
-    ) = LlmConfig(server.url(root).toString(), "test-key", model, timeouts, LlmProtocol.ANTHROPIC_MESSAGES, effort, budget)
+        mode: LlmThinkingMode? = null,
+    ) = LlmConfig(server.url(root).toString(), "test-key", model, timeouts, LlmProtocol.ANTHROPIC_MESSAGES, effort, mode)
 
     private fun receiptIds(turn: JsonObject) = turn.getValue("content").jsonArray
         .map { (it.jsonObject["tool_use_id"] as JsonPrimitive).content }

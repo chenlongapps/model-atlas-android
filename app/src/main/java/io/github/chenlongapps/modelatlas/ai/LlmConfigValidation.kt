@@ -3,7 +3,7 @@ package io.github.chenlongapps.modelatlas.ai
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-internal enum class LlmConfigField { BASE_URL, API_KEY, MODEL_ID, THINKING_BUDGET }
+internal enum class LlmConfigField { BASE_URL, API_KEY, MODEL_ID }
 
 internal fun invalidLlmConfigFields(
     baseUrl: String,

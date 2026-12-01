@@ -78,9 +78,9 @@
     <string name="chat_protocol_responses">OpenAI Responses</string>
     <string name="chat_protocol_anthropic">Anthropic Messages</string>
     <string name="chat_protocol_gemini">Gemini GenerateContent</string>
-    <string name="chat_thinking_budget_choices">请输入 %1$d 至 %2$d 之间的整数，或输入 %3$s</string>
-    <string name="chat_thinking_budget">思考预算（Token）</string>
-    <string name="chat_thinking_budget_invalid">请输入 %1$d 至 %2$d 之间的整数</string>
+    <string name="chat_thinking_mode">思考模式 · %1$s</string>
+    <string name="chat_thinking_level">思考档位 · %1$s</string>
+    <string name="chat_thinking_adaptive">自适应</string>
     <string name="chat_error_unsupported_continuation">服务需要当前应用尚未支持的续传或输出方式。</string>
     <string name="chat_reasoning_effort">思考程度 · %1$s</string>
     <string name="chat_effort_default">模型默认</string>
@@ -180,4 +180,5 @@
     <string name="chat_tool_group_failed">部分查询失败</string>
     <string name="chat_tool_group_cancelled">部分查询已取消</string>
     <string name="chat_tool_result_preview">结果包括 %1$s</string>
+    <string name="chat_error_thinking_rejected">模型服务拒绝了思考参数。请在会话配置中调整思考设置。</string>
 </resources>

@@ -26,7 +26,7 @@ internal class AnthropicMessagesClient @Inject constructor(
         }) { data ->
             val message = decodeLlmJson<JsonObject>(data)
             val error = message["error"]
-            if (error != null && error != JsonNull) transport.throwRemoteError(error, request.tools.isNotEmpty())
+            if (error != null && error != JsonNull) transport.throwRemoteError(error, config, request.tools.isNotEmpty())
             anthropicResponse(config, message)
         }
 
@@ -40,7 +40,7 @@ internal class AnthropicMessagesClient @Inject constructor(
                 val event = decodeLlmJson<JsonObject>(frame.data)
                 val type = event.requiredString("type")
                 if (frame.name != null && frame.name != type) throw LlmException.Protocol()
-                if (type == "error") transport.throwRemoteError(event["error"], request.tools.isNotEmpty())
+                if (type == "error") transport.throwRemoteError(event["error"], config, request.tools.isNotEmpty())
                 response.accept(type, event)?.let { emit(it) }
                 if (type == "message_stop") break
             }

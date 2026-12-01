@@ -107,6 +107,7 @@ import com.kyant.backdrop.Backdrop
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
+import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
 import io.github.chenlongapps.modelatlas.ai.ChatError
 import io.github.chenlongapps.modelatlas.ai.ChatReply
@@ -154,7 +155,7 @@ internal fun ChatScreen(
     onEditConfig: (String, String, String) -> Unit = { _, _, _ -> },
     onEditProtocol: (LlmProtocol) -> Unit = {},
     onEditReasoningEffort: (LlmReasoningEffort?) -> Unit = {},
-    onEditThinkingBudget: (String) -> Unit = {},
+    onEditThinkingMode: (LlmThinkingMode?) -> Unit = {},
     onApplyConfig: () -> Unit = {},
     onDismissConfig: () -> Unit = {},
     onReloadConfig: () -> Unit = {},
@@ -448,7 +449,7 @@ internal fun ChatScreen(
             onReload = onReloadConfig, onRequestClear = onRequestClearConfig,
             onCancelClear = onCancelClearConfig, onClear = onClearConfig, onEditCatalogTools = onEditCatalogTools,
             onEditProtocol = onEditProtocol, onEditReasoningEffort = onEditReasoningEffort,
-            onEditThinkingBudget = onEditThinkingBudget)
+            onEditThinkingMode = onEditThinkingMode)
     }
 }
 
@@ -723,6 +724,7 @@ private fun ChatReplyStatusNotice(reply: ChatReply, catalogToolsEnabled: Boolean
         ChatReplyStatus.FAILED -> when (reply.error) {
             ChatError.NETWORK -> stringResource(R.string.chat_error_network)
             ChatError.TIMEOUT -> stringResource(R.string.chat_error_timeout)
+            ChatError.THINKING_REJECTED -> stringResource(R.string.chat_error_thinking_rejected)
             ChatError.HTTP -> stringResource(R.string.chat_error_http, reply.httpStatus ?: 0)
             ChatError.PROTOCOL -> stringResource(R.string.chat_error_protocol)
             ChatError.REMOTE -> stringResource(R.string.chat_error_remote)
