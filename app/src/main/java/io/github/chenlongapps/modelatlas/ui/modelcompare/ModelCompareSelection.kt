@@ -1,15 +1,15 @@
 package io.github.chenlongapps.modelatlas.ui.modelcompare
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,24 +18,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import io.github.chenlongapps.modelatlas.R
@@ -46,13 +52,14 @@ import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
 private val SlotGap = 12.dp
 private val StackedGap = 8.dp
 private val SlotPadding = 8.dp
-private val LogoGap = 8.dp
+private val ContentGap = 4.dp
 private val ArrowSize = 20.dp
-private val ExpandedLogo = 56.dp
-private val CompactLogo = 36.dp
-private val ReplaceMinHeight = 32.dp
-private val ReplaceHorizontalPadding = 12.dp
-private val SmallGap = 4.dp
+private val ExpandedLogo = 40.dp
+private val CompactLogo = 32.dp
+private const val NameMaxLines = 2
+private const val CompactStart = 0.5f
+private const val LabFadeEnd = 0.25f
+private const val NameFadeRange = 0.1f
 
 internal data class CompareSelectionSlot(
     val state: CompareModelState,
@@ -75,11 +82,24 @@ internal fun compareSelectionSlots(state: ModelCompareUiState): List<CompareSele
 
 internal data class CompareSelectionLayout(
     val stacked: Boolean,
+    val expandedTextWidth: Int,
+    val compactTextWidth: Int,
     val nameHeight: Int,
     val labHeight: Int,
+    val expandedNameEllipsized: List<Boolean>,
+    val compactNameEllipsized: List<Boolean>,
     val slotExpandedHeight: Int,
     val slotCompactHeight: Int,
     val compactHeight: Int,
+)
+
+@Composable
+private fun compareNameStyle(compact: Boolean): TextStyle = MaterialTheme.typography.titleMedium.copy(
+    textAlign = when {
+        !compact -> TextAlign.Center
+        LocalLayoutDirection.current == LayoutDirection.Rtl -> TextAlign.Right
+        else -> TextAlign.Left
+    },
 )
 
 @Composable
@@ -87,31 +107,42 @@ internal fun compareSelectionLayout(slots: List<CompareSelectionSlot>, width: Dp
     val density = LocalDensity.current
     val stacked = width < 280.dp * density.fontScale
     val measurer = rememberTextMeasurer()
-    val nameStyle = MaterialTheme.typography.titleMedium
-    val labStyle = MaterialTheme.typography.bodySmall
-    val replaceStyle = MaterialTheme.typography.labelLarge
-    val emptyTitles = List(slots.size) { stringResource(R.string.compare_select, it + 1) }
+    val expandedStyle = compareNameStyle(compact = false)
+    val compactStyle = compareNameStyle(compact = true)
+    val labStyle = MaterialTheme.typography.bodySmall.copy(textAlign = TextAlign.Center)
+    val emptyTitle = stringResource(R.string.compare_select, 1)
     val emptyLab = stringResource(R.string.no_data)
-    val replaceText = stringResource(R.string.compare_replace_button)
     return with(density) {
         val slotWidth = if (stacked) width.roundToPx() else (width.roundToPx() - SlotGap.roundToPx()) / 2
-        val innerWidth = slotWidth - 2 * SlotPadding.roundToPx()
-        val compactNameWidth = innerWidth - CompactLogo.roundToPx() - ArrowSize.roundToPx() - 2 * LogoGap.roundToPx()
-        fun height(text: String, style: TextStyle, maxWidth: Int): Int =
-            measurer.measure(text, style, constraints = Constraints(maxWidth = maxWidth.coerceAtLeast(1))).size.height
-
-        // 中英文的字体回退行高不同，空槽消失后也保留其基准行高。
-        val nameHeight = maxOf(slots.maxOf { height(it.title, nameStyle, innerWidth) },
-            emptyTitles.maxOf { height(it, nameStyle, innerWidth) })
-        val labHeight = maxOf(slots.maxOf { height(it.labName, labStyle, innerWidth) }, height(emptyLab, labStyle, innerWidth))
-        val replaceHeight = maxOf(ReplaceMinHeight.roundToPx(),
-            height(replaceText, replaceStyle, innerWidth - 2 * ReplaceHorizontalPadding.roundToPx()) + 2 * SmallGap.roundToPx())
-        val slotExpandedHeight = 2 * SlotPadding.roundToPx() + ExpandedLogo.roundToPx() + 2 * LogoGap.roundToPx() +
-            nameHeight + SmallGap.roundToPx() + labHeight + replaceHeight
+        val padding = SlotPadding.roundToPx()
+        val gap = ContentGap.roundToPx()
+        // 两侧使用同一个文本宽度，避免等权列相差 1 px 时预测结果与渲染不一致。
+        val expandedTextWidth = (slotWidth - 2 * padding).coerceAtLeast(1)
+        val compactTextWidth = (expandedTextWidth - CompactLogo.roundToPx() - ArrowSize.roundToPx() - 2 * gap)
+            .coerceAtLeast(1)
+        fun measureNames(style: TextStyle, textWidth: Int) = slots.map {
+            measurer.measure(it.title, style, overflow = TextOverflow.Ellipsis, maxLines = NameMaxLines,
+                constraints = Constraints.fixedWidth(textWidth))
+        }
+        val expandedNames = measureNames(expandedStyle, expandedTextWidth)
+        val compactNames = measureNames(compactStyle, compactTextWidth)
+        // 保留空槽的单行字体回退基准，补选短名称时卡片位置保持稳定。
+        val expandedConstraints = Constraints.fixedWidth(expandedTextWidth)
+        val emptyNameHeight = measurer.measure(emptyTitle, expandedStyle, overflow = TextOverflow.Ellipsis,
+            maxLines = 1, constraints = expandedConstraints).size.height
+        val nameHeight = maxOf(emptyNameHeight, expandedNames.maxOf { it.size.height })
+        val labHeight = (slots.map { it.labName } + emptyLab).maxOf {
+            measurer.measure(it, labStyle, constraints = expandedConstraints).size.height
+        }
+        val slotExpandedHeight = 2 * padding + ExpandedLogo.roundToPx() + 2 * gap + nameHeight + labHeight
         val slotCompactHeight = maxOf(48.dp.roundToPx(),
-            slots.maxOf { height(it.title, nameStyle, compactNameWidth) } + 2 * SmallGap.roundToPx())
-        CompareSelectionLayout(stacked, nameHeight, labHeight, slotExpandedHeight, slotCompactHeight,
-            if (stacked) slots.size * slotCompactHeight + StackedGap.roundToPx() else slotCompactHeight)
+            2 * padding + maxOf(CompactLogo.roundToPx(), ArrowSize.roundToPx(), compactNames.maxOf { it.size.height }))
+        CompareSelectionLayout(
+            stacked, expandedTextWidth, compactTextWidth, nameHeight, labHeight,
+            expandedNames.map(TextLayoutResult::hasVisualOverflow), compactNames.map(TextLayoutResult::hasVisualOverflow),
+            slotExpandedHeight, slotCompactHeight,
+            if (stacked) slots.size * slotCompactHeight + StackedGap.roundToPx() else slotCompactHeight,
+        )
     }
 }
 
@@ -120,10 +151,16 @@ internal fun CompareSelection(
     slots: List<CompareSelectionSlot>,
     sizes: CompareSelectionLayout,
     fraction: () -> Float,
+    isScrolling: Boolean,
     onChoose: (Int) -> Unit,
     onRetry: (Int) -> Unit,
     isVisible: Boolean = true,
 ) {
+    val restingNameAlpha by animateFloatAsState(
+        targetValue = if (isScrolling) 0f else 1f,
+        animationSpec = tween(120),
+        label = "compareNameRestingAlpha",
+    )
     val showStatus = slots.map { slot ->
         val status = slot.state.status
         val showLoading = rememberDelayedLoading(isVisible && slot.state.modelId != null && status == CompareReadStatus.LOADING)
@@ -135,7 +172,8 @@ internal fun CompareSelection(
     }
     Column {
         CompareSelectionGroup(sizes.stacked) { index, modifier ->
-            CompareSlot(slots[index], index, sizes, fraction, { onChoose(index) }, modifier)
+            CompareSlot(slots[index], index, sizes, fraction, { restingNameAlpha },
+                onChoose = { onChoose(index) }, isVisible = isVisible, modifier = modifier)
         }
         // 反馈放在整组选模槽位下方，避免加载和重试入口把另一侧（尤其是纵排时）挤走。
         if (showStatus.any { it }) {
@@ -157,16 +195,29 @@ private fun CompareSlot(
     index: Int,
     sizes: CompareSelectionLayout,
     fraction: () -> Float,
+    restingNameAlpha: () -> Float,
     onChoose: () -> Unit,
+    isVisible: Boolean,
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val selected = slot.state.modelId != null
     val action = stringResource(if (selected) R.string.compare_replace_action else R.string.compare_choose_action)
-    fun auxiliaryAlpha() = (1f - 3f * fraction()).coerceAtLeast(0f)
+    // 只在切换文本排版时重组；连续滚动仍只驱动测量和放置。
+    val compact by remember(selected, fraction) { derivedStateOf { selected && fraction() >= CompactStart } }
+    val ellipsized = if (compact) sizes.compactNameEllipsized[index] else sizes.expandedNameEllipsized[index]
+    val showFullName = selected && ellipsized
+    var fullNameOpen by remember(slot.state.modelId, slot.title, isVisible) { mutableStateOf(false) }
     Layout(
         modifier = modifier.testTag("compare-slot-$index").clip(MaterialTheme.shapes.medium)
-            .clickable(role = Role.Button, onClickLabel = action, onClick = onChoose),
+            .background(colors.surfaceContainerLow)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = action,
+                onClick = onChoose,
+                onLongClickLabel = if (showFullName) stringResource(R.string.compare_show_full_name) else null,
+                onLongClick = if (showFullName) ({ fullNameOpen = true }) else null,
+            ),
         content = {
             Box(Modifier.testTag(if (selected) "compare-logo-$index" else "compare-add-$index"),
                 contentAlignment = Alignment.Center) {
@@ -182,24 +233,13 @@ private fun CompareSlot(
                     }
                 }
             }
-            Text(slot.title, Modifier.testTag("compare-name-$index"), style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurface, textAlign = if (selected) TextAlign.Start else TextAlign.Center)
+            Text(slot.title, Modifier.testTag("compare-name-$index"), style = compareNameStyle(compact),
+                color = colors.onSurface, maxLines = NameMaxLines, overflow = TextOverflow.Ellipsis)
+            Icon(painterResource(R.drawable.ic_expand_more), null,
+                Modifier.testTag("compare-expand-$index").size(ArrowSize), tint = colors.onSurfaceVariant)
             if (selected) {
-                Text(slot.labName, Modifier.testTag("compare-lab-$index").graphicsLayer { alpha = auxiliaryAlpha() }
-                    .semantics { if (auxiliaryAlpha() == 0f) hideFromAccessibility() },
+                Text(slot.labName, Modifier.testTag("compare-lab-$index"),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
-                Box(
-                    Modifier.graphicsLayer { alpha = auxiliaryAlpha() }.semantics {
-                        if (auxiliaryAlpha() == 0f) hideFromAccessibility()
-                    }.border(1.dp, colors.outlineVariant, MaterialTheme.shapes.extraLarge)
-                        .heightIn(min = ReplaceMinHeight).padding(horizontal = ReplaceHorizontalPadding, vertical = SmallGap),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(R.string.compare_replace_button), color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-                }
-                Icon(painterResource(R.drawable.ic_expand_more), null,
-                    Modifier.testTag("compare-expand-$index").size(ArrowSize), tint = colors.onSurfaceVariant)
             }
         },
     ) { children, constraints ->
@@ -207,52 +247,49 @@ private fun CompareSlot(
         val progress = if (selected) fraction() else 0f
         val width = constraints.maxWidth
         val padding = SlotPadding.roundToPx()
-        val gap = LogoGap.roundToPx()
-        val arrowSize = ArrowSize.roundToPx()
-        val logoSize = lerp(ExpandedLogo.roundToPx(), CompactLogo.roundToPx(), progress).coerceAtMost(width)
+        val gap = ContentGap.roundToPx()
+        val expandedLogoSize = ExpandedLogo.roundToPx()
         val compactLogoSize = CompactLogo.roundToPx()
-        val innerWidth = (width - 2 * padding).coerceAtLeast(1)
-        val compactNameWidth = (innerWidth - compactLogoSize - arrowSize - 2 * gap).coerceAtLeast(1)
+        val logoSize = lerp(expandedLogoSize, compactLogoSize, progress).coerceAtMost(width)
         val logo = children[0].measure(Constraints.fixed(logoSize, logoSize))
-        val name = children[1].measure(Constraints(minWidth = if (selected) 0 else innerWidth,
-            minHeight = lerp(sizes.nameHeight, 0, progress),
-            maxWidth = lerp(innerWidth, compactNameWidth, progress)))
-        // 居中文字的字形按段落宽度定位，让段落与布局节点使用同一个宽度。
-        val lab = children.getOrNull(2)?.measure(Constraints(minWidth = innerWidth, maxWidth = innerWidth, minHeight = sizes.labHeight))
-        val replaceLabel = children.getOrNull(3)?.measure(Constraints(maxWidth = innerWidth))
-        val arrow = children.getOrNull(4)?.measure(Constraints(maxWidth = innerWidth))
-        val compactHeight = sizes.slotCompactHeight
-        val nameTop = padding + ExpandedLogo.roundToPx() + gap
-        val labTop = nameTop + sizes.nameHeight + SmallGap.roundToPx()
-        val replaceTop = labTop + sizes.labHeight + gap
-        val expandedHeight = sizes.slotExpandedHeight
-        val height = lerp(expandedHeight, compactHeight, progress)
+        val nameWidth = if (compact) sizes.compactTextWidth else sizes.expandedTextWidth
+        val name = children[1].measure(Constraints.fixedWidth(nameWidth))
+        val arrow = children[2].measure(Constraints(maxWidth = width))
+        val lab = children.getOrNull(3)?.measure(Constraints.fixedWidth(sizes.expandedTextWidth))
+        val nameTop = padding + logo.height + gap
+        val labTop = nameTop + sizes.nameHeight + gap
+        val labSpace = gap + sizes.labHeight
+        val startShift = (progress / CompactStart).coerceAtMost(1f)
+        val centerShift = ((progress - CompactStart) / (1f - CompactStart)).coerceAtLeast(0f)
+        val labCollapse = ((progress - LabFadeEnd) / (CompactStart - LabFadeEnd)).coerceIn(0f, 1f)
+        val middleHeight = maxOf(sizes.slotCompactHeight,
+            2 * padding + lerp(expandedLogoSize, compactLogoSize, CompactStart) + gap + sizes.nameHeight)
+        val height = if (progress < CompactStart) {
+            maxOf(sizes.slotCompactHeight, sizes.slotExpandedHeight - (expandedLogoSize - logoSize) -
+                lerp(0, labSpace, labCollapse))
+        } else {
+            lerp(middleHeight, sizes.slotCompactHeight, centerShift)
+        }
         layout(width, height) {
-            // Logo 先向起始侧移动，给上移的名称让出路径。
-            val logoX = lerp((width - logo.width) / 2, padding, (progress * 2f).coerceAtMost(1f))
-            val logoY = lerp(padding, (compactHeight - logo.height) / 2, progress)
+            val logoX = lerp((width - logo.width) / 2, padding, startShift)
+            val logoY = lerp(padding, (height - logo.height) / 2, centerShift)
             logo.placeRelative(logoX, logoY)
-            val nameX = lerp((width - name.width) / 2, padding + compactLogoSize + gap, progress)
-            val nameY = lerp(nameTop, (compactHeight - name.height) / 2, progress)
-            val logoClearance = nameX - logoX - logo.width
-            val separation = (1f - logoClearance.toFloat() / gap).coerceIn(0f, 1f)
-            val clearNameY = lerp(nameY, maxOf(nameY, logoY + logo.height), separation)
-            name.placeRelative(nameX, clearNameY)
-            if (lab != null && replaceLabel != null && auxiliaryAlpha() > 0f) {
-                val lift = expandedHeight - height
-                val labY = maxOf(labTop - lift, clearNameY + name.height + SmallGap.roundToPx())
-                lab.placeRelative((width - lab.width) / 2, labY)
-                replaceLabel.placeRelative((width - replaceLabel.width) / 2, maxOf(replaceTop - lift, labY + lab.height + gap))
-            }
-            if (arrow != null) {
-                val arrowX = width - padding - arrow.width
-                val arrowClearance = (arrowX - nameX - name.width).toFloat() / gap
-                val arrowAlpha = minOf((progress - 0.5f) * 2f, arrowClearance).coerceIn(0f, 1f)
-                if (arrowAlpha > 0f) {
-                    arrow.placeRelativeWithLayer(arrowX, (height - arrow.height) / 2) { alpha = arrowAlpha }
-                }
+            val arrowY = lerp(padding, (height - arrow.height) / 2, centerShift)
+            arrow.placeRelative(width - padding - arrow.width, arrowY)
+
+            // 两种排版各用固定宽度，切换时短暂淡化；滚动停在过渡中段时恢复名称对比度。
+            val distanceFromSwitch = if (compact) progress - CompactStart else CompactStart - progress
+            val nameAlpha = (distanceFromSwitch / NameFadeRange).coerceIn(0f, 1f)
+            val nameX = if (compact) padding + logo.width + gap else (width - name.width) / 2
+            val nameY = if (compact) (height - name.height) / 2 else nameTop + (sizes.nameHeight - name.height) / 2
+            name.placeRelativeWithLayer(nameX, nameY) { alpha = maxOf(nameAlpha, restingNameAlpha()) }
+            if (lab != null && progress < LabFadeEnd) {
+                lab.placeRelativeWithLayer((width - lab.width) / 2, labTop) { alpha = 1f - progress / LabFadeEnd }
             }
         }
+    }
+    if (isVisible && fullNameOpen) {
+        CompareInfoDialog(R.string.compare_full_name, onDismiss = { fullNameOpen = false }) { Text(slot.title) }
     }
 }
 

@@ -68,7 +68,7 @@ import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 private enum class CompareInfo { Prices, Benchmarks }
 
 private const val SelectionKey = "selection"
-private val PinnedBottomPadding = 6.dp
+private val PinnedBottomPadding = 4.dp
 
 private fun LazyListLayoutInfo.selectionCollapseFraction(travelPx: Float): Float {
     // 吸顶条目也出现在 visibleItemsInfo 中，吸顶时 offset 等于视口顶边。
@@ -239,6 +239,7 @@ internal fun ModelCompareScreen(
                     ) {
                         CompareSelection(selectionSlots, selectionLayout,
                             fraction = { if (pinSelection) selectionCollapse.value else 0f },
+                            isScrolling = pinSelection && contentState.isScrollInProgress,
                             onChoose = { pickerSlot = it }, onRetry = onRetry, isVisible = isVisible)
                     }
                 }

@@ -7,7 +7,8 @@
     <string name="compare_unknown_model">模型 %1$d（名称暂无数据）</string>
     <string name="compare_choose_action">选择模型</string>
     <string name="compare_replace_action">替换模型</string>
-    <string name="compare_replace_button">更换</string>
+    <string name="compare_show_full_name">查看完整模型名称</string>
+    <string name="compare_full_name">完整模型名称</string>
     <string name="compare_remove">移除对比模型：%1$s</string>
     <string name="compare_remove_button">移除模型</string>
     <string name="compare_picker_title">选择对比模型</string>

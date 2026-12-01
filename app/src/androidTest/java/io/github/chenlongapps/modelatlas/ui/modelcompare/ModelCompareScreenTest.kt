@@ -1,5 +1,6 @@
 package io.github.chenlongapps.modelatlas.ui.modelcompare
 
+import android.view.KeyEvent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -41,11 +43,13 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.pressBack
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
@@ -619,8 +623,11 @@ class ModelCompareScreenTest {
             first = ready.first.copy(detail = first), second = ready.second.copy(detail = second)))
         assertSelectionCardsAligned()
         assertTrue(selectionTextLayout("compare-name-1").lineCount > selectionTextLayout("compare-name-0").lineCount)
-        compose.onNodeWithTag("compare-logo-0", useUnmergedTree = true).assertWidthIsEqualTo(56.dp)
-        assertEquals(2, compose.onAllNodes(hasText("更换"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNodeWithTag("compare-logo-0", useUnmergedTree = true).assertWidthIsEqualTo(40.dp)
+        compose.onNodeWithText("更换", useUnmergedTree = true).assertDoesNotExist()
+        val arrow = selectionBounds("expand", 0)
+        assertEquals(selectionBounds("logo", 0).top, arrow.top, 1f)
+        assertTrue(arrow.left > selectionBounds("logo", 0).right)
         val selectionCards = hasAnyAncestor(hasTestTag("compare-slot-0") or hasTestTag("compare-slot-1"))
         compose.onNodeWithText("VS", ignoreCase = true, useUnmergedTree = true).assertDoesNotExist()
         compose.onNode(hasText("开放权重") and selectionCards, useUnmergedTree = true).assertDoesNotExist()
@@ -680,7 +687,7 @@ class ModelCompareScreenTest {
         val initial = first.fetchSemanticsNode().boundsInRoot
         val logo = compose.onNodeWithTag("compare-logo-0", useUnmergedTree = true)
         val name = compose.onNodeWithTag("compare-name-0", useUnmergedTree = true)
-        logo.assertWidthIsEqualTo(56.dp)
+        logo.assertWidthIsEqualTo(40.dp)
         assertTrue(initial.top > title.fetchSemanticsNode().boundsInRoot.bottom)
         assertEquals(logo.fetchSemanticsNode().boundsInRoot.center.x, name.fetchSemanticsNode().boundsInRoot.center.x, 1f)
         saveRegressionScreenshot("compare-selection-expanded")
@@ -705,7 +712,7 @@ class ModelCompareScreenTest {
         assertEquals(list.fetchSemanticsNode().boundsInRoot.top, pinned.top, 1f)
         assertTrue(pinned.height < midway.height)
         assertEquals(pinned.top, second.fetchSemanticsNode().boundsInRoot.top, 1f)
-        logo.assertWidthIsEqualTo(36.dp)
+        logo.assertWidthIsEqualTo(32.dp)
         val arrow = compose.onNodeWithTag("compare-expand-0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue(logo.fetchSemanticsNode().boundsInRoot.right <= name.fetchSemanticsNode().boundsInRoot.left)
         assertTrue(name.fetchSemanticsNode().boundsInRoot.right <= arrow.left)
@@ -776,24 +783,80 @@ class ModelCompareScreenTest {
         compose.onNodeWithTag("compare-slot-1").assertIsNotDisplayed()
     }
 
-    @Test fun selectionCardsGrowBeyondTwoLinesAndShrinkAfterReplacement() {
-        val longName = "DeepSeek V4.1 Flash 1017 Extended Context Reasoning Preview"
+    @Test fun selectionNamesUseActualLineCountUpToTwoAndRevealTruncatedNames() {
+        val longName = "DeepSeek V4.1 Flash 1017 Extended Context Reasoning Preview Edition"
         val state = mutableStateOf(ready.copy(second = ready.second.copy(detail = details[1].copy(name = longName))))
         compose.setContent { ModelAtlasTheme(dynamicColor = false) {
             Box(Modifier.width(360.dp)) { ModelCompareScreen(state.value) }
         } }
         assertSelectionCardsAligned()
-        assertTrue(selectionTextLayout("compare-name-1").lineCount > 2)
-        val longHeight = compose.onNodeWithTag("compare-slot-0").fetchSemanticsNode().boundsInRoot.height
+        assertEquals(1, selectionTextLayout("compare-name-0").lineCount)
+        assertEquals(2, selectionTextLayout("compare-name-1", ellipsized = true).lineCount)
+        val longHeight = selectionBounds("slot", 0).height
+        compose.onNodeWithTag("compare-name-1", useUnmergedTree = true).performTouchInput { longClick() }
+        compose.onNodeWithText("完整模型名称").assertIsDisplayed()
+        compose.onNode(hasText(longName) and !hasTestTag("compare-name-1"), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("compare-search").assertDoesNotExist()
+        compose.onNodeWithText("关闭").performClick()
         compose.runOnIdle { state.value = ready }
         assertSelectionCardsAligned()
-        val shortHeight = compose.onNodeWithTag("compare-slot-0").fetchSemanticsNode().boundsInRoot.height
-        assertTrue(shortHeight < longHeight)
-        assertEquals(1, selectionTextLayout("compare-name-1").lineCount)
+        val shortHeight = selectionBounds("slot", 0).height
+        val shortName = selectionTextLayout("compare-name-1")
+        assertEquals(1, shortName.lineCount)
+        assertTrue(longHeight - shortHeight > shortName.size.height / 2f)
+        assertFalse(compose.onNodeWithTag("compare-slot-1").fetchSemanticsNode().config.contains(SemanticsActions.OnLongClick))
         compose.runOnIdle { state.value = ready.copy(first = CompareModelState()) }
-        val empty = compose.onNodeWithTag("compare-slot-0").fetchSemanticsNode().boundsInRoot
-        val selected = compose.onNodeWithTag("compare-slot-1").fetchSemanticsNode().boundsInRoot
-        assertEquals(empty.top, selected.top, 1f)
+        assertEquals(selectionBounds("slot", 0).top, selectionBounds("slot", 1).top, 1f)
+    }
+
+    @Test fun bothLongMixedNamesFitDuringCollapseAndKeepPickerAndFullNameActions() {
+        val names = listOf(
+            "DeepSeek V4.1 深度推理 超长上下文增强版 Extended Reasoning 旗舰模型预览",
+            "Gemini 2.5 Flash 多模态推理 长文本增强版 Experimental Edition 旗舰模型预览",
+        )
+        showAtWidth(360.dp, ready.copy(
+            first = ready.first.copy(detail = details[0].copy(name = names[0])),
+            second = ready.second.copy(detail = details[1].copy(name = names[1])),
+        ), maxHeight = 520.dp)
+        assertSelectionCardsAligned()
+        saveRegressionScreenshot("compare-selection-long-names-expanded")
+        val list = compose.onNodeWithTag("compare-list")
+        val initial = selectionBounds("slot", 0)
+        val travel = initial.top - list.fetchSemanticsNode().boundsInRoot.top
+        var previousHeight = initial.height
+        repeat(9) { step ->
+            if (step > 0) list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, travel / 8) }
+            val height = selectionBounds("slot", 0).height
+            assertEquals(height, selectionBounds("slot", 1).height, 1f)
+            assertTrue(height <= previousHeight + 1f)
+            previousHeight = height
+            repeat(2) { index ->
+                val name = selectionBounds("name", index)
+                val logo = selectionBounds("logo", index)
+                val arrow = selectionBounds("expand", index)
+                val card = selectionBounds("slot", index)
+                val layout = selectionTextLayout("compare-name-$index", ellipsized = true)
+                assertEquals(2, layout.lineCount)
+                assertEquals(layout.size.height.toFloat(), name.height, 1f)
+                assertTrue(name.top >= card.top && name.bottom <= card.bottom)
+                if (layout.layoutInput.style.textAlign == TextAlign.Center) {
+                    assertTrue(name.top >= logo.bottom && name.top >= arrow.bottom)
+                } else {
+                    assertTrue(name.left >= logo.right && name.right <= arrow.left)
+                }
+            }
+        }
+        scrollToText("权重与许可")
+        repeat(2) { index ->
+            assertEquals(TextAlign.Left, selectionTextLayout("compare-name-$index", ellipsized = true).layoutInput.style.textAlign)
+        }
+        saveRegressionScreenshot("compare-selection-long-names-pinned")
+        compose.onNodeWithTag("compare-slot-0").performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        compose.onNodeWithText("完整模型名称").assertIsDisplayed()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("完整模型名称").assertDoesNotExist()
+        compose.onNodeWithTag("compare-expand-1", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithTag("compare-search").assertIsDisplayed()
     }
 
     @Test fun sideBySideLargeFontRtlKeepsLongNamesAndLabsAligned() {
@@ -804,8 +867,10 @@ class ModelCompareScreenTest {
         assertTrue(selectionTextLayout("compare-name-1").lineCount > 1)
         assertTrue(selectionTextLayout("compare-lab-1").lineCount > 1)
         val first = compose.onNodeWithTag("compare-slot-0").fetchSemanticsNode().boundsInRoot
-        val other = compose.onNodeWithTag("compare-slot-1").fetchSemanticsNode().boundsInRoot
+        val secondCard = compose.onNodeWithTag("compare-slot-1")
+        val other = secondCard.fetchSemanticsNode().boundsInRoot
         assertTrue(first.left > other.right)
+        assertFalse(secondCard.fetchSemanticsNode().config.contains(SemanticsActions.OnLongClick))
 
         scrollToText("权重与许可")
         val logo = compose.onNodeWithTag("compare-logo-1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -813,7 +878,9 @@ class ModelCompareScreenTest {
         val arrow = compose.onNodeWithTag("compare-expand-1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue(logo.left >= name.right)
         assertTrue(name.left >= arrow.right)
-        selectionTextLayout("compare-name-1")
+        val compactName = selectionTextLayout("compare-name-1", ellipsized = true)
+        assertEquals(TextAlign.Right, compactName.layoutInput.style.textAlign)
+        assertTrue(secondCard.fetchSemanticsNode().config.contains(SemanticsActions.OnLongClick))
     }
 
     @Test fun wideLayoutKeepsAlignedFieldAndValueColumns() {
@@ -999,20 +1066,22 @@ class ModelCompareScreenTest {
     }
 
     private fun assertSelectionCardsAligned() {
-        val first = compose.onNodeWithTag("compare-slot-0").fetchSemanticsNode().boundsInRoot
-        val second = compose.onNodeWithTag("compare-slot-1").fetchSemanticsNode().boundsInRoot
+        val first = selectionBounds("slot", 0)
+        val second = selectionBounds("slot", 1)
         assertEquals(first.top, second.top, 1f)
         assertEquals(first.bottom, second.bottom, 1f)
         assertEquals(first.width, second.width, 1f)
-        listOf("name", "lab").forEach { field ->
-            val left = compose.onNodeWithTag("compare-$field-0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            val right = compose.onNodeWithTag("compare-$field-1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertEquals("$field top", left.top, right.top, 1f)
-            assertEquals("$field bottom", left.bottom, right.bottom, 1f)
-            selectionTextLayout("compare-$field-0")
-            selectionTextLayout("compare-$field-1")
+        assertEquals(selectionBounds("logo", 0).top, selectionBounds("logo", 1).top, 1f)
+        assertEquals(selectionBounds("name", 0).center.y, selectionBounds("name", 1).center.y, 1f)
+        assertEquals(selectionBounds("lab", 0).top, selectionBounds("lab", 1).top, 1f)
+        repeat(2) {
+            assertEquals(selectionBounds("slot", it).center.x, selectionBounds("name", it).center.x, 1f)
+            selectionTextLayout("compare-lab-$it")
         }
     }
+
+    private fun selectionBounds(field: String, index: Int): Rect =
+        compose.onNodeWithTag("compare-$field-$index", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
     private fun assertValuePair(
         firstDescription: String, secondDescription: String, direction: LayoutDirection = LayoutDirection.Ltr,
@@ -1026,14 +1095,14 @@ class ModelCompareScreenTest {
         return first to second
     }
 
-    private fun selectionTextLayout(tag: String): TextLayoutResult {
+    private fun selectionTextLayout(tag: String, ellipsized: Boolean = false): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
         val node = compose.onNodeWithTag(tag, useUnmergedTree = true)
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
-        assertFalse(layout.didOverflowHeight)
+        assertEquals(tag, ellipsized, layout.hasVisualOverflow)
         repeat(layout.lineCount) { line ->
-            assertFalse(layout.isLineEllipsized(line))
+            assertEquals(tag, ellipsized && line == layout.lineCount - 1, layout.isLineEllipsized(line))
             // Android 的行边界包含换行处的尾随空格；只检查可见字符是否越界。
             for (offset in layout.getLineStart(line) until layout.getLineEnd(line, visibleEnd = true)) {
                 val glyph = layout.getBoundingBox(offset)
@@ -1041,7 +1110,7 @@ class ModelCompareScreenTest {
                     glyph.left >= -1f && glyph.right <= layout.size.width + 1f)
             }
         }
-        assertEquals(layout.layoutInput.text.length, layout.getLineEnd(layout.lineCount - 1))
+        if (!ellipsized) assertEquals(layout.layoutInput.text.length, layout.getLineEnd(layout.lineCount - 1))
         return layout
     }
 
