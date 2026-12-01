@@ -298,7 +298,7 @@ class ChatViewModelTest {
         client.finish(); advanceUntilIdle()
     }
 
-    @Test fun reentryRestoresSelectedSessionWithOrderedTurnsDraftScrollAndReasoning() = runTest {
+    @Test fun coldStartBeginsNewChatAndHistoryOpensSavedSessionWithTurnsDraftScrollAndReasoning() = runTest {
         val vm = create()
         assertTrue(vm.uiState.value.history.isEmpty())
         val startingKey = vm.uiState.value.conversationKey
@@ -314,17 +314,21 @@ class ChatViewModelTest {
         vm.setInput("未发送的草稿")
         vm.saveScroll(startingKey, anchor)
         vm.flushHistory()
-        vm.startNewChat()
         runCurrent()
-        assertNull(vm.uiState.value.conversationId)
         assertEquals(listOf("首条问题"), vm.uiState.value.history.map(ChatSessionSummary::title))
-        vm.selectConversation(firstId)
+        // 冷启动不读取上次选中的会话，从欢迎页开始。
+        val restarted = create(false)
+        assertNull(restarted.uiState.value.conversationId)
+        assertTrue(restarted.uiState.value.turns.isEmpty())
+        assertEquals("", restarted.uiState.value.input)
+        assertEquals(listOf(firstId), restarted.uiState.value.history.map(ChatSessionSummary::id))
+        // 历史会话仍可显式打开并恢复草稿、位置、消息和推理。
+        restarted.selectConversation(firstId)
         runCurrent()
-        val recreated = create(false)
-        assertEquals(firstId, recreated.uiState.value.conversationId)
-        assertEquals("未发送的草稿", recreated.uiState.value.input)
-        assertEquals(anchor, recreated.uiState.value.scroll)
-        val turns = recreated.uiState.value.turns
+        assertEquals(firstId, restarted.uiState.value.conversationId)
+        assertEquals("未发送的草稿", restarted.uiState.value.input)
+        assertEquals(anchor, restarted.uiState.value.scroll)
+        val turns = restarted.uiState.value.turns
         assertEquals(listOf("首条问题\n完整原文", "追问"), turns.map(ChatTurn::user))
         val blocks = turns.first().reply.value.blocks
         val reasoning = blocks.first() as ChatContentBlock.Reasoning

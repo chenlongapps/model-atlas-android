@@ -19,7 +19,7 @@
 | `catalog_release`（`CatalogReleaseEntity`） | `id = 1` | 内容哈希、git 提交、发布时间，不可排序的发布身份 |
 | `chat_sessions`（`ChatSessionEntity`） | `id` | 会话标题、最后更新时间、置顶状态、输入草稿和阅读位置 |
 | `chat_turns`（`ChatTurnEntity`） | `(sessionId, id)` | 有序用户消息、回复及独立请求上下文投影 |
-| `chat_active_session`（`ChatActiveSessionEntity`） | `id = 1` | 最近选中的会话，可为空 |
+| `chat_active_session`（`ChatActiveSessionEntity`） | `id = 1` | 最近选中的会话指针，可为空；冷启动不据此恢复会话 |
 
 「三表」指目录模型／服务商／服务；Debug 仅开放前五张表。
 

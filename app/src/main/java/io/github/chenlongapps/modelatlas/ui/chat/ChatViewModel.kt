@@ -54,7 +54,7 @@ internal class ChatViewModel @Inject constructor(
     private val history: ChatHistoryRepository,
     private val clock: Clock,
 ) : ViewModel() {
-    private val state = MutableStateFlow(ChatUiState(configLoading = true, historyLoading = true, historyReady = false))
+    private val state = MutableStateFlow(ChatUiState(configLoading = true))
     val uiState = state.asStateFlow()
     private var config: LlmConfig? = null
     private var draftPrefill: LlmConfig? = null
@@ -70,7 +70,6 @@ internal class ChatViewModel @Inject constructor(
 
     init {
         restoreConfig()
-        restoreHistory()
         observeHistory()
     }
 
@@ -84,11 +83,6 @@ internal class ChatViewModel @Inject constructor(
     private data class ConversationView(val id: String, val input: String, val scroll: ChatScrollPosition)
     private data class ReplyCheckpoint(val sessionId: String, val turn: ChatHistoryTurn, val updatedAt: Long)
 
-    private fun restoreHistory() {
-        state.update { it.copy(historyLoading = true, historyError = false) }
-        writeHistory(onFailure = ::finishHistoryLoad) { showConversation(history.restore()) }
-    }
-
     private fun observeHistory() {
         historyObserver?.cancel()
         historyObserver = viewModelScope.launch {
@@ -99,15 +93,12 @@ internal class ChatViewModel @Inject constructor(
     }
 
     fun retryHistory() {
-        val current = state.value
-        if (current.historyLoading) return
+        if (state.value.historyLoading) return
         state.update { it.copy(historyError = false) }
-        if (!current.historyReady) restoreHistory() else {
-            flushHistory()
-            writeHistory {
-                failedViews.values.toList().forEach { saveView(it) }
-                failedReplies.values.toList().forEach { saveReply(it) }
-            }
+        flushHistory()
+        writeHistory {
+            failedViews.values.toList().forEach { saveView(it) }
+            failedReplies.values.toList().forEach { saveReply(it) }
         }
         observeHistory()
     }
@@ -178,7 +169,6 @@ internal class ChatViewModel @Inject constructor(
             input = workingView?.input ?: session?.input.orEmpty(),
             scroll = currentScroll,
             historyLoading = false,
-            historyReady = true,
         ) }
     }
 

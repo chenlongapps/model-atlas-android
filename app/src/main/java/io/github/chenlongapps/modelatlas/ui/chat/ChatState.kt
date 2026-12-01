@@ -47,11 +47,10 @@ internal data class ChatUiState(
     val scroll: ChatScrollPosition = ChatScrollPosition(),
     val history: List<ChatSessionSummary> = emptyList(),
     val historyLoading: Boolean = false,
-    val historyReady: Boolean = true,
     val historyError: Boolean = false,
 ) {
     val configurationReady: Boolean get() =
-        modelId != null && !configLoading && !configSaving && !configLoadFailed && historyReady && !historyLoading
+        modelId != null && !configLoading && !configSaving && !configLoadFailed && !historyLoading
     val canStartRequest: Boolean get() = configurationReady && !isGenerating && configDraft == null
     val hasInput: Boolean get() = input.isNotBlank()
     val canReturnFromComposer: Boolean get() = !hasInput && !isGenerating && configDraft == null
