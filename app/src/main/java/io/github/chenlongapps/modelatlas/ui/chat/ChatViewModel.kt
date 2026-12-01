@@ -14,7 +14,6 @@ import io.github.chenlongapps.modelatlas.ai.LlmConfigField
 import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
-import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigPrefill
@@ -25,7 +24,7 @@ import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
 import io.github.chenlongapps.modelatlas.ai.history.ChatSession
 import io.github.chenlongapps.modelatlas.ai.history.ChatSessionSummary
 import io.github.chenlongapps.modelatlas.ai.invalidLlmConfigFields
-import io.github.chenlongapps.modelatlas.ai.thinkingOptions
+import io.github.chenlongapps.modelatlas.ai.supportsReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatEvent
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatLimitReached
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
@@ -316,7 +315,6 @@ internal class ChatViewModel @Inject constructor(
         catalogToolsEnabled = state.value.catalogToolsEnabled,
         protocol = source?.protocol ?: LlmProtocol.CHAT_COMPLETIONS,
         reasoningEffort = source?.reasoningEffort,
-        thinkingMode = source?.thinkingMode,
     )
 
     fun editCatalogTools(enabled: Boolean) {
@@ -338,20 +336,14 @@ internal class ChatViewModel @Inject constructor(
 
     fun editProtocol(protocol: LlmProtocol) = updateConfigDraft {
         if (it.protocol == protocol) return@updateConfigDraft it
-        val options = protocol.thinkingOptions()
         it.copy(
             protocol = protocol,
-            reasoningEffort = it.reasoningEffort?.takeIf(options.efforts::contains),
-            thinkingMode = it.thinkingMode?.takeIf(options.modes::contains),
+            reasoningEffort = it.reasoningEffort?.takeIf(protocol::supportsReasoningEffort),
         )
     }
 
-    fun editThinkingMode(mode: LlmThinkingMode?) = updateConfigDraft {
-        if (mode == null || mode in it.protocol.thinkingOptions().modes) it.copy(thinkingMode = mode) else it
-    }
-
     fun editReasoningEffort(effort: LlmReasoningEffort?) = updateConfigDraft {
-        if (effort == null || effort in it.protocol.thinkingOptions().efforts) it.copy(reasoningEffort = effort) else it
+        if (it.protocol.supportsReasoningEffort(effort)) it.copy(reasoningEffort = effort) else it
     }
 
     private fun ChatConfigDraft.validateFields() =
@@ -364,8 +356,7 @@ internal class ChatViewModel @Inject constructor(
         val edited = edit(draft)
         val changed = config?.let {
             it.baseUrl != edited.baseUrl.trim() || it.apiKey != edited.apiKey || it.modelId != edited.modelId.trim() ||
-                it.protocol != edited.protocol || it.reasoningEffort != edited.reasoningEffort ||
-                it.thinkingMode != edited.thinkingMode
+                it.protocol != edited.protocol || it.reasoningEffort != edited.reasoningEffort
         } ?: true
         val invalidFields = if (draft.invalidFields.isEmpty()) emptySet()
             else edited.validateFields().intersect(draft.invalidFields)
@@ -396,7 +387,6 @@ internal class ChatViewModel @Inject constructor(
         val candidate = LlmConfig(
             baseUrl, draft.apiKey, modelId, protocol = draft.protocol,
             reasoningEffort = draft.reasoningEffort,
-            thinkingMode = draft.thinkingMode,
         )
         state.update { it.copy(configSaving = true, configFailure = null) }
         viewModelScope.launch {

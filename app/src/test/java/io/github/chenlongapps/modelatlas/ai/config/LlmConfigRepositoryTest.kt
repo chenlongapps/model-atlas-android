@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
-import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -73,11 +72,13 @@ class LlmConfigRepositoryTest {
         assertEquals(LlmReasoningEffort.HIGH, restored.reasoningEffort)
         assertEquals(original.apiKey, restored.apiKey)
         store.dataStore.edit { it[stringPreferencesKey("reasoning_effort")] = "LOW" }
+        val before = file.readBytes()
         expectFailure(ConfigFailure.KEY_UNAVAILABLE) { reopened.load() }
+        assertArrayEquals(before, file.readBytes())
 
         reopened.save(config())
         val prefs = store.dataStore.data.first()
-        assertEquals(5, prefs[intPreferencesKey("version")])
+        assertEquals(6, prefs[intPreferencesKey("version")])
         assertEquals("CHAT_COMPLETIONS", prefs[stringPreferencesKey("protocol")])
         assertNull(prefs[stringPreferencesKey("reasoning_effort")])
         assertEquals(LlmProtocol.CHAT_COMPLETIONS, reopened.load()!!.protocol)
@@ -86,13 +87,13 @@ class LlmConfigRepositoryTest {
     @Test fun savesGeminiLevelWithoutBudget() = runTest {
         val (store, repo) = repository()
         val original = LlmConfig("https://example.test/v1beta", "private-api-key", "provider/alias",
-            protocol = LlmProtocol.GEMINI_GENERATE_CONTENT, reasoningEffort = LlmReasoningEffort.MINIMAL)
+            protocol = LlmProtocol.GEMINI_GENERATE_CONTENT, reasoningEffort = LlmReasoningEffort.XHIGH)
         repo.save(original)
-        assertEquals(LlmReasoningEffort.MINIMAL, repo.load()?.reasoningEffort)
+        assertEquals(LlmReasoningEffort.XHIGH, repo.load()?.reasoningEffort)
         assertNull(store.dataStore.data.first()[intPreferencesKey("thinking_budget")])
     }
 
-    @Test fun chatEffortAndAnthropicAdaptiveModeSurviveReopenAndAuthenticateMode() = runTest {
+    @Test fun chatMaximumAndAnthropicOffSurviveReopen() = runTest {
         val (_, repo) = repository()
         val base = "https://example.test/v1"
         val model = "provider/private-alias"
@@ -101,15 +102,14 @@ class LlmConfigRepositoryTest {
         val (_, reopened) = repository()
         assertEquals(LlmReasoningEffort.MAX, reopened.load()?.reasoningEffort)
         reopened.save(LlmConfig(base, "private-api-key", model, protocol = LlmProtocol.ANTHROPIC_MESSAGES,
-            reasoningEffort = LlmReasoningEffort.HIGH, thinkingMode = LlmThinkingMode.ADAPTIVE))
+            reasoningEffort = LlmReasoningEffort.NONE))
         scopes.last().coroutineContext.job.cancelAndJoin()
-        val (store, adaptiveRepo) = repository()
-        val adaptive = requireNotNull(adaptiveRepo.load())
-        assertEquals(model, adaptive.modelId)
-        assertEquals(LlmThinkingMode.ADAPTIVE, adaptive.thinkingMode)
-        assertEquals(LlmReasoningEffort.HIGH, adaptive.reasoningEffort)
-        store.dataStore.edit { it[stringPreferencesKey("thinking_mode")] = "DISABLED" }
-        expectFailure(ConfigFailure.KEY_UNAVAILABLE) { adaptiveRepo.load() }
+        val (store, anthropicRepo) = repository()
+        val restored = requireNotNull(anthropicRepo.load())
+        assertEquals(model, restored.modelId)
+        assertEquals(LlmProtocol.ANTHROPIC_MESSAGES, restored.protocol)
+        assertEquals(LlmReasoningEffort.NONE, restored.reasoningEffort)
+        assertNull(store.dataStore.data.first()[stringPreferencesKey("thinking_mode")])
     }
 
     @Test fun authenticatesAndReadsAllLegacyVersionsWithoutRewritingThem() = runTest {
@@ -117,21 +117,36 @@ class LlmConfigRepositoryTest {
         data class Legacy(
             val version: Int,
             val protocol: LlmProtocol,
-            val effort: LlmReasoningEffort? = null,
+            val effort: String? = null,
             val budget: Int? = null,
             val storedMode: String? = null,
+            val expected: LlmReasoningEffort? = null,
         )
         val cases = listOf(
             Legacy(1, LlmProtocol.CHAT_COMPLETIONS),
-            Legacy(2, LlmProtocol.OPENAI_RESPONSES, LlmReasoningEffort.HIGH),
-            Legacy(3, LlmProtocol.ANTHROPIC_MESSAGES, LlmReasoningEffort.NONE),
+            Legacy(2, LlmProtocol.OPENAI_RESPONSES, "HIGH", expected = LlmReasoningEffort.HIGH),
+            Legacy(2, LlmProtocol.OPENAI_RESPONSES, "MINIMAL"),
+            Legacy(3, LlmProtocol.ANTHROPIC_MESSAGES, "NONE", expected = LlmReasoningEffort.NONE),
             Legacy(3, LlmProtocol.ANTHROPIC_MESSAGES, budget = 4096),
-            Legacy(3, LlmProtocol.ANTHROPIC_MESSAGES, LlmReasoningEffort.XHIGH),
+            Legacy(3, LlmProtocol.ANTHROPIC_MESSAGES, "XHIGH", expected = LlmReasoningEffort.XHIGH),
             Legacy(4, LlmProtocol.GEMINI_GENERATE_CONTENT, budget = 0),
-            Legacy(5, LlmProtocol.ANTHROPIC_MESSAGES, LlmReasoningEffort.HIGH, budget = 4096, storedMode = "MANUAL"),
+            Legacy(4, LlmProtocol.GEMINI_GENERATE_CONTENT, "MEDIUM", expected = LlmReasoningEffort.MEDIUM),
+            Legacy(5, LlmProtocol.CHAT_COMPLETIONS, "MINIMAL"),
+            Legacy(5, LlmProtocol.GEMINI_GENERATE_CONTENT, "MINIMAL"),
+            Legacy(5, LlmProtocol.GEMINI_GENERATE_CONTENT, "MAX"),
+            Legacy(5, LlmProtocol.ANTHROPIC_MESSAGES, "HIGH", budget = 4096, storedMode = "MANUAL"),
+            Legacy(5, LlmProtocol.ANTHROPIC_MESSAGES, "HIGH", storedMode = "MANUAL"),
+            Legacy(5, LlmProtocol.ANTHROPIC_MESSAGES, storedMode = "ADAPTIVE"),
+            Legacy(5, LlmProtocol.ANTHROPIC_MESSAGES, "MAX", expected = LlmReasoningEffort.MAX),
+            Legacy(5, LlmProtocol.ANTHROPIC_MESSAGES, "HIGH", storedMode = "ADAPTIVE", expected = LlmReasoningEffort.HIGH),
+            Legacy(5, LlmProtocol.ANTHROPIC_MESSAGES, storedMode = "DISABLED", expected = LlmReasoningEffort.NONE),
+            Legacy(5, LlmProtocol.ANTHROPIC_MESSAGES, "HIGH", storedMode = "DISABLED", expected = LlmReasoningEffort.NONE),
             Legacy(5, LlmProtocol.GEMINI_GENERATE_CONTENT, budget = 0),
         )
-        for ((version, protocol, effort, budget, storedMode) in cases) {
+        val effortKey = stringPreferencesKey("reasoning_effort")
+        val modeKey = stringPreferencesKey("thinking_mode")
+        val budgetKey = intPreferencesKey("thinking_budget")
+        for ((version, protocol, effort, budget, storedMode, expected) in cases) {
             val base = "https://example.test/v1"
             val model = "provider/legacy-alias"
             val aad = ByteArrayOutputStream().apply {
@@ -140,7 +155,7 @@ class LlmConfigRepositoryTest {
                     val fields = buildList {
                         add(base)
                         add(model)
-                        if (version >= 2) addAll(listOf(protocol.name, effort?.name.orEmpty()))
+                        if (version >= 2) addAll(listOf(protocol.name, effort.orEmpty()))
                         if (version >= 3) add(budget?.toString().orEmpty())
                         if (version >= 5) add(storedMode.orEmpty())
                     }
@@ -160,28 +175,42 @@ class LlmConfigRepositoryTest {
                 it[stringPreferencesKey("api_key_iv")] = Base64.getEncoder().encodeToString(encrypted.iv)
                 it[stringPreferencesKey("api_key_ciphertext")] = Base64.getEncoder().encodeToString(encrypted.ciphertext)
                 if (version >= 2) it[stringPreferencesKey("protocol")] = protocol.name
-                effort?.let { value -> it[stringPreferencesKey("reasoning_effort")] = value.name }
-                budget?.let { value -> it[intPreferencesKey("thinking_budget")] = value }
-                storedMode?.let { value -> it[stringPreferencesKey("thinking_mode")] = value }
+                effort?.let { value -> it[effortKey] = value }
+                budget?.let { value -> it[budgetKey] = value }
+                storedMode?.let { value -> it[modeKey] = value }
             }
+            val originalPreferences = store.dataStore.data.first()
             val before = file.readBytes()
             val restored = requireNotNull(repo.load())
             assertEquals("private-api-key", restored.apiKey)
             assertEquals(protocol, restored.protocol)
-            val explicitlyDisabled = protocol == LlmProtocol.ANTHROPIC_MESSAGES && effort == LlmReasoningEffort.NONE
-            assertEquals(effort.takeUnless { explicitlyDisabled }, restored.reasoningEffort)
-            assertEquals(LlmThinkingMode.DISABLED.takeIf { explicitlyDisabled }, restored.thinkingMode)
+            assertEquals(expected, restored.reasoningEffort)
             assertArrayEquals(before, file.readBytes())
-            if (budget != null) {
-                store.dataStore.edit { it[intPreferencesKey("thinking_budget")] = budget + 1 }
-                expectFailure(ConfigFailure.KEY_UNAVAILABLE) { repo.load() }
-                store.dataStore.edit { it[intPreferencesKey("thinking_budget")] = budget }
-                repo.save(requireNotNull(repo.load()))
-                val saved = store.dataStore.data.first()
-                assertNull(saved[intPreferencesKey("thinking_budget")])
-                assertNull(saved[stringPreferencesKey("thinking_mode")])
-                assertEquals(restored.reasoningEffort, repo.load()?.reasoningEffort)
+
+            val tampered = store.dataStore.edit {
+                when {
+                    storedMode != null -> it.remove(modeKey)
+                    budget != null -> it[budgetKey] = budget + 1
+                    effort != null -> it.remove(effortKey)
+                }
             }
+            if (tampered != originalPreferences) {
+                val altered = file.readBytes()
+                expectFailure(ConfigFailure.KEY_UNAVAILABLE) { repo.load() }
+                assertArrayEquals(altered, file.readBytes())
+                store.dataStore.edit {
+                    storedMode?.let { mode -> it[modeKey] = mode }
+                    budget?.let { budget -> it[budgetKey] = budget }
+                    effort?.let { effort -> it[effortKey] = effort }
+                }
+            }
+            repo.save(requireNotNull(repo.load()))
+            val saved = store.dataStore.data.first()
+            assertEquals(6, saved[intPreferencesKey("version")])
+            assertNull(saved[budgetKey])
+            assertNull(saved[modeKey])
+            assertEquals(expected?.name, saved[effortKey])
+            assertEquals(expected, repo.load()?.reasoningEffort)
         }
     }
 

@@ -102,7 +102,6 @@ import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
-import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmRole
@@ -596,7 +595,7 @@ class ChatScreenTest {
         assertEquals(0, fake.calls.get())
     }
 
-    @Test fun anthropicConfigurationOffersAdaptiveModeWithoutManualBudget() {
+    @Test fun anthropicConfigurationUsesTheSharedEffortMenu() {
         show()
         openChatConfig()
         compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
@@ -604,29 +603,35 @@ class ChatScreenTest {
         compose.onNodeWithTag("chat-reasoning-effort").assertExists()
         compose.onNodeWithTag("chat-thinking-budget").assertDoesNotExist()
         compose.onNodeWithTag("chat-model-id").performScrollTo().performTextReplacement("provider/private-alias")
-        compose.onNodeWithTag("chat-thinking-mode").performScrollTo().performClick()
-        compose.onNodeWithTag("chat-mode-MANUAL").assertDoesNotExist()
-        compose.onNodeWithTag("chat-mode-ADAPTIVE").performClick()
+        compose.onNodeWithTag("chat-thinking-mode").assertDoesNotExist()
+        compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-effort-NONE").assertIsEnabled().performClick()
         compose.onNodeWithTag("chat-config-apply").performClick()
         compose.runOnIdle {
             assertEquals(LlmProtocol.ANTHROPIC_MESSAGES, configs.config?.protocol)
-            assertEquals(LlmThinkingMode.ADAPTIVE, configs.config?.thinkingMode)
+            assertEquals(LlmReasoningEffort.NONE, configs.config?.reasoningEffort)
         }
         assertEquals(0, fake.calls.get())
     }
 
-    @Test fun geminiConfigurationKeepsLevelAcrossModelEditsWithoutBudget() {
+    @Test fun geminiDisablesUnavailableEffortsAndKeepsCompatibleEffortAcrossModelEdits() {
         show()
         openChatConfig()
+        val effort = compose.onNodeWithTag("chat-reasoning-effort")
+        effort.performScrollTo().performClick()
+        compose.onNodeWithTag("chat-effort-MAX").performClick()
         compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
         compose.onNodeWithTag("chat-protocol-GEMINI_GENERATE_CONTENT").performClick()
+        effort.assert(hasText("思考程度 · 默认"))
         val model = compose.onNodeWithTag("chat-model-id")
         model.performScrollTo().performTextReplacement("provider/private-alias")
-        compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
-        compose.onNodeWithTag("chat-effort-MINIMAL").assertExists()
+        effort.performScrollTo().performClick()
+        compose.onNodeWithTag("chat-effort-NONE").assertIsNotEnabled().assert(hasText("关闭（不可用）"))
+        compose.onNodeWithTag("chat-effort-MAX").assertIsNotEnabled().assert(hasText("最大（不可用）"))
+        compose.onNodeWithTag("chat-effort-MINIMAL").assertDoesNotExist()
         compose.onNodeWithTag("chat-effort-HIGH").performClick()
         model.performScrollTo().performTextReplacement("models/provider/new-alias")
-        compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
+        effort.performScrollTo().performClick()
         compose.onNodeWithTag("chat-effort-HIGH").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
             .performClick()
         compose.onNodeWithTag("chat-thinking-budget").assertDoesNotExist()

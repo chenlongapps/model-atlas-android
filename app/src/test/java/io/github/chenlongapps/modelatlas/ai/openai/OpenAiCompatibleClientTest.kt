@@ -138,6 +138,21 @@ class OpenAiCompatibleClientTest {
         }
     }
 
+    @Test fun sendsOffAndMaximumEffortsVerbatim() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = client()
+            for ((effort, wireValue) in listOf(LlmReasoningEffort.NONE to "none", LlmReasoningEffort.MAX to "max")) {
+                server.enqueue(jsonResponse(SUCCESS))
+                val config = LlmConfig(server.url("/custom/v1").toString(), "test-secret", "unknown-model", reasoningEffort = effort)
+                client.complete(config, request)
+                val sent = requireNotNull(server.takeRequest(3, TimeUnit.SECONDS))
+                val body = Json.parseToJsonElement(requireNotNull(sent.body).utf8()).jsonObject
+                assertEquals(JsonPrimitive(wireValue), body["reasoning_effort"])
+            }
+        }
+    }
+
     @Test fun serializesToolsAndDecodesNonStreamingCalls() = runBlocking {
         MockWebServer().use { server ->
             server.start()

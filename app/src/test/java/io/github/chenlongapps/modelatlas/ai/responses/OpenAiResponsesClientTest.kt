@@ -95,8 +95,36 @@ class OpenAiResponsesClientTest {
             assertEquals(JsonPrimitive("high"), body["reasoning"]?.jsonObject?.get("effort"))
             assertEquals(JsonPrimitive("auto"), body["reasoning"]?.jsonObject?.get("summary"))
             assertFalse("previous_response_id" in body)
-            assertFalse("reasoning" in server.nextRequest().jsonBody())
+            val plainRequest = server.nextRequest().jsonBody()
+            assertFalse("reasoning" in plainRequest)
+            assertEquals(body["include"], plainRequest["include"])
             assertEquals("/gateway/v1/chat/completions", server.nextRequest().url.encodedPath)
+        }
+    }
+
+    @Test fun sendsMaximumEffortWithSummaryForCustomModel() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(json(response(output = answer)))
+            client().complete(config(server, LlmReasoningEffort.MAX), request)
+            val body = server.nextRequest().jsonBody()
+            assertEquals(JsonPrimitive("custom-model"), body["model"])
+            assertEquals(Json.parseToJsonElement("""{"effort":"max","summary":"auto"}"""), body["reasoning"])
+        }
+    }
+
+    @Test fun reportsRejectedEffortWithoutReplayingTheStream() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(sse(
+                """{"type":"error","param":"reasoning.effort","code":"unsupported_value","message":"private diagnostic"}""",
+            ))
+            val failure = runCatching {
+                client().stream(config(server, LlmReasoningEffort.MAX), request).toList()
+            }.exceptionOrNull()
+            assertTrue(failure is LlmException.ThinkingRejected)
+            assertFalse(failure.toString().contains("private diagnostic"))
+            assertEquals(1, server.requestCount)
         }
     }
 

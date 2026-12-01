@@ -80,9 +80,8 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.LlmConfigField
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
-import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
-import io.github.chenlongapps.modelatlas.ai.thinkingOptions
+import io.github.chenlongapps.modelatlas.ai.supportsReasoningEffort
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import kotlinx.coroutines.launch
 
@@ -106,7 +105,6 @@ internal fun ChatConfigSheet(
     onEditCatalogTools: (Boolean) -> Unit = {},
     onEditProtocol: (LlmProtocol) -> Unit = {},
     onEditReasoningEffort: (LlmReasoningEffort?) -> Unit = {},
-    onEditThinkingMode: (LlmThinkingMode?) -> Unit = {},
 ) {
     val busy = loading || saving
     if (loadFailed && confirmClear) {
@@ -278,19 +276,11 @@ internal fun ChatConfigSheet(
                             "chat-protocol", "chat-protocol", { requireNotNull(it).label() },
                             { onEditProtocol(requireNotNull(it)) },
                         )
-                        val thinking = draft.protocol.thinkingOptions()
-                        if (thinking.modes.isNotEmpty()) {
-                            ConfigMenu(
-                                R.string.chat_thinking_mode, draft.thinkingMode,
-                                listOf(null) + thinking.modes, !busy, "chat-thinking-mode", "chat-mode",
-                                { it.label() }, onEditThinkingMode,
-                            )
-                        }
                         ConfigMenu(
-                            if (draft.protocol == LlmProtocol.GEMINI_GENERATE_CONTENT) R.string.chat_thinking_level
-                            else R.string.chat_reasoning_effort,
-                            draft.reasoningEffort, listOf(null) + thinking.efforts, !busy,
+                            R.string.chat_reasoning_effort,
+                            draft.reasoningEffort, listOf(null) + LlmReasoningEffort.entries, !busy,
                             "chat-reasoning-effort", "chat-effort", { it.label() }, onEditReasoningEffort,
+                            isOptionEnabled = draft.protocol::supportsReasoningEffort,
                         )
                         ChatConfigSwitch(
                             R.string.chat_catalog_tools, draft.catalogToolsEnabled, !busy, "chat-catalog-tools", onEditCatalogTools,
@@ -396,6 +386,7 @@ private fun <T : Enum<T>> ConfigMenu(
     optionTag: String,
     label: (T?) -> Int,
     onChange: (T?) -> Unit,
+    isOptionEnabled: (T?) -> Boolean = { true },
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -408,9 +399,14 @@ private fun <T : Enum<T>> ConfigMenu(
         }
         DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
             values.forEach { value ->
+                val available = isOptionEnabled(value)
                 DropdownMenuItem(
-                    text = { Text(stringResource(label(value))) },
+                    text = {
+                        val name = stringResource(label(value))
+                        Text(if (available) name else stringResource(R.string.chat_effort_unavailable, name))
+                    },
                     onClick = { expanded = false; onChange(value) },
+                    enabled = available,
                     modifier = Modifier.semantics { selected = value == current }
                         .testTag("$optionTag-${value?.name ?: "DEFAULT"}"),
                 )
@@ -431,19 +427,11 @@ private fun LlmProtocol.label(): Int = when (this) {
 private fun LlmReasoningEffort?.label(): Int = when (this) {
     null -> R.string.chat_effort_default
     LlmReasoningEffort.NONE -> R.string.chat_effort_none
-    LlmReasoningEffort.MINIMAL -> R.string.chat_effort_minimal
     LlmReasoningEffort.LOW -> R.string.chat_effort_low
     LlmReasoningEffort.MEDIUM -> R.string.chat_effort_medium
     LlmReasoningEffort.HIGH -> R.string.chat_effort_high
     LlmReasoningEffort.XHIGH -> R.string.chat_effort_xhigh
     LlmReasoningEffort.MAX -> R.string.chat_effort_max
-}
-
-@StringRes
-private fun LlmThinkingMode?.label(): Int = when (this) {
-    null -> R.string.chat_effort_default
-    LlmThinkingMode.ADAPTIVE -> R.string.chat_thinking_adaptive
-    LlmThinkingMode.DISABLED -> R.string.chat_effort_none
 }
 
 @Composable

@@ -57,7 +57,7 @@ class GeminiGenerateContentClientTest {
         LlmMessage(LlmRole.SYSTEM, "system prompt"), LlmMessage(LlmRole.USER, "find models"),
     ), maxOutputTokens = 4096)
 
-    @Test fun bothMethodsUseHeaderAuthenticationAndModelSpecificThinking() = runBlocking {
+    @Test fun bothMethodsUseHeaderAuthenticationAndOmitDefaultThinkingConfig() = runBlocking {
         MockWebServer().use { server ->
             server.start()
             val client = client()
@@ -97,13 +97,25 @@ class GeminiGenerateContentClientTest {
         MockWebServer().use { server ->
             server.start()
             val model = "models/provider/next-alias"
-            server.enqueue(json(candidate(answer, "STOP")))
-            client().complete(config(server, model, effort = LlmReasoningEffort.XHIGH), request)
-            assertEquals(
-                Json.parseToJsonElement("""{"includeThoughts":true,"thinkingLevel":"XHIGH"}"""),
-                server.nextRequest().json().getValue("generationConfig").jsonObject["thinkingConfig"],
+            val client = client()
+            val levels = mapOf(
+                LlmReasoningEffort.LOW to "LOW",
+                LlmReasoningEffort.MEDIUM to "MEDIUM",
+                LlmReasoningEffort.HIGH to "HIGH",
+                LlmReasoningEffort.XHIGH to "XHIGH",
             )
-            assertEquals(1, server.requestCount)
+            for ((effort, wireLevel) in levels) {
+                server.enqueue(json(candidate(answer, "STOP")))
+                client.complete(config(server, model, effort = effort), request)
+                assertEquals(
+                    Json.parseToJsonElement("""{"includeThoughts":true,"thinkingLevel":"$wireLevel"}"""),
+                    server.nextRequest().json().getValue("generationConfig").jsonObject["thinkingConfig"],
+                )
+            }
+            for (unsupported in listOf(LlmReasoningEffort.NONE, LlmReasoningEffort.MAX)) {
+                assertThrows(IllegalArgumentException::class.java) { config(server, model, effort = unsupported) }
+            }
+            assertEquals(levels.size, server.requestCount)
         }
     }
 

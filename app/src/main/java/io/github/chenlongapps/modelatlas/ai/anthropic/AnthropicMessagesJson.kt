@@ -4,6 +4,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmResponseContext
@@ -11,7 +12,6 @@ import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
 import io.github.chenlongapps.modelatlas.ai.LlmUsage
 import io.github.chenlongapps.modelatlas.ai.apiBaseUrl
-import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.transport.decodeLlmJson
 import io.github.chenlongapps.modelatlas.ai.transport.nativeItems
 import io.github.chenlongapps.modelatlas.ai.transport.optionalObject
@@ -30,26 +30,22 @@ import kotlinx.serialization.json.put
 internal const val MESSAGES_PATH = "messages"
 
 internal fun anthropicRequest(config: LlmConfig, request: LlmRequest, streaming: Boolean) = buildJsonObject {
-    val mode = config.thinkingMode
+    val effort = config.reasoningEffort
     put("model", config.modelId)
     put("max_tokens", request.maxOutputTokens ?: 8192)
     put("stream", streaming)
     val systems = request.messages.filter { it.role == LlmRole.SYSTEM }.mapNotNull { it.content }
     if (systems.isNotEmpty()) put("system", systems.joinToString("\n\n"))
     put("messages", anthropicMessages(config, request.messages))
-    when (mode) {
-        LlmThinkingMode.DISABLED -> put("thinking", buildJsonObject { put("type", "disabled") })
-        LlmThinkingMode.ADAPTIVE -> put("thinking", buildJsonObject {
+    if (effort == null || effort == LlmReasoningEffort.NONE) {
+        if (effort == LlmReasoningEffort.NONE) put("thinking", buildJsonObject { put("type", "disabled") })
+        request.temperature?.let { put("temperature", it.coerceAtMost(1.0)) }
+    } else {
+        put("thinking", buildJsonObject {
             put("type", "adaptive")
             put("display", "summarized")
         })
-        null -> Unit
-    }
-    config.reasoningEffort?.let { effort ->
         put("output_config", buildJsonObject { put("effort", effort.name.lowercase()) })
-    }
-    if (mode != LlmThinkingMode.ADAPTIVE) {
-        request.temperature?.let { put("temperature", it.coerceAtMost(1.0)) }
     }
     if (request.tools.isNotEmpty()) put("tools", JsonArray(request.tools.map { tool ->
         buildJsonObject {

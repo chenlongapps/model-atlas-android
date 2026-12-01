@@ -6,7 +6,6 @@ import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.LlmMessage
 import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
-import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmRole
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
@@ -139,30 +138,33 @@ class AnthropicMessagesClientTest {
         }
     }
 
-    @Test fun sendsExplicitThinkingControlsIndependentlyOfModelId() = runBlocking {
+    @Test fun reasoningEffortControlsAdaptiveThinkingAndSamplingForCustomModels() = runBlocking {
         MockWebServer().use { server ->
             server.start()
             val model = "provider/private-alias-20250929"
             val cases = listOf(
-                Triple(config(server, "claude-opus-4-7"), null, null),
-                Triple(config(server, model, mode = LlmThinkingMode.ADAPTIVE),
-                    """{"type":"adaptive","display":"summarized"}""", null),
-                Triple(config(server, model, LlmReasoningEffort.XHIGH, mode = LlmThinkingMode.ADAPTIVE),
-                    """{"type":"adaptive","display":"summarized"}""", "xhigh"),
-                Triple(config(server, model, LlmReasoningEffort.MAX), null, "max"),
-                Triple(config(server, model, mode = LlmThinkingMode.DISABLED), """{"type":"disabled"}""", null),
+                null to null,
+                LlmReasoningEffort.NONE to null,
+                LlmReasoningEffort.LOW to "low",
+                LlmReasoningEffort.MEDIUM to "medium",
+                LlmReasoningEffort.HIGH to "high",
+                LlmReasoningEffort.XHIGH to "xhigh",
+                LlmReasoningEffort.MAX to "max",
             )
-            for ((config, thinking, effort) in cases) {
+            val client = client()
+            for ((effort, wireEffort) in cases) {
                 server.enqueue(json(message(answer)))
-                client().complete(config, request.copy(temperature = 0.5))
+                client.complete(config(server, model, effort), request.copy(temperature = 1.5))
                 val body = server.nextRequest().json()
+                val thinking = when (effort) {
+                    null -> null
+                    LlmReasoningEffort.NONE -> """{"type":"disabled"}"""
+                    else -> """{"type":"adaptive","display":"summarized"}"""
+                }
                 assertEquals(thinking?.let(Json::parseToJsonElement), body["thinking"])
-                assertEquals(effort?.let { Json.parseToJsonElement("""{"effort":"$it"}""") }, body["output_config"])
+                assertEquals(wireEffort?.let { Json.parseToJsonElement("""{"effort":"$it"}""") }, body["output_config"])
                 assertEquals(JsonPrimitive(8192), body["max_tokens"])
-                assertEquals(
-                    JsonPrimitive(0.5).takeUnless { config.thinkingMode == LlmThinkingMode.ADAPTIVE },
-                    body["temperature"],
-                )
+                assertEquals(JsonPrimitive(1.0).takeIf { wireEffort == null }, body["temperature"])
             }
         }
     }
@@ -196,16 +198,21 @@ class AnthropicMessagesClientTest {
                 delta(0, """{"type":"text_delta","text":"answer"}"""), close(0), finish("end_turn"), stop))
             val events = mutableListOf<ChatEvent>()
             val completion = ChatOrchestrator(client(), catalogExecutor(FakeToolCatalog()), Clock.systemUTC()).generate(
-                config(server), emptyList(), "find models", toolsEnabled = true, onEvent = events::add,
+                config(server, effort = LlmReasoningEffort.HIGH), emptyList(), "find models", toolsEnabled = true, onEvent = events::add,
             )
             val restored = requireNotNull(decodeExchange(encodeExchange(completion.exchange)))
             assertEquals(completion.exchange, restored)
             assertEquals(listOf("one", "two", "three"), events.filterIsInstance<ChatEvent.ToolStarted>().map { it.call.id })
-            val first = server.nextRequest().json()
+            val requests = List(3) { server.nextRequest().json() }
+            for (body in requests) {
+                assertEquals(Json.parseToJsonElement("""{"type":"adaptive","display":"summarized"}"""), body["thinking"])
+                assertEquals(Json.parseToJsonElement("""{"effort":"high"}"""), body["output_config"])
+            }
+            val (first, secondRequest, thirdRequest) = requests
             assertEquals(JsonPrimitive(true), first["stream"])
             assertTrue(first.getValue("tools").jsonArray.first().jsonObject.containsKey("input_schema"))
-            val second = server.nextRequest().json().getValue("messages").jsonArray
-            val third = server.nextRequest().json().getValue("messages").jsonArray
+            val second = secondRequest.getValue("messages").jsonArray
+            val third = thirdRequest.getValue("messages").jsonArray
             assertEquals(second, third.take(second.size))
             assertEquals(Json.parseToJsonElement(
                 """[$signed,{"type":"thinking","thinking":"","signature":"sig-two"},$hidden,${call("one")},${call("two")}]""",
@@ -340,8 +347,7 @@ class AnthropicMessagesClientTest {
         effort: LlmReasoningEffort? = null,
         root: String = "/gateway/v1",
         timeouts: LlmTimeouts = LlmTimeouts(),
-        mode: LlmThinkingMode? = null,
-    ) = LlmConfig(server.url(root).toString(), "test-key", model, timeouts, LlmProtocol.ANTHROPIC_MESSAGES, effort, mode)
+    ) = LlmConfig(server.url(root).toString(), "test-key", model, timeouts, LlmProtocol.ANTHROPIC_MESSAGES, effort)
 
     private fun receiptIds(turn: JsonObject) = turn.getValue("content").jsonArray
         .map { (it.jsonObject["tool_use_id"] as JsonPrimitive).content }

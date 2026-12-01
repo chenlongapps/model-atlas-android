@@ -4,6 +4,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
+import io.github.chenlongapps.modelatlas.ai.LlmProtocol
+import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import java.io.File
 import java.security.KeyStore
 import java.util.UUID
@@ -48,13 +50,18 @@ class KeystoreConfigTest {
 
     @Test fun productionRepositoryAndKeystoreSurviveStoreAndCipherRecreationWithoutPlaintextOnDisk() = runBlocking {
         val (_, repo) = repository()
-        repo.save(LlmConfig("https://example.test/custom/api", "device-test-secret", "device-model"))
+        repo.save(LlmConfig(
+            "https://example.test/custom/api", "device-test-secret", "device-model",
+            protocol = LlmProtocol.ANTHROPIC_MESSAGES, reasoningEffort = LlmReasoningEffort.NONE,
+        ))
         assertFalse(file.readBytes().toString(Charsets.ISO_8859_1).contains("device-test-secret"))
         scopes.last().coroutineContext.job.cancelAndJoin()
         val restored = repository(KeystoreApiKeyCipher(alias)).second.load()!!
         assertEquals("https://example.test/custom/api", restored.baseUrl)
         assertEquals("device-model", restored.modelId)
         assertEquals("device-test-secret", restored.apiKey)
+        assertEquals(LlmProtocol.ANTHROPIC_MESSAGES, restored.protocol)
+        assertEquals(LlmReasoningEffort.NONE, restored.reasoningEffort)
     }
 
     @Test fun missingKeystoreKeyIsReportedWithoutReplacementAndExplicitClearAllowsReconfiguration() = runBlocking {

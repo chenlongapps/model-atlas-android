@@ -14,14 +14,14 @@
 
 ### 思考控制
 
-选项仅由 API 协议决定，自定义、带服务商前缀或带版本的 Model ID 同样可配置。默认省略所有可选思考控制字段。服务端负责校验实际模型支持的参数。识别出思考参数被拒绝时，聊天显示对应提示，保留已选配置且不自动重发。
+四个协议共用 `LlmConfig.reasoningEffort`，统一档位为默认（`null`）、关闭（`none`）、低（`low`）、中（`medium`）、高（`high`）、极高（`xhigh`）、最大（`max`）。默认省略所有可选思考控制字段。可用档位仅由 API 协议决定，自定义 API 地址、未知模型和服务商别名均可手动选择。实际模型支持情况由服务端校验。识别出思考参数被拒绝时，聊天显示脱敏提示，保留所选档位，不降级或自动重发。
 
 | 协议 | 显式参数 |
 | --- | --- |
-| OpenAI Chat Completions | 顶层 `reasoning_effort`。可选 `none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`。 [Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) |
-| OpenAI Responses | `reasoning.effort` 使用同一组 OpenAI 枚举。显式档位同时请求 `summary="auto"`，`none` 省略摘要。原生加密上下文的 `include` 独立于思考配置。 [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) |
-| Anthropic Messages | `output_config.effort` 可独立配置，档位为 `low`、`medium`、`high`、`xhigh`、`max`。自适应发送 `thinking.type="adaptive"` 并请求 `display="summarized"`，同时省略自定义采样温度。关闭发送 `type="disabled"`。 [思考模式](https://platform.claude.com/docs/en/api/cli/messages) · [Effort](https://platform.claude.com/docs/en/build-with-claude/effort) |
-| Gemini GenerateContent | 显式使用 `generationConfig.thinkingConfig.thinkingLevel`，档位为 `MINIMAL`、`LOW`、`MEDIUM`、`HIGH`、`XHIGH`，同时请求 `includeThoughts`。 [GenerateContent API](https://ai.google.dev/api/generate-content) |
+| OpenAI Chat Completions | 六个显式档位原样写入顶层 `reasoning_effort`。 [Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) |
+| OpenAI Responses | 六个显式档位原样写入 `reasoning.effort`。低至最大同时请求 `summary="auto"`。原生加密上下文的 `include` 独立于思考配置。 [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) |
+| Anthropic Messages | 关闭发送 `thinking.type="disabled"`，省略 `output_config`。低至最大发送 `thinking.type="adaptive"`、`thinking.display="summarized"` 和对应的 `output_config.effort`，省略自定义采样温度。 [隐式与显式思考](https://platform.claude.com/docs/en/build-with-claude/thinking) · [Effort](https://platform.claude.com/docs/en/build-with-claude/effort) |
+| Gemini GenerateContent | `generationConfig.thinkingConfig.thinkingLevel` 支持 `LOW`、`MEDIUM`、`HIGH`、`XHIGH`，并请求 `includeThoughts=true`。关闭和最大在菜单中禁用。 [GenerateContent API](https://ai.google.dev/api/generate-content) |
 
 ## OpenAI Chat Completions
 

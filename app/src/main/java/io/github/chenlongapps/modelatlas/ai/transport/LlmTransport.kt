@@ -88,7 +88,7 @@ internal class LlmTransport @Inject constructor(
     }
 
     private fun checkParameterRejection(error: JsonElement?, config: LlmConfig, offersTools: Boolean) {
-        if (config.hasThinkingControls && error.isThinkingRejection()) throw LlmException.ThinkingRejected()
+        if (config.reasoningEffort != null && error.isThinkingRejection()) throw LlmException.ThinkingRejected()
         if (offersTools && error.isToolRejection()) throw LlmException.ToolsUnsupported()
     }
 
@@ -139,7 +139,7 @@ internal class LlmTransport @Inject constructor(
         try {
             network { awaitResponse(call) }.use { response ->
                 if (!response.isSuccessful) {
-                    if ((offersTools || config.hasThinkingControls) && response.code in PARAMETER_REJECTION_STATUSES) {
+                    if ((offersTools || config.reasoningEffort != null) && response.code in PARAMETER_REJECTION_STATUSES) {
                         val error = readError(response)
                         coroutineContext.ensureActive()
                         checkParameterRejection(error, config, offersTools)

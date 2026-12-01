@@ -25,7 +25,6 @@ import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.LlmRole
-import io.github.chenlongapps.modelatlas.ai.LlmThinkingMode
 import io.github.chenlongapps.modelatlas.ai.LlmToolCall
 import io.github.chenlongapps.modelatlas.ai.LlmUsage
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
@@ -659,34 +658,41 @@ class ChatViewModelTest {
         }
     }
 
-    @Test fun thinkingChoicesSurviveModelEditsAndProtocolSwitchKeepsCompatibleControls() = runTest {
+    @Test fun reasoningEffortSurvivesEndpointAndModelEditsAndCompatibleProtocolSwitches() = runTest {
         val vm = create()
         vm.openConfig()
         fun draft() = requireNotNull(vm.uiState.value.configDraft)
         vm.editReasoningEffort(LlmReasoningEffort.HIGH)
-        vm.editConfig(draft().baseUrl, draft().apiKey, "provider/private-alias")
+        val gateway = "https://gateway.example.test/custom/v1/"
+        vm.editConfig(gateway, draft().apiKey, "provider/private-alias")
+        assertEquals(LlmReasoningEffort.HIGH, draft().reasoningEffort)
         vm.editProtocol(LlmProtocol.OPENAI_RESPONSES)
         assertEquals(LlmReasoningEffort.HIGH, draft().reasoningEffort)
         vm.editReasoningEffort(LlmReasoningEffort.NONE)
         vm.editProtocol(LlmProtocol.ANTHROPIC_MESSAGES)
+        assertEquals(LlmReasoningEffort.NONE, draft().reasoningEffort)
+        vm.editProtocol(LlmProtocol.GEMINI_GENERATE_CONTENT)
         assertNull(draft().reasoningEffort)
-        vm.editThinkingMode(LlmThinkingMode.ADAPTIVE)
+        vm.editProtocol(LlmProtocol.ANTHROPIC_MESSAGES)
         vm.editReasoningEffort(LlmReasoningEffort.MAX)
         vm.editConfig(draft().baseUrl, draft().apiKey, "models/provider/new-alias")
-        assertEquals(LlmThinkingMode.ADAPTIVE, draft().thinkingMode)
         assertEquals(LlmReasoningEffort.MAX, draft().reasoningEffort)
         vm.editProtocol(LlmProtocol.GEMINI_GENERATE_CONTENT)
-        assertNull(draft().thinkingMode)
+        assertNull(draft().reasoningEffort)
+        vm.editReasoningEffort(LlmReasoningEffort.MAX)
         assertNull(draft().reasoningEffort)
         vm.editReasoningEffort(LlmReasoningEffort.XHIGH)
         vm.editProtocol(LlmProtocol.ANTHROPIC_MESSAGES)
         assertEquals(LlmReasoningEffort.XHIGH, draft().reasoningEffort)
-        vm.editThinkingMode(LlmThinkingMode.ADAPTIVE)
         vm.applyConfig()
         runCurrent()
+        assertEquals(gateway, configs.saved?.baseUrl)
         assertEquals("models/provider/new-alias", configs.saved?.modelId)
-        assertEquals(LlmThinkingMode.ADAPTIVE, configs.saved?.thinkingMode)
         assertEquals(LlmReasoningEffort.XHIGH, configs.saved?.reasoningEffort)
+        val reopened = create(configured = false)
+        reopened.openConfig()
+        assertEquals(LlmReasoningEffort.XHIGH, reopened.uiState.value.configDraft?.reasoningEffort)
+        assertEquals(LlmProtocol.ANTHROPIC_MESSAGES, reopened.uiState.value.configDraft?.protocol)
     }
 
     private fun TestScope.configure(vm: ChatViewModel) {

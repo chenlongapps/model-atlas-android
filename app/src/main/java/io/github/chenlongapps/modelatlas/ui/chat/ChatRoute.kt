@@ -40,7 +40,6 @@ internal fun ChatRoute(
         onEditConfig = viewModel::editConfig,
         onEditProtocol = viewModel::editProtocol,
         onEditReasoningEffort = viewModel::editReasoningEffort,
-        onEditThinkingMode = viewModel::editThinkingMode,
         onApplyConfig = viewModel::applyConfig,
         onDismissConfig = viewModel::dismissConfig,
         onReloadConfig = viewModel::retryLoadConfig,

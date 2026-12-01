@@ -84,12 +84,14 @@ LLM 决定组件类型、引用顺序和插入时机。每轮最多 5 个组件�
 
 | 项目 | 存储约定 |
 | --- | --- |
-| 文件 | `files/datastore/llm_config.preferences_pb`；当前写入 `version = 5`，兼容读取各协议的旧版本 1–4 |
-| 非密钥字段 | `base_url`、`model_id`、`protocol`，以及可选的 `reasoning_effort` 和 `thinking_mode` |
+| 文件 | `files/datastore/llm_config.preferences_pb`，当前写入 `version = 6`，兼容读取旧版本 1–5 |
+| 非密钥字段 | `base_url`、`model_id`、`protocol`，以及可选的 `reasoning_effort` |
 | API Key | `api_key_iv`（随机 12 字节）和 `api_key_ciphertext`（含 128 位认证标签），均为 Base64 |
-| 加密密钥 | `KeystoreApiKeyCipher` 使用 AndroidKeyStore 中不可导出的 AES-256/GCM 密钥，别名 `modelatlas.ai.api-key.v1`；格式版本、带长度前缀的 URL 和模型 ID 作为 AAD；版本 2 起同时认证协议和思考程度，版本 3 起认证旧预算字段，版本 5 起同时认证思考模式 |
+| 加密密钥 | `KeystoreApiKeyCipher` 使用 AndroidKeyStore 中不可导出的 AES-256/GCM 密钥，别名 `modelatlas.ai.api-key.v1`。AAD 包含格式版本、带长度前缀的 URL 和模型 ID，版本 2–6 加入协议和思考程度，版本 3–5 加入 `thinking_budget`，仅版本 5 加入 `thinking_mode` |
 
-已有配置使用原 AAD 验证后读入。旧思考预算仅用于密文认证，旧手动模式恢复为模型默认，Anthropic 旧版显式关闭和兼容档位仍可恢复。提交时保存的版本 5 记录省略预算字段。面板按 [API 协议](llm-api.md#思考控制) 显示选项。修改 Model ID 会保留思考配置，切换协议会保留兼容的档位和模式。提交时先校验、加密，再一次原子写入；没有明文回退。运行配置及编辑草稿仍可在进程内持有 API Key；磁盘加密不保护已受控的应用进程，也不保证 StrongBox。旧式备份、云备份和设备迁移均排除此文件；换机需重新填写，Debug／Release 不共用凭据。
+读取旧配置时，先用原始字段值构造对应版本的 AAD 并解密，再迁移到运行时配置。旧 Anthropic `DISABLED` 优先恢复为关闭，协议可表达的旧档位原样恢复。旧 `MINIMAL`、仅开启 `ADAPTIVE`、手动模式、旧预算或其他无法表达的配置恢复为默认。读取不改写旧文件，下次应用配置时先校验和加密，再一次原子写入版本 6。
+
+运行配置及编辑草稿仍可在进程内持有 API Key；磁盘加密不保护已受控的应用进程，也不保证 StrongBox。旧式备份、云备份和设备迁移均排除此文件；换机需重新填写，Debug／Release 不共用凭据。
 
 | 状态 | 行为 |
 | --- | --- |
