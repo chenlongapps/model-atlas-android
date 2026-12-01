@@ -39,6 +39,7 @@
 | 请求 | `OpenAiCompatibleClientTest`、`LlmLiveTestConfigTest`：协议、SSE、取消、关闭与脱敏 |
 | 目录工具 | `CatalogToolsTest`、`ChatOrchestratorTest`（含 MockWebServer）。设备选 `ChatScreenTest` 的工具状态、展开与普通聊天回退，以及 `BenchmarkRankingDatabaseTest` 的只读详情查询。 |
 | 聊天 | `ChatViewModelTest`、`ChatScreenTest`、`ChatNavigationTest`：Fake 请求、真实 IME 两阶段返回、重建／预测性取消不重复发送、退出后旧操作不可用；`AssistantRevealTest`、`AssistantRevealNavigationTest`、`AssistantRevealReducedMotionTest`：圆心／半径、双向中间帧、来源保留和零动画 |
+| 历史会话 | `ChatViewModelTest` 验证生成中切换、取消、草稿和位置恢复，`ChatHistoryCodecTest` 验证组件与工具结果往返。设备用 `ChatHistoryDatabaseTest` 验证显式迁移和文件重开，用 `ChatHistoryScreenTest` 验证搜索、管理和关闭 |
 | 回复排版 | `AssistantMarkdownTest`、`AssistantMarkdownScreenTest`，另选 `ChatScreenTest` 的流式、停止／重试、代码复制及阅读锚点用例 |
 | 回复原生组件 | `ShowDataToolTest`、`ChatViewModelTest` 的块顺序与引用隔离；设备用 `AssistantDataScreenTest` 与 `ChatNavigationTest` 的卡片详情返回链路 |
 | 配置存储 | `LlmConfigRepositoryTest`、`KeystoreConfigTest`、`AppearanceBackupRulesTest`：失败不覆盖、确认清除、真实 Keystore 与备份排除；只用测试别名和文件 |

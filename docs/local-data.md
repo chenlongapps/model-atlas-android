@@ -1,10 +1,10 @@
 # 本地目录数据
 
-本文维护 `catalog.db` 的存储契约；远程 DTO 与发布校验见 [Atlas](atlas-data.md)／[Models.dev](data-source.md)，观察与 UI 状态见[架构](architecture.md)。
+本文维护 `catalog.db` 的存储契约。远程 DTO 与发布校验见 [Atlas](atlas-data.md)／[Models.dev](data-source.md)，观察与 UI 状态见[架构](architecture.md)。
 
 ## 表与开发基线
 
-`CatalogDatabase` 使用 Room3／`AndroidSQLiteDriver`，由 Hilt 提供同一连接。仍是未发布的 **Schema v1 开发基线**，导出到 `app/schemas/`；新增列／表直接更新基线，不自动迁移旧开发库、不启用破坏性重建或清数据。旧安装可能无法打开，需开发者自行处理，不能据此自动删除收藏。
+`CatalogDatabase` 使用 Room3／`AndroidSQLiteDriver`，由 Hilt 提供同一连接。当前 Schema 为 **v2**，`app/schemas/` 保留 v1 和 v2。显式迁移从已导出的 v1 基线新增三张聊天表，保留原有目录、发布状态、成绩和收藏。数据库保留原有数据，不使用破坏性回退。
 
 源码相对于 [`data/local/`](../app/src/main/java/io/github/chenlongapps/modelatlas/data/local/)：
 
@@ -17,6 +17,9 @@
 | `benchmark_scores`（`BenchmarkScoreEntity`） | `id` | 每条模型评测配置的数值或文本原分数与元数据 |
 | `benchmark_definitions`（`BenchmarkDefinitionEntity`） | `id` | 名称／版本／指标、双语说明、兼容版本、单位／方向／边界及可空 REAL 热度 `popularity` 等定义 |
 | `catalog_release`（`CatalogReleaseEntity`） | `id = 1` | 内容哈希、git 提交、发布时间，不可排序的发布身份 |
+| `chat_sessions`（`ChatSessionEntity`） | `id` | 会话标题、最后更新时间、置顶状态、输入草稿和阅读位置 |
+| `chat_turns`（`ChatTurnEntity`） | `(sessionId, id)` | 有序用户消息、回复及独立请求上下文投影 |
+| `chat_active_session`（`ChatActiveSessionEntity`） | `id = 1` | 最近选中的会话，可为空 |
 
 「三表」指目录模型／服务商／服务；Debug 仅开放前五张表。
 
@@ -50,6 +53,12 @@
 - 目录事务只更新仍可用收藏身份、保留收藏时间；下架、空包不删收藏。投影按收藏时间倒序、同时间规范 ID 兜底，模型目录对可用收藏改用目录发布时间顺序。
 - `observeFavorites()` 同事务 Relation 读收藏、可选模型及服务，复用收录／报价映射；不存在或不收录只返历史身份，同 ID 恢复后显示当前卡片。
 - 这里只保证本地持久化，不承诺卸载重装／跨设备恢复；操作／转场边界见[收藏状态](architecture.md#收藏的数据与状态)。
+
+## 本地聊天历史
+
+- 首条消息、会话和当前会话指针在同一事务创建。追加消息同时写入草稿和阅读位置，并更新会话时间。按会话及轮次主键更新生成快照。
+- 删除会话会级联删除所属轮次，并清空指向该会话的当前指针。聊天表独立于目录发布和 Debug 数据库编辑。原生组件的模型 ID 与本地目录通过导航关联，保存的展示快照没有目录外键。
+- `catalog.db` 及其 SQLite 附属文件排除在旧式备份、云备份和设备迁移之外。会话、目录缓存和收藏随本机应用数据保留。交互与恢复规则见[历史会话](chat.md#历史会话)。
 
 ## 独立评测成绩
 

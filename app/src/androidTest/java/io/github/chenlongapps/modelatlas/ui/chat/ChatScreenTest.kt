@@ -78,6 +78,8 @@ import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.chenlongapps.modelatlas.MainActivity
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ai.ChatReply
+import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
 import io.github.chenlongapps.modelatlas.ai.LlmChunk
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
 import io.github.chenlongapps.modelatlas.ai.tools.LlmTool
@@ -165,9 +167,10 @@ class ChatScreenTest {
         }
         compose.onNodeWithText("正在读取配置…").assertIsDisplayed().assert(politeStatus)
         compose.onNodeWithTag("chat-config-setup").assertDoesNotExist()
-        compose.onNodeWithTag("chat-config").assertIsNotEnabled()
         compose.onAllNodesWithTag("chat-suggestion").assertCountEquals(3)
             .assertAll(SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled))
+        compose.onNodeWithTag("chat-history").performClick()
+        compose.onNodeWithTag("chat-config").assertIsNotEnabled()
     }
 
     @Test fun suggestionsStayStableAndTapSendsOnlyThatQuestionWithoutChangingDraft() {
@@ -185,7 +188,7 @@ class ChatScreenTest {
         assertEquals(3, shown.size)
         assertEquals(3, shown.toSet().size)
         assertTrue(catalogQuestions.containsAll(shown))
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         compose.onNodeWithContentDescription("关闭").performClick()
         compose.runOnIdle { vm.setInput("手写草稿") }
         assertEquals(shown, questions())
@@ -201,7 +204,7 @@ class ChatScreenTest {
 
     @Test fun disablingCatalogToolsShowsPlainSuggestionsWithoutSending() {
         show(tools = setOf(fakeCatalogTool()))
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         compose.onNodeWithTag("chat-catalog-tools").performClick()
         compose.onNodeWithTag("chat-config-apply").performClick()
 
@@ -222,7 +225,7 @@ class ChatScreenTest {
 
     @Test fun newChatConfirmsBeforeClearingConversationAndDraft() {
         show()
-        val newChat = compose.onNodeWithTag("chat-new").assertContentDescriptionEquals("新聊天")
+        val newChat = compose.onNodeWithTag("chat-new").assertContentDescriptionEquals(compose.activity.getString(R.string.chat_new))
         newChat.assertIsNotEnabled()
         send()
         fake.channel.trySend(LlmChunk("正在生成的回答"))
@@ -230,19 +233,19 @@ class ChatScreenTest {
         compose.runOnIdle { vm.setInput("未发送的草稿") }
 
         newChat.assertIsEnabled().performClick()
-        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.chat_config_cancel)).performClick()
         compose.onNodeWithTag("chat-turn-1").assertIsDisplayed()
         compose.onNodeWithTag("chat-input").assert(hasText("未发送的草稿"))
         assertEquals(1, fake.active.get())
 
         newChat.performClick()
-        compose.onNodeWithText("开始新聊天").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.chat_new_confirm)).performClick()
         compose.waitUntil { fake.active.get() == 0 }
         newChat.assertIsNotEnabled()
         compose.onNodeWithTag("chat-turn-1").assertDoesNotExist()
         compose.onAllNodesWithTag("chat-suggestion").assertCountEquals(3)
         compose.onNodeWithTag("chat-exit").assertIsEnabled()
-        compose.onNodeWithTag("chat-config").assertIsEnabled().performClick()
+        openChatConfig()
         compose.onNodeWithTag("chat-config-sheet").assertIsDisplayed()
         assertEquals(1, fake.calls.get())
     }
@@ -400,7 +403,7 @@ class ChatScreenTest {
 
     @Test fun configurationSheetValidatesAndAppliesWithoutNetwork() {
         show(configured = false)
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         compose.onNodeWithTag("chat-config-apply").performClick()
         for (field in listOf("chat-base-url", "chat-api-key", "chat-model-id")) {
             compose.onNodeWithTag(field).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
@@ -421,7 +424,7 @@ class ChatScreenTest {
 
     @Test fun configurationHelpAndKeyVisibilityAreOnDemandInASecureWindow() {
         show()
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         compose.onNodeWithText("配置仅保存在本机", substring = true).assertDoesNotExist()
         compose.onNodeWithText("连接助手使用的模型服务。").assertDoesNotExist()
         compose.onNodeWithText("清除已保存配置").assertDoesNotExist()
@@ -452,14 +455,14 @@ class ChatScreenTest {
         key.assert(masked and obfuscated)
         compose.onNodeWithContentDescription("显示 API Key").performClick()
         compose.onNodeWithContentDescription("关闭").performClick()
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         key.assert(masked and obfuscated)
     }
 
     @Test fun prefilledConfigurationMasksTheKeyAndWaitsForApply() {
         val prefill = LlmConfig("https://prefill.example.test/v1/", "test-key", "prefill-model")
         show(configured = false, prefill = LlmConfigPrefill { prefill })
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         compose.onNodeWithTag("chat-base-url").assert(hasText(prefill.baseUrl))
         compose.onNodeWithTag("chat-model-id").assert(hasText(prefill.modelId))
         compose.onNodeWithTag("chat-api-key").assert(
@@ -479,7 +482,7 @@ class ChatScreenTest {
 
     @Test fun keyboardLeavesApplyVisibleAndSystemBackDismissesKeyboardBeforeSheet() {
         show()
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         val sheet = sheetView()
         compose.onNodeWithTag("chat-model-id").performScrollTo().performClick()
         compose.waitUntil(5_000) { ViewCompat.getRootWindowInsets(sheet)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
@@ -509,7 +512,7 @@ class ChatScreenTest {
         compose.onNodeWithText(model).assertDoesNotExist()
         compose.onNodeWithText("AI 助手").assertDoesNotExist()
         compose.onNodeWithTag("chat-back").assertIsDisplayed()
-        compose.onNodeWithContentDescription("会话配置").assertIsDisplayed()
+        compose.onNodeWithTag("chat-history").assertIsDisplayed()
 
         val turn = compose.onNodeWithTag("chat-turn-2").fetchSemanticsNode().boundsInRoot
         val shortBubble = compose.onNodeWithTag("chat-user-1").fetchSemanticsNode().boundsInRoot
@@ -523,9 +526,9 @@ class ChatScreenTest {
         configs.config = LlmConfig("https://example.test/api", "test-key", "unreadable")
         configs.loadError = ConfigStorageException(ConfigFailure.KEY_UNAVAILABLE)
         show(configured = false)
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         compose.onNodeWithText("重新配置").performScrollTo().performClick()
-        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.chat_config_cancel)).performClick()
         compose.runOnIdle { assertNotNull(configs.config) }
         compose.onNodeWithText("重新配置").performScrollTo().performClick()
         compose.onNodeWithText("删除并继续").performClick()
@@ -539,7 +542,7 @@ class ChatScreenTest {
         show(); send()
         fake.channel.close()
         compose.waitUntil { !vm.uiState.value.isGenerating }
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         val apply = compose.onNodeWithTag("chat-config-apply")
         apply.assert(hasText("应用"))
         compose.onNodeWithText("更改配置会清空当前对话。").assertDoesNotExist()
@@ -555,7 +558,7 @@ class ChatScreenTest {
         compose.onNodeWithText("无法加密或解密 API Key。", substring = true).assertIsDisplayed()
         compose.onNodeWithText("重试读取").assertIsDisplayed()
         compose.onNodeWithTag("chat-config-setup").assertDoesNotExist()
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         assertConfigFormHidden()
         val loadGate = CompletableDeferred<Unit>()
         configs.loadGate = loadGate
@@ -577,7 +580,7 @@ class ChatScreenTest {
         configs.saveError = ConfigStorageException(ConfigFailure.STORAGE)
         val saveGate = CompletableDeferred<Unit>()
         configs.saveGate = saveGate
-        compose.onNodeWithContentDescription("会话配置").performClick()
+        openChatConfig()
         compose.onNodeWithTag("chat-model-id").performTextInput("-new")
         compose.onNodeWithTag("chat-config-apply").performClick()
         compose.onNodeWithTag("chat-config-apply").assertIsNotEnabled()
@@ -927,7 +930,7 @@ class ChatScreenTest {
             owner = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
             lifecycle = owner.lifecycle as LifecycleRegistry
             lifecycle.currentState = Lifecycle.State.RESUMED
-            vm = ChatViewModel(chatOrchestrator(fake, tools), configs, prefill)
+            vm = ChatViewModel(chatOrchestrator(fake, tools), configs, prefill, MemoryChatHistoryRepository(), Clock.systemUTC())
             store.put("chat", vm)
             if (configured) configure()
         }
@@ -958,6 +961,11 @@ class ChatScreenTest {
         compose.onNodeWithTag("nav-chat").performClick()
         compose.onNodeWithTag("chat-screen").assertIsDisplayed()
     }
+    private fun openChatConfig() {
+        compose.onNodeWithTag("chat-history").assertIsEnabled().performClick()
+        compose.onNodeWithTag("chat-config").assertIsEnabled().performClick()
+    }
+
     private fun configure() {
         vm.openConfig(); vm.editConfig("https://example.test/api", "test-key", "model"); vm.applyConfig()
     }

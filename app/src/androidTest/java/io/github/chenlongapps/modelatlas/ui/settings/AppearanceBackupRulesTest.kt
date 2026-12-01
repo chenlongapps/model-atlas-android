@@ -7,23 +7,22 @@ import org.junit.Test
 import org.xmlpull.v1.XmlPullParser
 
 class AppearanceBackupRulesTest {
-    @Test fun cloudAndDeviceTransferExcludeAppearanceAndAiConfigWithoutChangingOtherData() {
+    @Test fun cloudAndDeviceTransferExcludeAppearanceAiConfigAndHistoryDatabase() {
         assertEquals(
-            listOf(
-                Triple("cloud-backup", "file", "datastore/appearance.preferences_pb"),
-                Triple("cloud-backup", "file", "datastore/llm_config.preferences_pb"),
-                Triple("device-transfer", "file", "datastore/appearance.preferences_pb"),
-                Triple("device-transfer", "file", "datastore/llm_config.preferences_pb"),
-            ),
+            expectedExclusions("cloud-backup") + expectedExclusions("device-transfer"),
             exclusions(R.xml.data_extraction_rules),
         )
     }
 
-    @Test fun legacyRulesExcludeAppearanceAndAiConfigWithoutChangingOtherData() {
-        assertEquals(listOf(Triple("full-backup-content", "file", "datastore/appearance.preferences_pb"),
-            Triple("full-backup-content", "file", "datastore/llm_config.preferences_pb")),
-            exclusions(R.xml.backup_rules))
+    @Test fun legacyRulesExcludeAppearanceAiConfigAndHistoryDatabase() {
+        assertEquals(expectedExclusions("full-backup-content"), exclusions(R.xml.backup_rules))
     }
+
+    private fun expectedExclusions(parent: String) = listOf(
+        Triple(parent, "file", "datastore/appearance.preferences_pb"),
+        Triple(parent, "file", "datastore/llm_config.preferences_pb"),
+    ) + listOf("catalog.db", "catalog.db-wal", "catalog.db-shm", "catalog.db-journal")
+        .map { Triple(parent, "database", it) }
 
     private fun exclusions(resource: Int): List<Triple<String, String, String>> {
         val result = mutableListOf<Triple<String, String, String>>()

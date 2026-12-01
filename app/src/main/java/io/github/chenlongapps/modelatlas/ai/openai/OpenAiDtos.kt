@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 internal val LlmJson = Json { ignoreUnknownKeys = true }
 
@@ -41,7 +42,12 @@ internal data class MessageDto(
     val content: String? = null,
     @SerialName("tool_calls") val toolCalls: List<ToolCallDto>? = null,
     @SerialName("tool_call_id") val toolCallId: String? = null,
+    @SerialName("reasoning_content") val reasoningContent: JsonElement? = null,
+    val reasoning: JsonElement? = null,
 ) {
+    val visibleReasoning: String
+        get() = reasoningContent.stringValue()?.takeIf { it.isNotEmpty() } ?: reasoning.stringValue().orEmpty()
+
     companion object {
         fun from(message: LlmMessage) = MessageDto(
             role = when (message.role) {
@@ -58,6 +64,8 @@ internal data class MessageDto(
         )
     }
 }
+
+private fun JsonElement?.stringValue(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 @Serializable
 internal data class ToolDefinitionDto(val type: String, val function: FunctionDefinitionDto) {

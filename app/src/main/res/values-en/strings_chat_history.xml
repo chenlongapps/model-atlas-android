@@ -1,0 +1,33 @@
+<resources>
+    <string name="chat_new">New chat</string>
+    <string name="chat_new_stop_notice">The current reply will stop generating.</string>
+    <string name="chat_new_draft_notice">The unsent draft will be discarded.</string>
+    <string name="chat_new_confirm">Start new chat</string>
+    <string name="chat_config_title">Chat settings</string>
+    <string name="chat_config_cancel">Cancel</string>
+    <string name="chat_history_title">Chat history</string>
+    <string name="chat_history_search">Search chat titles</string>
+    <string name="chat_history_expand">Expand chat history</string>
+    <string name="chat_history_dismiss">Close chat history</string>
+    <string name="chat_history_pinned">Pinned</string>
+    <string name="chat_history_today">Today</string>
+    <string name="chat_history_yesterday">Yesterday</string>
+    <string name="chat_history_recent">Last 7 days</string>
+    <string name="chat_history_older">Older</string>
+    <string name="chat_history_loading">Loading chat history…</string>
+    <string name="chat_history_empty">No conversations yet</string>
+    <string name="chat_history_no_matches">No matching conversations</string>
+    <string name="chat_history_error">Unable to update chat history</string>
+    <string name="chat_history_retry">Retry</string>
+    <string name="chat_history_actions">Conversation actions</string>
+    <string name="chat_history_rename">Rename</string>
+    <string name="chat_history_name">Chat title</string>
+    <string name="chat_history_save">Save</string>
+    <string name="chat_history_pin">Pin</string>
+    <string name="chat_history_unpin">Unpin</string>
+    <string name="chat_history_delete">Delete</string>
+    <string name="chat_history_delete_confirm">Delete this conversation?</string>
+    <string name="chat_reasoning">Reasoning</string>
+    <string name="chat_reasoning_expanded">Expanded</string>
+    <string name="chat_reasoning_collapsed">Collapsed</string>
+</resources>

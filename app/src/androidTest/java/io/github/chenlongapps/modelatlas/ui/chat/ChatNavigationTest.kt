@@ -65,11 +65,16 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import io.github.chenlongapps.modelatlas.MainActivity
+import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
+import io.github.chenlongapps.modelatlas.ai.ChatError
+import io.github.chenlongapps.modelatlas.ai.ChatReply
+import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
 import io.github.chenlongapps.modelatlas.ai.LlmChunk
 import io.github.chenlongapps.modelatlas.ai.LlmClient
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
+import io.github.chenlongapps.modelatlas.ai.config.LlmConfigPrefill
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.data.model.AppearanceSettings
@@ -81,11 +86,12 @@ import io.github.chenlongapps.modelatlas.ui.modeldetail.ModelBackTestInput
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListScreen
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListUiState
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import java.time.Clock
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.*
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.flow
 
@@ -201,11 +207,11 @@ class ChatNavigationTest {
         compose.runOnIdle { list.requestScrollToItem(list.layoutInfo.totalItemsCount - 1, 10_000) }
         compose.waitForIdle()
         val back = compose.onNodeWithTag("chat-back").fetchSemanticsNode().boundsInRoot
-        val config = compose.onNodeWithTag("chat-config").fetchSemanticsNode().boundsInRoot
+        val history = compose.onNodeWithTag("chat-history").fetchSemanticsNode().boundsInRoot
         val composer = compose.onNodeWithTag("glass-navigation").fetchSemanticsNode().boundsInRoot
         val viewport = compose.onNodeWithTag("chat-messages").fetchSemanticsNode().boundsInRoot
         val lastTurn = compose.onNodeWithTag("chat-turn-11").fetchSemanticsNode().boundsInRoot
-        assertTrue(back.right < config.left)
+        assertTrue(back.right < history.left)
         assertTrue(viewport.top < back.top && viewport.bottom > composer.bottom)
         assertTrue(lastTurn.bottom < composer.top)
 
@@ -216,7 +222,7 @@ class ChatNavigationTest {
         compose.runOnIdle { list.requestScrollToItem(0, (initialTurn.top - back.center.y).toInt()) }
         assertTrue(firstTurn.fetchSemanticsNode().boundsInRoot.top < back.bottom)
         assertEquals(back, compose.onNodeWithTag("chat-back").fetchSemanticsNode().boundsInRoot)
-        assertEquals(config, compose.onNodeWithTag("chat-config").fetchSemanticsNode().boundsInRoot)
+        assertEquals(history, compose.onNodeWithTag("chat-history").fetchSemanticsNode().boundsInRoot)
         assertEquals(composer, compose.onNodeWithTag("glass-navigation").fetchSemanticsNode().boundsInRoot)
         saveRegressionScreenshot("chat-route-floating")
     }
@@ -441,7 +447,9 @@ class ChatNavigationTest {
         val input = ModelBackTestInput()
         lateinit var vm: ChatViewModel
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            vm = ChatViewModel(chatOrchestrator(client), MemoryConfig())
+            vm = ChatViewModel(
+                chatOrchestrator(client), MemoryConfig(), LlmConfigPrefill { null }, MemoryChatHistoryRepository(), Clock.systemUTC(),
+            )
             store.put("chat", vm)
         }
         val restoration = StateRestorationTester(compose)
@@ -543,11 +551,11 @@ class ChatNavigationTest {
         assertFullScreen()
         assertControlsInsideScreen()
         compose.onNodeWithTag("chat-exit").assertIsDisplayed().assertIsEnabled()
-        compose.onNodeWithContentDescription("会话配置").assertIsDisplayed()
+        compose.onNodeWithTag("chat-history").assertIsDisplayed()
         saveRegressionScreenshot("chat-route-320dp-large-rtl")
     }
 
-    @Test fun shortWindowWithLargeFontKeepsReturnInputAndConfigurationReachable() {
+    @Test fun shortWindowWithLargeFontKeepsReturnInputAndHistoryReachable() {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
@@ -573,7 +581,7 @@ class ChatNavigationTest {
         assertTrue(field.left >= send.right && field.bottom > send.top)
         assertFullScreen()
         assertControlsInsideScreen("chat-send")
-        compose.onNodeWithContentDescription("会话配置").assertIsDisplayed()
+        compose.onNodeWithTag("chat-history").assertIsDisplayed()
         compose.onNodeWithTag("chat-back").assertIsDisplayed()
         saveRegressionScreenshot("chat-route-short-large-rtl")
     }
@@ -599,7 +607,7 @@ class ChatNavigationTest {
         for (variant in 0..3) {
             compose.runOnIdle { theme = variant; chat = ChatUiState(modelId = "example-model") }
             compose.onNodeWithText("想了解模型的哪些方面？").assertIsDisplayed()
-            compose.onNodeWithContentDescription("会话配置").assertIsDisplayed()
+            compose.onNodeWithTag("chat-history").assertIsDisplayed()
             saveRegressionScreenshot("chat-theme-$variant-empty")
             val turn = ChatTurn(1, "上下文长度和最大输出有什么区别？").also {
                 it.update(ChatReply(

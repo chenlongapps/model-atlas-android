@@ -160,7 +160,7 @@ fun ModelAtlasApp(
                 favoriteViewModel = hiltViewModel(key = "assistant-model-favorite"),
             )
         },
-        onChatClosed = chatViewModel::stop,
+        onChatClosed = chatViewModel::leaveAssistant,
         debugContent = { isVisible, onBack, onOpen -> DebugFeature.Content(isVisible, onBack, onOpen) },
         databaseContent = { onClose -> DebugFeature.DatabaseContent(onClose) },
         compareContent = { bottomPadding, isVisible -> ModelCompareRoute(bottomPadding, isVisible) },

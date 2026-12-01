@@ -70,6 +70,7 @@ data class LlmResponse(
     val modelId: String?,
     val usage: LlmUsage?,
     val toolCalls: List<LlmToolCall> = emptyList(),
+    val reasoning: String = "",
 )
 
 /** 空文本可能携带 finishReason 或 usage；finishReason 不代表 SSE 已完整结束。 */
@@ -79,4 +80,5 @@ data class LlmChunk(
     val usage: LlmUsage? = null,
     /** 客户端收到完整结束事件后才提供已拼接的调用。 */
     val toolCalls: List<LlmToolCall> = emptyList(),
+    val reasoning: String = "",
 )

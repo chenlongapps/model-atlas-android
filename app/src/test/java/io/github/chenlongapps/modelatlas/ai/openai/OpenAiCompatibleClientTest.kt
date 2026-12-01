@@ -206,6 +206,20 @@ class OpenAiCompatibleClientTest {
         }
     }
 
+    @Test fun streamsVisibleReasoningSeparatelyFromAnswerText() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(sseResponse(
+                """data: {"choices":[{"index":0,"delta":{"reasoning_content":"先比较"}}]}""" + "\n\n" +
+                    """data: {"choices":[{"index":0,"delta":{"reasoning_content":{"other":true},"reasoning":"再核对","content":"结果"}}]}""" +
+                    "\n\n" + event("", "stop") + "data: [DONE]\n\n",
+            ))
+            server.start()
+            val chunks = client().stream(config(server), request).toList()
+            assertEquals(listOf("先比较", "再核对", ""), chunks.map { it.reasoning })
+            assertEquals(listOf("", "结果", ""), chunks.map { it.content })
+        }
+    }
+
     @Test fun streamIsColdAndEachCollectionIsAnIndependentRequest() = runBlocking {
         MockWebServer().use { server ->
             repeat(2) { server.enqueue(sseResponse(event("hello") + "data: [DONE]\n\n")) }

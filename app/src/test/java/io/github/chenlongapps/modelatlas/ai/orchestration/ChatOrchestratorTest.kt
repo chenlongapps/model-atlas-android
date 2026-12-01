@@ -214,6 +214,11 @@ class ChatOrchestratorTest {
             }
             assertEquals(listOf("先看详情，再看列表。", AssistantComponentType.MODEL_DETAIL.wireName,
                 AssistantComponentType.MODEL_LIST.wireName, "以上是目录快照。"), answer)
+            val displayCalls = events.filterIsInstance<ChatEvent.ToolStarted>().filterNot { it.visible }
+            assertEquals(listOf("show-0", "show-1"), displayCalls.map { it.call.id })
+            assertTrue(displayCalls.all { it.call.name == "show_data" && "data_refs" in it.call.arguments })
+            assertEquals(displayCalls.map { it.callId }, events.filterIsInstance<ChatEvent.ToolFinished>()
+                .filter { it.result is ToolResult.Displayed }.map { it.callId })
             assertEquals(3, server.requestCount)
             repeat(2) { server.takeRequest() }
             val acknowledgements = server.body().messages().takeLast(2)
@@ -283,7 +288,8 @@ class ChatOrchestratorTest {
             if (attempt <= 7) emitCalls(List(2) { search("""{"limit":1}""", "$attempt-$it") })
             else emit(LlmChunk("answer", "stop"))
         }
-        val completed = createOrchestrator(client).generate(config, emptyList(), "q", true) {}
+        val events = mutableListOf<ChatEvent>()
+        val completed = createOrchestrator(client).generate(config, emptyList(), "q", true) { events += it }
         assertEquals("answer", completed.exchange.messages.last().content)
         assertEquals(8, client.requests.size)
         assertEquals(1, catalog.searches)
@@ -298,6 +304,28 @@ class ChatOrchestratorTest {
         assertTrue("next_cursor" in first.getValue("data").jsonObject)
         assertFalse("models" in first.getValue("data").jsonObject)
         assertTrue(results.last().content!!.contains("lab/a"))
+        val original = events.filterIsInstance<ChatEvent.ToolFinished>().first { it.callId == results.first().toolCallId }
+        val originalContent = Json.parseToJsonElement(original.result.toContent()).jsonObject
+        assertTrue(originalContent.getValue("data").jsonObject.getValue("models").toString().contains("lab/a"))
+        assertFalse("compacted" in originalContent)
+    }
+
+    @Test fun emitsVisibleReasoningWithoutPuttingItInTheRequestContext() = runTest {
+        val client = ScriptedClient { attempt, _ ->
+            if (attempt == 1) {
+                emit(LlmChunk(reasoning = "checking the catalog"))
+                emitCalls(listOf(search()))
+            } else {
+                emit(LlmChunk(content = "answer", finishReason = "stop", reasoning = "comparing the results"))
+            }
+        }
+        val events = mutableListOf<ChatEvent>()
+        val completion = createOrchestrator(client).generate(config, emptyList(), "q", true) { events += it }
+        assertEquals(listOf("checking the catalog", "comparing the results"),
+            events.filterIsInstance<ChatEvent.ReasoningDelta>().map { it.text })
+        assertEquals("answer", (events.last() as ChatEvent.TextDelta).text)
+        assertTrue(client.requests.last().messages.none { it.content.orEmpty().contains("checking the catalog") })
+        assertEquals("answer", completion.exchange.messages.last().content)
     }
 
     @Test fun plainReplyCanStreamBeyondTheFormerTextLimit() = runTest {

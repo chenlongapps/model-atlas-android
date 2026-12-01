@@ -41,7 +41,7 @@ class DebugDatabaseStoreTest {
     }
 
     @Test fun allTablesSupportCrudAndPreserveRawJsonAndIndependentFavorites() = runBlocking {
-        assertEquals(1L, store.overview().version)
+        assertEquals(2L, store.overview().version)
         val provider = insert(DatabaseTable.PROVIDERS, "id" to "p", "name" to "Provider")
         val model = insert(DatabaseTable.MODELS, "id" to "lab/model", "name" to "Model", "type" to "llm",
             "inputModalities" to "[ \"text\" ]", "attachment" to "0",

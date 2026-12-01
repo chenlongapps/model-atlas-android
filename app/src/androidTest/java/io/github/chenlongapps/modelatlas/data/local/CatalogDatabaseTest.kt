@@ -38,7 +38,7 @@ class CatalogDatabaseTest {
             }
         }
         assertEquals(setOf("models", "providers", "model_offerings", "favorites", "benchmark_scores",
-            "benchmark_definitions", "catalog_release"), tables)
+            "benchmark_definitions", "catalog_release", "chat_sessions", "chat_turns", "chat_active_session"), tables)
     }
 
     @Test fun manualScoresSurvivePartialCatalogEditsAndPreserveConfigurations() = runBlocking {

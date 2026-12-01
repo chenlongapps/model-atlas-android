@@ -3,42 +3,264 @@ package io.github.chenlongapps.modelatlas.ui.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
+import io.github.chenlongapps.modelatlas.ai.ChatError
+import io.github.chenlongapps.modelatlas.ai.ChatReply
+import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
+import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
+import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
 import io.github.chenlongapps.modelatlas.ai.LlmConfig
 import io.github.chenlongapps.modelatlas.ai.LlmException
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigPrefill
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
+import io.github.chenlongapps.modelatlas.ai.history.ChatHistoryRepository
+import io.github.chenlongapps.modelatlas.ai.history.ChatHistoryTurn
+import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
+import io.github.chenlongapps.modelatlas.ai.history.ChatSession
+import io.github.chenlongapps.modelatlas.ai.history.ChatSessionSummary
 import io.github.chenlongapps.modelatlas.ai.invalidLlmConfigFields
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatEvent
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatLimitReached
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
 import io.github.chenlongapps.modelatlas.ai.tools.ToolResult
+import java.time.Clock
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
     private val orchestrator: ChatOrchestrator,
     private val configs: LlmConfigRepository,
-    private val prefill: LlmConfigPrefill = LlmConfigPrefill { null },
+    private val prefill: LlmConfigPrefill,
+    private val history: ChatHistoryRepository,
+    private val clock: Clock,
 ) : ViewModel() {
-    private val state = MutableStateFlow(ChatUiState(configLoading = true))
+    private val state = MutableStateFlow(ChatUiState(configLoading = true, historyLoading = true, historyReady = false))
     val uiState = state.asStateFlow()
     private var config: LlmConfig? = null
     private var draftPrefill: LlmConfig? = null
-    private var generation: Job? = null
+    private var generation: Generation? = null
     private var nextId = 0L
+    private val historyLock = Mutex()
+    private var historyObserver: Job? = null
+    private var pendingView: Job? = null
+    private var currentScroll = ChatScrollPosition()
+    private var savedView: ConversationView? = null
+    private val failedViews = mutableMapOf<String, ConversationView>()
+    private val failedReplies = mutableMapOf<Pair<String, Long>, ReplyCheckpoint>()
 
-    init { restoreConfig() }
+    init {
+        restoreConfig()
+        restoreHistory()
+        observeHistory()
+    }
+
+    private class Generation(val sessionId: String, val turn: ChatTurn, val conversationKey: Long) {
+        val persisted = CompletableDeferred<Boolean>()
+        lateinit var job: Job
+        var checkpoint: Job? = null
+        var finalEnqueued = false
+    }
+
+    private data class ConversationView(val id: String, val input: String, val scroll: ChatScrollPosition)
+    private data class ReplyCheckpoint(val sessionId: String, val turn: ChatHistoryTurn, val updatedAt: Long)
+
+    private fun restoreHistory() {
+        state.update { it.copy(historyLoading = true, historyError = false) }
+        writeHistory(onFailure = ::finishHistoryLoad) { showConversation(history.restore()) }
+    }
+
+    private fun observeHistory() {
+        historyObserver?.cancel()
+        historyObserver = viewModelScope.launch {
+            history.observeSessions().catch {
+                state.update { it.copy(historyError = true) }
+            }.collect { sessions -> state.update { it.copy(history = sessions) } }
+        }
+    }
+
+    fun retryHistory() {
+        val current = state.value
+        if (current.historyLoading) return
+        state.update { it.copy(historyError = false) }
+        if (!current.historyReady) restoreHistory() else {
+            flushHistory()
+            writeHistory {
+                failedViews.values.toList().forEach { saveView(it) }
+                failedReplies.values.toList().forEach { saveReply(it) }
+            }
+        }
+        observeHistory()
+    }
+
+    fun selectConversation(id: String) {
+        val current = state.value
+        if (!current.canManageHistory || current.conversationId == id) return
+        stop()
+        persistView()
+        state.update { it.copy(historyLoading = true, historyError = false) }
+        writeHistory(onFailure = ::finishHistoryLoad) {
+            val selected = checkNotNull(history.select(id))
+            showConversation(selected)
+        }
+    }
+
+    fun renameConversation(id: String, title: String) {
+        val name = title.trim().limitChatTitle().trimEnd()
+        if (!state.value.canManageHistory || name.isEmpty()) return
+        writeHistory { history.rename(id, name) }
+    }
+
+    fun setConversationPinned(id: String, pinned: Boolean) {
+        if (!state.value.canManageHistory) return
+        writeHistory { history.setPinned(id, pinned) }
+    }
+
+    fun deleteConversation(id: String) {
+        val current = state.value
+        if (!current.canManageHistory) return
+        val active = current.conversationId == id
+        if (active) {
+            stop()
+            persistView()
+            state.update { it.copy(historyLoading = true, historyError = false) }
+        }
+        writeHistory(onFailure = { if (active) finishHistoryLoad() }) {
+            history.delete(id)
+            failedViews.remove(id)
+            failedReplies.keys.removeAll { (sessionId, _) -> sessionId == id }
+            if (active) showConversation(null)
+        }
+    }
+
+    private val ChatUiState.canManageHistory: Boolean
+        get() = !historyLoading && !configSaving && configDraft == null
+
+    private fun finishHistoryLoad() {
+        state.update { it.copy(historyLoading = false) }
+    }
+
+    private fun showConversation(session: ChatSession?) {
+        val workingView = session?.let { failedViews[it.id] }
+        currentScroll = workingView?.scroll ?: session?.scroll ?: ChatScrollPosition()
+        savedView = session?.let { ConversationView(it.id, it.input, it.scroll) }
+        val turns = session?.turns?.map { stored ->
+            val saved = failedReplies[session.id to stored.id]?.turn ?: stored
+            ChatTurn(saved.id, saved.user).apply {
+                exchange = saved.exchange
+                update(saved.reply)
+            }
+        }.orEmpty()
+        nextId = turns.lastOrNull()?.id ?: 0L
+        state.update { it.copy(
+            conversationId = session?.id,
+            conversationKey = it.conversationKey + 1,
+            turns = turns,
+            input = workingView?.input ?: session?.input.orEmpty(),
+            scroll = currentScroll,
+            historyLoading = false,
+            historyReady = true,
+        ) }
+    }
+
+    fun saveScroll(conversationKey: Long, position: ChatScrollPosition) {
+        if (state.value.conversationKey != conversationKey || position == currentScroll) return
+        currentScroll = position
+        scheduleViewCheckpoint()
+    }
+
+    private fun scheduleViewCheckpoint() {
+        if (state.value.conversationId == null || pendingView?.isActive == true) return
+        pendingView = viewModelScope.launch {
+            delay(VIEW_CHECKPOINT_DELAY)
+            pendingView = null
+            persistView()
+        }
+    }
+
+    private fun persistView() {
+        pendingView?.cancel()
+        pendingView = null
+        val current = state.value
+        val id = current.conversationId ?: return
+        val view = ConversationView(id, current.input, currentScroll)
+        writeHistory { saveView(view) }
+    }
+
+    private suspend fun saveView(view: ConversationView) {
+        if (view == savedView && view.id !in failedViews) return
+        failedViews[view.id] = view
+        history.saveView(view.id, view.input, view.scroll)
+        failedViews.remove(view.id)
+        if (state.value.conversationId == view.id) savedView = view
+    }
+
+    private suspend fun saveReply(checkpoint: ReplyCheckpoint) {
+        val key = checkpoint.sessionId to checkpoint.turn.id
+        failedReplies[key] = checkpoint
+        history.checkpointTurn(checkpoint.sessionId, checkpoint.turn, checkpoint.updatedAt)
+        failedReplies.remove(key)
+    }
+
+    private fun checkpoint(run: Generation) {
+        run.checkpoint?.cancel()
+        run.checkpoint = null
+        val snapshot = ReplyCheckpoint(run.sessionId, run.turn.snapshot(), clock.millis())
+        writeHistory {
+            if (run.persisted.await()) saveReply(snapshot)
+        }
+    }
+
+    fun flushHistory() {
+        state.update { it.copy(scroll = currentScroll) }
+        persistView()
+        generation?.takeUnless { it.finalEnqueued }?.let(::checkpoint)
+    }
+
+    fun leaveAssistant() {
+        stop()
+        flushHistory()
+    }
+
+    override fun onCleared() {
+        stop()
+        persistView()
+        super.onCleared()
+    }
+
+    private fun writeHistory(onFailure: () -> Unit = {}, write: suspend () -> Unit) {
+        // 入队顺序就是用户操作顺序；已接收的本地写入继续完成，即使界面此时销毁。
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                try {
+                    historyLock.withLock { write() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    state.update { it.copy(historyError = true) }
+                    onFailure()
+                }
+            }
+        }
+    }
 
     fun retryLoadConfig() {
         val current = state.value
@@ -65,13 +287,24 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    fun setInput(text: String) { state.update { it.copy(input = text) } }
+    fun setInput(text: String) {
+        val current = state.value
+        if (current.historyLoading || text == current.input) return
+        state.update { it.copy(input = text) }
+        scheduleViewCheckpoint()
+    }
 
     fun startNewChat() {
         if (!state.value.canStartNewChat) return
+        leaveConversation()
+    }
+
+    private fun leaveConversation() {
+        val current = state.value
         stop()
-        // 生成完成回调负责解除发送限制，等待旧请求完全退出。
-        state.update { it.copy(turns = emptyList(), input = "") }
+        persistView()
+        showConversation(null)
+        if (current.conversationId != null) writeHistory { history.select(null) }
     }
 
     fun openConfig() {
@@ -140,9 +373,9 @@ internal class ChatViewModel @Inject constructor(
                 configs.save(candidate)
                 config = candidate
                 draftPrefill = null
+                if (draft.changed && state.value.conversationId != null) leaveConversation()
                 state.update { it.copy(
                     modelId = candidate.modelId, configDraft = null, configSaving = false,
-                    turns = if (draft.changed) emptyList() else it.turns,
                     catalogToolsEnabled = draft.catalogToolsEnabled,
                 ) }
             } catch (cancelled: CancellationException) {
@@ -171,14 +404,15 @@ internal class ChatViewModel @Inject constructor(
             try {
                 configs.clear()
                 config = null
-                state.update { it.copy(modelId = null, turns = emptyList(), input = "", configDraft = draftFromConfig(),
+                leaveConversation()
+                state.update { it.copy(modelId = null, configDraft = draftFromConfig(),
                     configSaving = false, configLoadFailed = false, confirmClearConfig = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 // 删除可能已提交磁盘但密钥清理失败；禁用旧凭据，要求重试读取或清除。
                 config = null
-                state.update { it.copy(modelId = null, turns = emptyList(), configDraft = draftFromConfig(),
+                state.update { it.copy(modelId = null, configDraft = draftFromConfig(),
                     configSaving = false, configLoadFailed = true, confirmClearConfig = false, configFailure = failure(error)) }
             }
         }
@@ -194,62 +428,98 @@ internal class ChatViewModel @Inject constructor(
 
     private fun sendMessage(text: String, clearInput: Boolean) {
         val message = text.trim()
-        if (!state.value.canStartRequest || message.isEmpty()) return
+        val current = state.value
+        if (!current.canStartRequest || message.isEmpty()) return
+        val id = current.conversationId ?: UUID.randomUUID().toString()
         val turn = ChatTurn(++nextId, message)
-        state.update { it.copy(turns = it.turns + turn, input = if (clearInput) "" else it.input) }
-        generate(turn)
+        val run = Generation(id, turn, current.conversationKey)
+        val input = if (clearInput) "" else current.input
+        currentScroll = ChatScrollPosition()
+        state.update { it.copy(conversationId = id, turns = it.turns + turn, input = input) }
+        val firstReply = turn.snapshot()
+        val view = ConversationView(id, input, currentScroll)
+        writeHistory(onFailure = {
+            if (state.value.conversationKey == run.conversationKey && state.value.turns.lastOrNull() === turn) {
+                state.update { it.copy(
+                    conversationId = current.conversationId,
+                    turns = current.turns,
+                    input = it.input.ifEmpty { if (clearInput) text else current.input },
+                ) }
+            }
+            run.persisted.complete(false)
+        }) {
+            val updatedAt = clock.millis()
+            if (current.conversationId == null) {
+                history.create(ChatSessionSummary(id, defaultTitle(message), updatedAt), firstReply, view.input, view.scroll)
+            } else {
+                history.appendTurn(id, firstReply, view.input, view.scroll, updatedAt)
+            }
+            if (state.value.conversationKey == run.conversationKey) savedView = view
+            run.persisted.complete(true)
+        }
+        generate(run)
     }
 
     /** 仅末轮可重试；替换该轮失败内容，不再添加 user、不自动续接部分结果。 */
     fun retry() {
-        if (!state.value.canStartRequest) return
-        val turn = state.value.turns.lastOrNull() ?: return
-        if (turn.reply.value.status !in setOf(ChatReplyStatus.FAILED, ChatReplyStatus.STOPPED)) return
-        generate(turn)
+        val current = state.value
+        if (!current.canStartRequest) return
+        val id = current.conversationId ?: return
+        val turn = current.turns.lastOrNull() ?: return
+        val previous = turn.reply.value
+        if (previous.status !in setOf(ChatReplyStatus.FAILED, ChatReplyStatus.STOPPED)) return
+        val run = Generation(id, turn, current.conversationKey)
+        turn.update(ChatReply())
+        val waiting = turn.snapshot()
+        writeHistory(onFailure = {
+            turn.update(previous)
+            run.persisted.complete(false)
+        }) {
+            history.checkpointTurn(id, waiting, clock.millis())
+            run.persisted.complete(true)
+        }
+        generate(run)
     }
 
-    fun stop() { generation?.cancel() }
+    fun stop() {
+        val run = generation ?: return
+        run.job.cancel()
+        finishGeneration(run, interrupted = true)
+    }
 
-    private fun generate(turn: ChatTurn) {
+    private fun generate(run: Generation) {
         val currentConfig = config ?: return
         val current = state.value
+        val turn = run.turn
         val history = current.turns.takeWhile { it !== turn }.mapNotNull(ChatTurn::exchange)
-        turn.update(ChatReply())
         state.update { it.copy(isGenerating = true) }
         // 先保存 Job 再启动；同帧重复发送／停止也有确定的防重入和取消对象。
-        generation = viewModelScope.launch(start = CoroutineStart.LAZY) {
-            val text = StringBuilder()
+        run.job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
+                if (!run.persisted.await()) return@launch
+                val target = state.value
+                if (target.conversationKey != run.conversationKey || target.turns.lastOrNull() !== turn) return@launch
                 val completed = orchestrator.generate(currentConfig, history, turn.user, current.catalogToolsEnabled) { event ->
+                    if (!run.job.isActive) return@generate
                     val reply = turn.reply.value
-                    when (event) {
-                        is ChatEvent.TextDelta -> {
-                            val blocks = reply.blocks
-                            val prefix = if (blocks.lastOrNull() is ChatContentBlock.Markdown) blocks.dropLast(1) else blocks
-                            text.append(event.text)
-                            turn.update(reply.copy(
-                                blocks = prefix + ChatContentBlock.Markdown(text.toString()),
-                                status = ChatReplyStatus.STREAMING,
-                            ))
-                        }
-                        is ChatEvent.DataComponent -> {
-                            text.clear()
-                            turn.update(reply.copy(
-                                blocks = reply.blocks + ChatContentBlock.Data(event.component),
-                                status = ChatReplyStatus.STREAMING,
-                            ))
-                        }
-                        is ChatEvent.ToolStarted -> turn.update(reply.copy(
-                            tools = reply.tools + ChatToolActivity(event.callId, event.invocation),
+                    turn.update(when (event) {
+                        is ChatEvent.TextDelta -> reply.appendText(event.text, reasoning = false)
+                        is ChatEvent.ReasoningDelta -> reply.appendText(event.text, reasoning = true)
+                        is ChatEvent.DataComponent -> reply.copy(
+                            blocks = reply.blocks + ChatContentBlock.Data(event.component),
+                            status = ChatReplyStatus.STREAMING,
+                        )
+                        is ChatEvent.ToolStarted -> reply.copy(tools = reply.tools + ChatToolActivity(
+                            event.callId, event.invocation, call = event.call, visible = event.visible,
                         ))
-                        is ChatEvent.ToolFinished -> turn.update(reply.finishTool(event.callId, event.result))
-                    }
+                        is ChatEvent.ToolFinished -> reply.finishTool(event.callId, event.result)
+                    })
+                    scheduleCheckpoint(run)
                 }
                 ensureActive()
                 turn.exchange = completed.exchange
                 turn.update(turn.reply.value.copy(status = ChatReplyStatus.COMPLETE, finishReason = completed.finishReason))
             } catch (cancelled: CancellationException) {
-                turn.update(turn.reply.value.endRunningTools(ChatToolStatus.CANCELLED).copy(status = ChatReplyStatus.STOPPED))
                 throw cancelled
             } catch (error: Exception) {
                 val kind = when (error) {
@@ -267,27 +537,75 @@ internal class ChatViewModel @Inject constructor(
                     status = ChatReplyStatus.FAILED, error = kind, httpStatus = (error as? LlmException.Http)?.statusCode,
                 ))
             }
-        }.also { job ->
-            job.invokeOnCompletion { cause ->
-                // 停止可能发生在协程首次获得执行机会之前，此时 body 的 catch 不会运行。
-                if (cause is CancellationException && turn.reply.value.status in setOf(ChatReplyStatus.WAITING, ChatReplyStatus.STREAMING)) {
-                    turn.update(turn.reply.value.copy(status = ChatReplyStatus.STOPPED))
-                }
+        }
+        generation = run
+        run.job.invokeOnCompletion { cause ->
+            finishGeneration(run, interrupted = cause is CancellationException)
+            if (generation === run) {
+                generation = null
                 state.update { it.copy(isGenerating = false) }
             }
-            job.start()
+        }
+        run.job.start()
+    }
+
+    private fun scheduleCheckpoint(run: Generation) {
+        if (run.checkpoint?.isActive == true) return
+        run.checkpoint = viewModelScope.launch {
+            delay(REPLY_CHECKPOINT_DELAY)
+            run.checkpoint = null
+            checkpoint(run)
         }
     }
+
+    private fun finishGeneration(run: Generation, interrupted: Boolean) {
+        if (run.finalEnqueued) return
+        run.finalEnqueued = true
+        val reply = run.turn.reply.value
+        if (interrupted && reply.status in setOf(ChatReplyStatus.WAITING, ChatReplyStatus.STREAMING)) {
+            run.turn.update(reply.endRunningTools(ChatToolStatus.CANCELLED).copy(status = ChatReplyStatus.STOPPED))
+        }
+        // 在切换或删除前排入末次快照，且始终写回生成开始时绑定的会话。
+        checkpoint(run)
+    }
+
+    private companion object {
+        const val VIEW_CHECKPOINT_DELAY = 350L
+        const val REPLY_CHECKPOINT_DELAY = 650L
+    }
+
+    private fun defaultTitle(message: String): String = message.lineSequence().first().trim().limitChatTitle().trimEnd()
 }
 
-private fun ChatReply.finishTool(callId: String, result: ToolResult): ChatReply = copy(tools = tools.map { activity ->
-    if (activity.callId != callId || activity.status != ChatToolStatus.RUNNING) activity
-    else when (result) {
-        is ToolResult.Success -> activity.copy(status = ChatToolStatus.SUCCEEDED, count = result.count, truncated = result.truncated)
-        is ToolResult.Failure -> activity.copy(status = ChatToolStatus.FAILED, error = result.error)
-        is ToolResult.Displayed -> activity.copy(status = ChatToolStatus.SUCCEEDED, count = result.rows, truncated = result.truncated)
+private fun ChatTurn.snapshot() = ChatHistoryTurn(id, user, reply.value, exchange)
+
+private fun ChatReply.appendText(delta: String, reasoning: Boolean): ChatReply {
+    val last = blocks.lastOrNull()
+    val (prefix, block) = if (reasoning) {
+        val previous = last as? ChatContentBlock.Reasoning
+        (if (previous != null) blocks.dropLast(1) else blocks) to ChatContentBlock.Reasoning(previous?.text.orEmpty() + delta)
+    } else {
+        val previous = last as? ChatContentBlock.Markdown
+        (if (previous != null) blocks.dropLast(1) else blocks) to ChatContentBlock.Markdown(previous?.text.orEmpty() + delta)
     }
-})
+    return copy(blocks = prefix + block, status = ChatReplyStatus.STREAMING)
+}
+
+private fun ChatReply.finishTool(callId: String, result: ToolResult): ChatReply {
+    val content = result.toContent()
+    return copy(tools = tools.map { activity ->
+        if (activity.callId != callId || activity.status != ChatToolStatus.RUNNING) activity
+        else when (result) {
+            is ToolResult.Success -> activity.copy(
+                status = ChatToolStatus.SUCCEEDED, count = result.count, truncated = result.truncated, resultContent = content,
+            )
+            is ToolResult.Failure -> activity.copy(status = ChatToolStatus.FAILED, error = result.error, resultContent = content)
+            is ToolResult.Displayed -> activity.copy(
+                status = ChatToolStatus.SUCCEEDED, count = result.rows, truncated = result.truncated, resultContent = content,
+            )
+        }
+    })
+}
 
 private fun ChatReply.endRunningTools(status: ChatToolStatus, error: ToolError? = null): ChatReply =
     copy(tools = tools.map { if (it.status == ChatToolStatus.RUNNING) it.copy(status = status, error = error) else it })

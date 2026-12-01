@@ -1,6 +1,10 @@
 package io.github.chenlongapps.modelatlas.ui.chat
 
 import androidx.lifecycle.ViewModelStore
+import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
+import io.github.chenlongapps.modelatlas.ai.ChatError
+import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
+import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
 import io.github.chenlongapps.modelatlas.ai.LlmChunk
 import io.github.chenlongapps.modelatlas.ai.orchestration.ChatOrchestrator
 import io.github.chenlongapps.modelatlas.ai.tools.FakeToolCatalog
@@ -24,6 +28,11 @@ import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.config.ConfigStorageException
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigPrefill
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
+import io.github.chenlongapps.modelatlas.ai.history.ChatHistoryRepository
+import io.github.chenlongapps.modelatlas.ai.history.ChatHistoryTurn
+import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
+import io.github.chenlongapps.modelatlas.ai.history.ChatSession
+import io.github.chenlongapps.modelatlas.ai.history.ChatSessionSummary
 import io.github.chenlongapps.modelatlas.testing.MainDispatcherRule
 import java.time.Clock
 import java.time.Instant
@@ -35,9 +44,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.TestScope
@@ -55,12 +66,13 @@ class ChatViewModelTest {
     private val store = ViewModelStore()
     private val client = FakeClient()
     private val configs = FakeConfigs()
+    private val history = MemoryHistory()
     private fun TestScope.create(
         configured: Boolean = true,
         executor: ToolExecutor = ToolExecutor(ToolRegistry(emptySet()), Dispatchers.Unconfined),
         prefill: LlmConfigPrefill = LlmConfigPrefill { null },
         clock: Clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-    ) = ChatViewModel(ChatOrchestrator(client, executor, clock), configs, prefill).also {
+    ) = ChatViewModel(ChatOrchestrator(client, executor, clock), configs, prefill, history, clock).also {
         store.put("chat", it)
         runCurrent()
         if (configured) configure(it)
@@ -146,7 +158,10 @@ class ChatViewModelTest {
         runCurrent()
         assertEquals(ChatContentBlock.Markdown("结尾"), reply(vm).blocks.last())
         assertSame(secondBlocks[3], reply(vm).blocks[3])
-        assertEquals(1, reply(vm).tools.size)
+        assertEquals(listOf("query"), reply(vm).tools.filter { it.visible }.map { it.callId })
+        assertEquals(listOf("query", "show", "show-again"), reply(vm).tools.map { it.callId })
+        assertEquals(show, reply(vm).tools[1].call)
+        assertTrue(reply(vm).tools.first().resultContent.orEmpty().contains(dataRef))
         assertEquals(1, catalog.searches)
 
         vm.stop(); runCurrent()
@@ -264,6 +279,110 @@ class ChatViewModelTest {
         client.finish(); advanceUntilIdle()
     }
 
+    @Test fun reentryRestoresSelectedSessionWithOrderedTurnsDraftScrollAndReasoning() = runTest {
+        val vm = create()
+        assertTrue(vm.uiState.value.history.isEmpty())
+        val startingKey = vm.uiState.value.conversationKey
+        send(vm, "首条问题\n完整原文")
+        val firstId = requireNotNull(vm.uiState.value.conversationId)
+        assertEquals(startingKey, vm.uiState.value.conversationKey)
+        client.channel.send(LlmChunk(reasoning = "推理一"))
+        client.channel.send(LlmChunk(reasoning = "、推理二", content = "正文"))
+        client.finish(); runCurrent()
+        send(vm, "追问")
+        client.delta("第二轮回复"); client.finish(); runCurrent()
+        val anchor = ChatScrollPosition(index = 1, offset = 17, followLatest = false)
+        vm.setInput("未发送的草稿")
+        vm.saveScroll(startingKey, anchor)
+        vm.flushHistory()
+        vm.startNewChat()
+        runCurrent()
+        assertNull(vm.uiState.value.conversationId)
+        assertEquals(listOf("首条问题"), vm.uiState.value.history.map(ChatSessionSummary::title))
+        vm.selectConversation(firstId)
+        runCurrent()
+        val recreated = create(false)
+        assertEquals(firstId, recreated.uiState.value.conversationId)
+        assertEquals("未发送的草稿", recreated.uiState.value.input)
+        assertEquals(anchor, recreated.uiState.value.scroll)
+        val turns = recreated.uiState.value.turns
+        assertEquals(listOf("首条问题\n完整原文", "追问"), turns.map(ChatTurn::user))
+        assertEquals(listOf(ChatContentBlock.Reasoning("推理一、推理二"), ChatContentBlock.Markdown("正文")),
+            turns.first().reply.value.blocks)
+        assertEquals("第二轮回复", turns.last().reply.value.text)
+        assertEquals(2, client.requests.size)
+    }
+
+    @Test fun returningToThePreviousSessionStopsOnlyTheOutgoingGenerationAndDeletionStaysFinal() = runTest {
+        val vm = create()
+        send(vm, "first")
+        val first = requireNotNull(vm.uiState.value.conversationId)
+        client.delta("original"); client.finish(); runCurrent()
+        vm.startNewChat()
+        send(vm, "second")
+        val second = requireNotNull(vm.uiState.value.conversationId)
+        vm.setInput("second draft")
+        client.delta("second partial")
+        runCurrent()
+        vm.selectConversation(first)
+        runCurrent()
+        assertEquals(0, client.active)
+        assertEquals("original", reply(vm).text)
+        assertEquals("", vm.uiState.value.input)
+        vm.selectConversation(second)
+        runCurrent()
+        assertEquals("second draft", vm.uiState.value.input)
+        assertEquals("second partial", reply(vm).text)
+        assertEquals(ChatReplyStatus.STOPPED, reply(vm).status)
+        vm.retry(); runCurrent()
+        vm.deleteConversation(second)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.conversationId)
+        assertEquals(listOf(first), vm.uiState.value.history.map(ChatSessionSummary::id))
+        assertEquals(0, client.active)
+        assertFalse(history.sessions.containsKey(second))
+    }
+
+    @Test fun streamCheckpointsCoalesceAndStoppingWhileInsertIsPendingStillSavesStoppedTurn() = runTest {
+        val vm = create()
+        history.insertGate = CompletableDeferred()
+        send(vm)
+        assertTrue(client.requests.isEmpty())
+        vm.stop()
+        history.insertGate?.complete(Unit)
+        runCurrent()
+        val id = requireNotNull(vm.uiState.value.conversationId)
+        assertEquals(ChatReplyStatus.STOPPED, history.sessions.getValue(id).turns.single().reply.status)
+        assertTrue(client.requests.isEmpty())
+        vm.retry(); runCurrent()
+        val checkpointsBeforeStream = history.checkpoints
+        repeat(12) { client.delta("a"); runCurrent() }
+        assertEquals(checkpointsBeforeStream, history.checkpoints)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(checkpointsBeforeStream + 1, history.checkpoints)
+        client.delta("tail"); runCurrent()
+        vm.stop(); runCurrent()
+        val stored = history.sessions.getValue(id).turns.single().reply
+        assertEquals(ChatReplyStatus.STOPPED, stored.status)
+        assertEquals("aaaaaaaaaaaatail", stored.text)
+    }
+
+    @Test fun failedFirstWriteKeepsDraftAndDoesNotStartNetwork() = runTest {
+        val vm = create()
+        history.failInsert = true
+        send(vm, "retry by sending again")
+        assertEquals("retry by sending again", vm.uiState.value.input)
+        assertNull(vm.uiState.value.conversationId)
+        assertTrue(vm.uiState.value.historyError)
+        assertTrue(vm.uiState.value.turns.isEmpty())
+        assertTrue(client.requests.isEmpty())
+        history.failInsert = false
+        vm.send(); runCurrent()
+        assertEquals(1, client.requests.size)
+        client.finish(); advanceUntilIdle()
+    }
+
     @Test fun newChatCancelsGenerationAndSendsWithoutPreviousContext() = runTest {
         val vm = create()
         vm.openConfig()
@@ -297,10 +416,21 @@ class ChatViewModelTest {
 
     @Test fun viewModelClearingCancelsRequestAndFreesResources() = runTest {
         val vm = create(); send(vm)
+        val id = requireNotNull(vm.uiState.value.conversationId)
+        val anchor = ChatScrollPosition(1, 21, followLatest = false)
+        client.delta("still visible")
+        runCurrent()
+        vm.setInput("draft after clearing")
+        vm.saveScroll(vm.uiState.value.conversationKey, anchor)
         store.clear(); advanceUntilIdle()
         assertEquals(0, client.active)
         assertEquals(1, client.released)
         assertEquals(ChatReplyStatus.STOPPED, reply(vm).status)
+        val durable = history.sessions.getValue(id)
+        assertEquals("draft after clearing", durable.input)
+        assertEquals(anchor, durable.scroll)
+        assertEquals(ChatReplyStatus.STOPPED, durable.turns.single().reply.status)
+        assertEquals("still visible", durable.turns.single().reply.text)
     }
 
     @Test fun duplicateSendAndRetryWhileGeneratingAreIgnoredWithoutLosingDraft() = runTest {
@@ -599,6 +729,61 @@ class ChatViewModelTest {
         vm.requestClearConfig(); vm.clearConfig(); runCurrent()
         assertFalse(vm.uiState.value.configLoadFailed)
         assertNull(configs.saved)
+    }
+
+    private class MemoryHistory : ChatHistoryRepository {
+        val sessions = mutableMapOf<String, ChatSession>()
+        private val items = MutableStateFlow<List<ChatSessionSummary>>(emptyList())
+        private var selected: String? = null
+        var insertGate: CompletableDeferred<Unit>? = null
+        var failInsert = false
+        var checkpoints = 0
+
+        override fun observeSessions() = items
+        override suspend fun restore() = sessions[selected]
+        override suspend fun select(id: String?): ChatSession? {
+            selected = id
+            return restore()
+        }
+
+        override suspend fun create(session: ChatSessionSummary, turn: ChatHistoryTurn, input: String, scroll: ChatScrollPosition) {
+            insertGate?.await()
+            check(!failInsert)
+            sessions[session.id] = ChatSession(session.id, input, scroll, listOf(turn))
+            items.value += session
+            selected = session.id
+        }
+
+        override suspend fun appendTurn(
+            sessionId: String, turn: ChatHistoryTurn, input: String, scroll: ChatScrollPosition, updatedAtEpochMillis: Long,
+        ) {
+            val current = sessions.getValue(sessionId)
+            sessions[sessionId] = current.copy(input = input, scroll = scroll, turns = current.turns + turn)
+            update(sessionId) { it.copy(updatedAtEpochMillis = updatedAtEpochMillis) }
+        }
+
+        override suspend fun checkpointTurn(sessionId: String, turn: ChatHistoryTurn, updatedAtEpochMillis: Long) {
+            checkpoints++
+            val current = sessions.getValue(sessionId)
+            sessions[sessionId] = current.copy(turns = current.turns.map { if (it.id == turn.id) turn else it })
+            update(sessionId) { it.copy(updatedAtEpochMillis = updatedAtEpochMillis) }
+        }
+
+        override suspend fun saveView(sessionId: String, input: String, scroll: ChatScrollPosition) {
+            sessions[sessionId] = sessions.getValue(sessionId).copy(input = input, scroll = scroll)
+        }
+
+        override suspend fun rename(sessionId: String, title: String) = update(sessionId) { it.copy(title = title) }
+        override suspend fun setPinned(sessionId: String, pinned: Boolean) = update(sessionId) { it.copy(pinned = pinned) }
+        override suspend fun delete(sessionId: String) {
+            sessions.remove(sessionId)
+            items.value = items.value.filterNot { it.id == sessionId }
+            if (selected == sessionId) selected = null
+        }
+
+        private fun update(id: String, transform: (ChatSessionSummary) -> ChatSessionSummary) {
+            items.value = items.value.map { if (it.id == id) transform(it) else it }
+        }
     }
 
     private class FakeConfigs : LlmConfigRepository {

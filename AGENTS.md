@@ -23,9 +23,9 @@
 - **分层**：DTO、Entity／本地 JSON、应用模型独立。Route 获取 ViewModel 并感知生命周期收集；`Screen(uiState, callbacks)` 不依赖注入，保持可预览、可独立测试。
 - **来源**：规范模型／评测／中文来自 Atlas，服务商／价格来自 Models.dev；仅按显式 `canonical_model_id` 关联。规范模型和服务字段不互补，不猜关联、不推算缺失值，区分 null、false、零与空集合。
 - **快照**：目录／成绩／定义／发布状态同事务提交，收藏不参与远端替换。列表展示快照与后台缓存分离，后台写库不得自动改变当前列表；详情见[数据与状态流转](docs/architecture.md#数据与状态流转)。
-- **存储**：沿用未发布的 Schema v1 开发基线，不自动迁移、破坏性重建或清数据。修改列时同步导出 Schema、Debug 字段白名单及校验，见[本地数据](docs/local-data.md)。
+- **存储**：当前 Schema 及显式迁移见[本地数据](docs/local-data.md)。保留已有用户数据，禁止破坏性重建或清数据。修改列时同步导出 Schema，并检查 Debug 字段白名单及校验。
 - **导航**：助手是 Navigation 3 独立路由，不属于主 Pager；既有详情／榜单／设置子页仍在 Main 外壳。局部修改不得附带迁移导航或改写共享转场。
-- **AI 安全**：配置独立 DataStore／Keystore 加密，读取／保存失败不自动覆盖；凭据不进日志、SavedState 或备份，应用运行时不读 `local.properties`。对话／草稿仅内存，不自动重发付费请求，不重定向或重放 POST；修改前读[请求契约](docs/llm-api.md)和[聊天与配置存储](docs/chat.md)。
+- **AI 安全**：配置独立 DataStore／Keystore 加密，读取／保存失败不自动覆盖；凭据不进日志、SavedState 或备份，应用运行时不读 `local.properties`。会话和聊天草稿仅存本机，配置草稿仅留内存；禁止自动重发付费请求、重定向或重放 POST。修改前读[请求契约](docs/llm-api.md)和[聊天与配置存储](docs/chat.md)。
 
 ## UI 修改
 

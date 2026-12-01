@@ -3,7 +3,7 @@ package io.github.chenlongapps.modelatlas.ui.debug
 import io.github.chenlongapps.modelatlas.data.local.converter.CatalogTypeConverters
 import io.github.chenlongapps.modelatlas.R
 
-/** 仅允许操作已知业务表；列顺序、主键和类型与 Room Schema v1 一致。 */
+/** 仅允许操作目录白名单中的表；会话与消息内容不在调试工具中开放。 */
 internal enum class DatabaseFieldType {
     TEXT, INTEGER, REAL, BOOLEAN, STRING_LIST, WEIGHTS, LINKS, PARAMETERS,
     REASONING_OPTIONS, INTERLEAVED, PRICING, PROVIDER_OVERRIDE, EXPERIMENTAL_MODES,

@@ -67,6 +67,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -91,6 +92,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -103,6 +105,12 @@ import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.kyant.backdrop.Backdrop
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
+import io.github.chenlongapps.modelatlas.ai.ChatError
+import io.github.chenlongapps.modelatlas.ai.ChatReply
+import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
+import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
+import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
 import io.github.chenlongapps.modelatlas.ui.components.glass.GlassStyle
 import io.github.chenlongapps.modelatlas.ui.components.glass.captureGlassBackdrop
 import io.github.chenlongapps.modelatlas.ui.components.glass.glassSurface
@@ -148,20 +156,37 @@ internal fun ChatScreen(
     onRequestClearConfig: () -> Unit = {},
     onCancelClearConfig: () -> Unit = {},
     onClearConfig: () -> Unit = {},
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState? = null,
     onEditCatalogTools: (Boolean) -> Unit = {},
     onUsePlainChat: () -> Unit = {},
     onOpenModel: ((String) -> Unit)? = null,
     onStartNewChat: () -> Unit = {},
+    onSelectConversation: (String) -> Unit = {},
+    onRenameConversation: (String, String) -> Unit = { _, _ -> },
+    onPinConversation: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteConversation: (String) -> Unit = {},
+    onRetryHistory: () -> Unit = {},
+    onSaveScroll: (Long, ChatScrollPosition) -> Unit = { _, _ -> },
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     // 在列表项外抽样，避免滚动、配置面板开合或输入引发的重组换题。
     val catalogSuggestions = remember { catalogChatSuggestions.shuffled().take(3) }
     val suggestions = if (uiState.catalogToolsEnabled) catalogSuggestions else plainChatSuggestions
-    var followLatest by rememberSaveable { mutableStateOf(true) }
-    var confirmNewChat by rememberSaveable(isVisible) { mutableStateOf(false) }
-    val scrollConnection = remember(listState) {
+    val conversationKey = uiState.conversationKey
+    val messages = listState ?: key(conversationKey) {
+        rememberLazyListState(uiState.scroll.index, uiState.scroll.offset)
+    }
+    var followLatest by rememberSaveable(conversationKey) { mutableStateOf(uiState.scroll.followLatest) }
+    var newChatNotice by rememberSaveable(isVisible) { mutableIntStateOf(0) }
+    var historyVisible by rememberSaveable(isVisible) { mutableStateOf(false) }
+    val latestSaveScroll by rememberUpdatedState(onSaveScroll)
+    val checkpoint = {
+        latestSaveScroll(conversationKey, ChatScrollPosition(
+            messages.firstVisibleItemIndex, messages.firstVisibleItemScrollOffset, followLatest,
+        ))
+    }
+    val scrollConnection = remember(messages, conversationKey) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && consumed.y > 0f) followLatest = false
@@ -169,25 +194,33 @@ internal fun ChatScreen(
             }
         }
     }
-    LaunchedEffect(listState) {
-        snapshotFlow { Triple(listState.isScrollInProgress, listState.canScrollForward, listState.lastScrolledBackward) }.collect { (scrolling, canScroll, backwards) ->
+    LaunchedEffect(messages) {
+        snapshotFlow { Triple(messages.isScrollInProgress, messages.canScrollForward, messages.lastScrolledBackward) }.collect { (scrolling, canScroll, backwards) ->
             if (scrolling && !canScroll) followLatest = true
             else if (scrolling && backwards) followLatest = false
         }
     }
-    if (isVisible) ChatFollowLatest(uiState.turns.lastOrNull(), listState, followLatest)
+    if (isVisible && !uiState.historyLoading) {
+        LaunchedEffect(messages, conversationKey) {
+            snapshotFlow {
+                ChatScrollPosition(messages.firstVisibleItemIndex, messages.firstVisibleItemScrollOffset, followLatest)
+                    .takeIf { messages.layoutInfo.visibleItemsInfo.isNotEmpty() }
+            }.collect { position -> if (position != null) latestSaveScroll(conversationKey, position) }
+        }
+        ChatFollowLatest(uiState.turns.lastOrNull(), messages, followLatest)
+    }
     // 发送动作位于共享底栏；出现新轮次时恢复跟随并滚到末尾。
-    var knownTurnCount by rememberSaveable { mutableIntStateOf(uiState.turns.size) }
-    LaunchedEffect(uiState.turns.size) {
+    var knownTurnCount by rememberSaveable(conversationKey) { mutableIntStateOf(uiState.turns.size) }
+    LaunchedEffect(conversationKey, uiState.turns.size) {
         val previousTurnCount = knownTurnCount
         knownTurnCount = uiState.turns.size
         if (uiState.turns.size > previousTurnCount) {
             followLatest = true
             withFrameNanos { }
-            listState.scrollToChatBottom()
+            messages.scrollToChatBottom()
         } else if (uiState.turns.isEmpty() && previousTurnCount > 0) {
             followLatest = true
-            listState.requestScrollToItem(0)
+            messages.requestScrollToItem(0)
         }
     }
     // IME 可见性不能由 bottom > 0 推断：浮动键盘或已处理 inset 的宿主可能高度为零。
@@ -198,23 +231,26 @@ internal fun ChatScreen(
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides backOwner) {
             NavigationBackHandler(
                 state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-                isBackEnabled = imeVisible && uiState.configDraft == null,
+                isBackEnabled = imeVisible && uiState.configDraft == null && !historyVisible,
                 onBackCompleted = { keyboard?.hide() },
             )
         }
     }
     val title = stringResource(R.string.chat_title)
     val background = MaterialTheme.colorScheme.surfaceContainerLowest
-    val openConfig = { focus.clearFocus(); keyboard?.hide(); onOpenConfig() }
+    val openConfig = { checkpoint(); focus.clearFocus(); keyboard?.hide(); onOpenConfig() }
     val openModel = onOpenModel?.takeIf { isVisible }?.let { open ->
-        { id: String -> focus.clearFocus(); keyboard?.hide(); open(id) }
+        { id: String -> checkpoint(); focus.clearFocus(); keyboard?.hide(); open(id) }
     }
     val navigateBack: (() -> Unit)? = onBack?.let { back ->
         {
             // 点击可能早于 IME inset 引起的重组，按此时的窗口状态决定是否退页。
             if (view.rootWindowInsets?.isVisible(PlatformWindowInsets.Type.ime()) ?: imeVisible) {
                 keyboard?.hide()
-            } else back()
+            } else {
+                checkpoint()
+                back()
+            }
         }
     }
     val imeBottom = WindowInsets.ime.only(WindowInsetsSides.Bottom)
@@ -224,7 +260,7 @@ internal fun ChatScreen(
     val topFadeHeight = safeTop + chatTopActionGap + chatTopActionSize + chatTopFadeTail
     val bottomFadeHeight = safeDrawing.exclude(imeBottom).asPaddingValues().calculateBottomPadding() + bottomOverlayPadding
     val backdrop = rememberGlassBackdrop(background)
-    val canScrollToLatest by remember(listState) { derivedStateOf { listState.canScrollForward } }
+    val canScrollToLatest by remember(messages) { derivedStateOf { messages.canScrollForward } }
     Surface(
         modifier = modifier.fillMaxSize()
             .semantics { paneTitle = title }
@@ -241,7 +277,7 @@ internal fun ChatScreen(
             val bottomPadding = bottomFadeHeight + latestPadding
             Box(Modifier.matchParentSize().captureGlassBackdrop(backdrop).chatEdgeFades(background, topFadeHeight, bottomPadding)) {
                 LazyColumn(
-                    state = listState,
+                    state = messages,
                     modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(safeHorizontal)
                         .widthIn(max = 720.dp).fillMaxSize()
                         .nestedScroll(scrollConnection).testTag("chat-messages"),
@@ -251,19 +287,36 @@ internal fun ChatScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(chatMessageSpacing),
                 ) {
+                    items(uiState.turns, key = { it.id }, contentType = { "turn" }) { turn ->
+                        key(conversationKey) {
+                            ChatTurnContent(
+                                turn, canRetry = isVisible && turn === uiState.turns.lastOrNull() && uiState.canStartRequest,
+                                onRetry = onRetry, interactive = isVisible, catalogToolsEnabled = uiState.catalogToolsEnabled,
+                                onUsePlainChat = onUsePlainChat, onOpenModel = openModel,
+                            )
+                        }
+                    }
                     if (uiState.configLoading || uiState.configLoadFailed) {
                         item(key = "session-status", contentType = "session-status") {
                             ChatConversationStatus(uiState, isVisible, onReloadConfig)
                         }
                     }
-                    items(uiState.turns, key = { it.id }, contentType = { "turn" }) { turn ->
-                        ChatTurnContent(
-                            turn, canRetry = isVisible && turn === uiState.turns.lastOrNull() && uiState.canStartRequest,
-                            onRetry = onRetry, interactive = isVisible, catalogToolsEnabled = uiState.catalogToolsEnabled,
-                            onUsePlainChat = onUsePlainChat, onOpenModel = openModel,
-                        )
+                    if (uiState.turns.isEmpty() && uiState.historyLoading) item(key = "history-loading") {
+                        ChatProgressStatus(R.string.chat_history_loading)
                     }
-                    if (uiState.turns.isEmpty()) item(key = "welcome") {
+                    if (uiState.historyError && !historyVisible) item(key = "history-error") {
+                        Column {
+                            Text(
+                                stringResource(R.string.chat_history_error),
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            TextButton(onClick = onRetryHistory, enabled = isVisible) {
+                                Text(stringResource(R.string.chat_history_retry))
+                            }
+                        }
+                    }
+                    if (uiState.turns.isEmpty() && !uiState.historyLoading) item(key = "welcome") {
                         ChatWelcome(
                             suggestions,
                             suggestionsEnabled = isVisible && uiState.canSendSuggestion,
@@ -296,7 +349,7 @@ internal fun ChatScreen(
                             backdrop = backdrop,
                             onClick = {
                                 latestScope.launch {
-                                    listState.scrollToChatBottom()
+                                    messages.scrollToChatBottom()
                                     followLatest = true
                                 }
                             },
@@ -308,31 +361,54 @@ internal fun ChatScreen(
                 }
             }
             ChatFloatingActions(
-                uiState, isVisible, openConfig, navigateBack, backdrop,
+                uiState, isVisible, navigateBack, backdrop,
                 onNewChat = {
+                    checkpoint()
                     focus.clearFocus()
                     keyboard?.hide()
-                    confirmNewChat = true
+                    when {
+                        uiState.isGenerating -> newChatNotice = R.string.chat_new_stop_notice
+                        uiState.conversationId == null && uiState.input.isNotEmpty() -> newChatNotice = R.string.chat_new_draft_notice
+                        else -> onStartNewChat()
+                    }
+                },
+                onOpenHistory = {
+                    checkpoint()
+                    focus.clearFocus()
+                    keyboard?.hide()
+                    historyVisible = true
                 },
                 modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(safeHorizontal)
                     .padding(start = 16.dp, end = 16.dp, top = safeTop + chatTopActionGap),
             )
         }
     }
-    if (isVisible && confirmNewChat && uiState.canStartNewChat) {
+    if (isVisible && newChatNotice != 0 && uiState.canStartNewChat) {
         AlertDialog(
-            onDismissRequest = { confirmNewChat = false },
+            onDismissRequest = { newChatNotice = 0 },
             title = { Text(stringResource(R.string.chat_new)) },
-            text = { Text(stringResource(R.string.chat_new_notice)) },
+            text = { Text(stringResource(newChatNotice)) },
             dismissButton = {
-                TextButton(onClick = { confirmNewChat = false }) { Text(stringResource(R.string.chat_config_cancel)) }
+                TextButton(onClick = { newChatNotice = 0 }) { Text(stringResource(R.string.chat_config_cancel)) }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    confirmNewChat = false
+                    newChatNotice = 0
                     onStartNewChat()
                 }) { Text(stringResource(R.string.chat_new_confirm)) }
             },
+        )
+    }
+    if (isVisible && historyVisible && uiState.configDraft == null) {
+        ChatHistorySheet(
+            uiState,
+            onDismiss = { historyVisible = false },
+            onSelect = { checkpoint(); onSelectConversation(it) },
+            onRename = onRenameConversation,
+            onPin = onPinConversation,
+            onDelete = { checkpoint(); onDeleteConversation(it) },
+            onRetry = onRetryHistory,
+            onOpenConfig = openConfig,
         )
     }
     uiState.configDraft?.takeIf { isVisible }?.let { draft ->
@@ -450,10 +526,10 @@ private fun ChatProgressStatus(@StringRes message: Int) {
 private fun ChatFloatingActions(
     uiState: ChatUiState,
     enabled: Boolean,
-    onOpenConfig: () -> Unit,
     onBack: (() -> Unit)?,
     backdrop: Backdrop?,
     onNewChat: () -> Unit,
+    onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val surface = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -481,11 +557,11 @@ private fun ChatFloatingActions(
                 Icon(painterResource(R.drawable.ic_new_chat), stringResource(R.string.chat_new))
             }
             IconButton(
-                onClick = onOpenConfig,
-                enabled = enabled && !uiState.isGenerating && !uiState.configLoading && !uiState.configSaving,
-                modifier = Modifier.size(chatTopActionSize).testTag("chat-config"),
+                onClick = onOpenHistory,
+                enabled = enabled && uiState.configDraft == null,
+                modifier = Modifier.size(chatTopActionSize).testTag("chat-history"),
             ) {
-                Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_config_title))
+                Icon(painterResource(R.drawable.ic_history), stringResource(R.string.chat_history_title))
             }
         }
     }
@@ -529,13 +605,14 @@ private fun ChatTurnContent(
     onOpenModel: ((String) -> Unit)?,
 ) {
     val reply by turn.reply.collectAsStateWithLifecycle()
+    val visibleTools = reply.tools.filter { it.visible }
     val showRetry = canRetry && (reply.status == ChatReplyStatus.FAILED || reply.status == ChatReplyStatus.STOPPED)
     Column(Modifier.fillMaxWidth().testTag("chat-turn-${turn.id}"), verticalArrangement = Arrangement.spacedBy(chatTurnSpacing)) {
         UserMessage(turn)
         Column(verticalArrangement = Arrangement.spacedBy(chatSectionSpacing)) {
-            if (reply.tools.isNotEmpty()) {
+            if (visibleTools.isNotEmpty()) {
                 ChatToolGroup(
-                    turn.id, reply.tools, enabled = interactive,
+                    turn.id, visibleTools, enabled = interactive,
                     modifier = Modifier.testTag("chat-tool-group-${turn.id}"),
                 )
             }
@@ -550,15 +627,19 @@ private fun ChatTurnContent(
                                     block.text, streaming = index == blocks.lastIndex && reply.status == ChatReplyStatus.STREAMING,
                                 )
                                 is ChatContentBlock.Data -> AssistantDataRenderer(block.component, onOpenModel)
+                                is ChatContentBlock.Reasoning -> ChatReasoning(
+                                    block.text, streaming = index == blocks.lastIndex && reply.status == ChatReplyStatus.STREAMING,
+                                    enabled = interactive,
+                                )
                             }
                         }
                     }
                 }
             }
-            val toolRunning = reply.tools.lastOrNull()?.status == ChatToolStatus.RUNNING
+            val toolRunning = visibleTools.lastOrNull()?.status == ChatToolStatus.RUNNING
             val showPlainChat = showRetry && catalogToolsEnabled && reply.error == ChatError.TOOLS_UNSUPPORTED
             if (!toolRunning && reply.status != ChatReplyStatus.STREAMING &&
-                (reply.status != ChatReplyStatus.COMPLETE || blocks.isEmpty())
+                (reply.status != ChatReplyStatus.COMPLETE || blocks.none { it !is ChatContentBlock.Reasoning })
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ChatReplyStatusNotice(reply, catalogToolsEnabled)
@@ -575,6 +656,26 @@ private fun ChatTurnContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ChatReasoning(text: String, streaming: Boolean, enabled: Boolean) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val state = stringResource(if (expanded) R.string.chat_reasoning_expanded else R.string.chat_reasoning_collapsed)
+    Column {
+        TextButton(
+            enabled = enabled,
+            onClick = { expanded = !expanded },
+            modifier = Modifier.semantics { stateDescription = state }.testTag("chat-reasoning"),
+        ) {
+            Text(stringResource(R.string.chat_reasoning))
+            Icon(
+                painterResource(R.drawable.ic_expand_more), null,
+                modifier = Modifier.size(18.dp).rotate(if (expanded) 180f else 0f),
+            )
+        }
+        if (expanded) AssistantMarkdown(text, streaming = streaming)
     }
 }
 

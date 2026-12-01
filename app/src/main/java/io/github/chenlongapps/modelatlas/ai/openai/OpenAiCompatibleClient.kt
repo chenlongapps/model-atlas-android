@@ -61,7 +61,7 @@ class OpenAiCompatibleClient @Inject constructor(
             val calls = OpenAiToolCalls().apply {
                 message.toolCalls.orEmpty().forEachIndexed { index, call -> append(call, index) }
             }.finish(choice.finishReason)
-            if (message.content == null && calls.isEmpty()) throw LlmException.Protocol()
+            if (message.content == null && calls.isEmpty() && message.visibleReasoning.isEmpty()) throw LlmException.Protocol()
             LlmResponse(
                 content = message.content.orEmpty(),
                 finishReason = choice.finishReason,
@@ -69,6 +69,7 @@ class OpenAiCompatibleClient @Inject constructor(
                 modelId = dto.model,
                 usage = dto.usage?.toModel(),
                 toolCalls = calls,
+                reasoning = message.visibleReasoning,
             )
         }
     }
@@ -97,8 +98,9 @@ class OpenAiCompatibleClient @Inject constructor(
                     content = choice?.delta?.content.orEmpty(),
                     finishReason = choice?.finishReason,
                     usage = dto.usage?.toModel(),
+                    reasoning = choice?.delta?.visibleReasoning.orEmpty(),
                 )
-                if (chunk.content.isNotEmpty() || chunk.finishReason != null || chunk.usage != null) emit(chunk)
+                if (chunk.content.isNotEmpty() || chunk.reasoning.isNotEmpty() || chunk.finishReason != null || chunk.usage != null) emit(chunk)
             }
             val completed = calls.finish(finishReason)
             if (completed.isNotEmpty()) emit(LlmChunk(toolCalls = completed))

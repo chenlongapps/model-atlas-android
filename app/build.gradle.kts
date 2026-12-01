@@ -62,6 +62,9 @@ android {
     buildFeatures {
         compose = true
     }
+    sourceSets.named("androidTest") {
+        assets.directories.add("schemas")
+    }
 }
 
 ksp {

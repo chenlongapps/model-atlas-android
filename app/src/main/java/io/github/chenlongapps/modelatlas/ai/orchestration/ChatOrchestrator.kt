@@ -32,8 +32,11 @@ internal data class ChatCompletion(val exchange: ChatExchange, val finishReason:
 
 internal sealed interface ChatEvent {
     data class TextDelta(val text: String) : ChatEvent
+    data class ReasoningDelta(val text: String) : ChatEvent
     data class DataComponent(val component: AssistantDataComponent) : ChatEvent
-    data class ToolStarted(val callId: String, val invocation: ToolInvocation) : ChatEvent
+    data class ToolStarted(val call: LlmToolCall, val invocation: ToolInvocation, val visible: Boolean = true) : ChatEvent {
+        val callId get() = call.id
+    }
     data class ToolFinished(val callId: String, val result: ToolResult) : ChatEvent
 }
 
@@ -96,9 +99,10 @@ internal class ChatOrchestrator @Inject constructor(
                     if (calls.isNotEmpty()) throw LlmException.Protocol()
                     calls = chunk.toolCalls
                 }
+                answerBytes += chunk.reasoning.utf8Size() + chunk.content.utf8Size()
+                if (answerBytes > MAX_ANSWER_BYTES) throw ChatLimitReached()
+                if (chunk.reasoning.isNotEmpty()) onEvent(ChatEvent.ReasoningDelta(chunk.reasoning))
                 if (chunk.content.isNotEmpty()) {
-                    answerBytes += chunk.content.utf8Size()
-                    if (answerBytes > MAX_ANSWER_BYTES) throw ChatLimitReached()
                     val separator = if (text.isEmpty() && hasMarkdown) "\n\n" else ""
                     text.append(chunk.content)
                     onEvent(ChatEvent.TextDelta(separator + chunk.content))
@@ -149,11 +153,10 @@ internal class ChatOrchestrator @Inject constructor(
                 while (index < calls.size && calls[index].canRunInParallel) index++
                 addAll(executeReads(calls.subList(start, index), session, onEvent))
             } else {
-                val displayCall = call.call.name == ShowDataTool.NAME
-                if (!displayCall) onEvent(ChatEvent.ToolStarted(call.call.id, call.invocation))
+                onEvent(ChatEvent.ToolStarted(call.call, call.invocation, visible = call.call.name != ShowDataTool.NAME))
                 val result = executor.execute(call, session)
                 coroutineContext.ensureActive()
-                if (!displayCall) onEvent(ChatEvent.ToolFinished(call.call.id, result))
+                onEvent(ChatEvent.ToolFinished(call.call.id, result))
                 if (result is ToolResult.Displayed) onEvent(ChatEvent.DataComponent(result.component))
                 add(result)
                 index++
@@ -172,7 +175,7 @@ internal class ChatOrchestrator @Inject constructor(
         fun startRead() {
             val index = next++
             val call = calls[index]
-            onEvent(ChatEvent.ToolStarted(call.call.id, call.invocation))
+            onEvent(ChatEvent.ToolStarted(call.call, call.invocation))
             running[index] = async { executor.execute(call, session) }
         }
         repeat(minOf(MAX_PARALLEL_READS, calls.size)) { startRead() }

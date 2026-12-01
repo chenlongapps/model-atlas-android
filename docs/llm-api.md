@@ -33,7 +33,7 @@
 
 ## 响应与取消
 
-- 普通和 SSE 响应只取 index 0。流每次收集都重新请求；`LlmChunk.content` 是增量。忽略纯 role 事件，结束原因之后仍可收到 usage；缺失用量不补零。只有收到 `[DONE]` 并正常结束才算完整。
+- 普通和 SSE 响应只取 index 0。流每次收集都重新请求，`LlmChunk.content` 和 `LlmChunk.reasoning` 分别提供正文和可见推理增量。可见推理读取字符串形式的 `reasoning_content` 或 `reasoning`。忽略纯 role 事件，结束原因之后仍可收到 usage，缺失用量保留为空。只有收到 `[DONE]` 并正常结束才算完整。
 - 普通响应限 8 MiB，每个 SSE 事件限 1 MiB。超限、损坏 JSON、缺失必要结构或意外 EOF 都失败；部分文本不能算成功。
 - 取消调用或提前结束收集都会取消 OkHttp Call（含等待响应头和读取体）；响应总会关闭。不吞 `CancellationException`，不把收集方异常包装为网络错误。
 - `LlmException` 区分 HTTP、网络、超时、协议和远端错误。HTTP 保留状态码及可解析的非负 `Retry-After` 秒数；工具拒绝识别以外不读取 HTTP 错误体。不传播上游消息、原始异常或凭据。
