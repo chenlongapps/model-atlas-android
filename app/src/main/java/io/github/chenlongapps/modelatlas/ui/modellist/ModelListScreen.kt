@@ -137,8 +137,11 @@ internal fun ModelListScreen(
     val sharedTransition = LocalModelSharedTransition.current
     val removal = LocalFavoriteRemovalTransition.current
     val favoriteSnapshot = remember(uiState.models) { CatalogFavoriteSnapshot(uiState.models) }
-    val favorites = if (favoritesState.hasError) emptyList() else favoriteSnapshot.project(favoritesState.favorites)
-    val rawEntries = catalogEntries(uiState.models, favorites, uiState.query).let { entries ->
+    val favorites = remember(favoriteSnapshot, favoritesState.favorites, favoritesState.hasError) {
+        if (favoritesState.hasError) emptyList() else favoriteSnapshot.project(favoritesState.favorites)
+    }
+    val rawEntries = remember(uiState.models, favorites, uiState.query, uiState.error) {
+        val entries = catalogEntries(uiState.models, favorites, uiState.query)
         // 目录读取失败不展示过期目录，但仍允许访问已独立保存的下架收藏。
         if (uiState.error != null) entries.filter { it.model == null } else entries
     }
@@ -160,15 +163,20 @@ internal fun ModelListScreen(
             removal.clear(retained.favorite.identity.id)
         }
     }
-    val entries = rawEntries.toMutableList().apply {
-        if (retained != null && missingRetained && retained.favorite.model == null && !favoritesState.hasError &&
-            none { it.id == retained.favorite.identity.id }) {
-            add(retained.index.coerceIn(0, size), CatalogEntry(retained.favorite.identity.id, null, retained.favorite))
-        }
-        val pinnedIndex = indexOfFirst { it.id == removal?.pinnedId }
-        if (pinnedIndex >= 0 && removal != null) {
-            val entry = removeAt(pinnedIndex)
-            add(removal.pinnedIndex.coerceIn(0, size), entry)
+    val pinnedId = removal?.pinnedId
+    val pinnedIndex = removal?.pinnedIndex ?: 0
+    val retainedUnavailable = retained?.takeIf { missingRetained && it.favorite.model == null && !favoritesState.hasError }
+    val entries = remember(rawEntries, retainedUnavailable, pinnedId, pinnedIndex) {
+        if (retainedUnavailable == null && pinnedId == null) rawEntries else rawEntries.toMutableList().apply {
+            if (retainedUnavailable != null && none { it.id == retainedUnavailable.favorite.identity.id }) {
+                val favorite = retainedUnavailable.favorite
+                add(retainedUnavailable.index.coerceIn(0, size), CatalogEntry(favorite.identity.id, null, favorite))
+            }
+            val currentIndex = indexOfFirst { it.id == pinnedId }
+            if (currentIndex >= 0) {
+                val entry = removeAt(currentIndex)
+                add(pinnedIndex.coerceIn(0, size), entry)
+            }
         }
     }
     val focusManager = LocalFocusManager.current
@@ -394,8 +402,9 @@ private fun CatalogHeader(uiState: ModelListUiState, skeletonProgress: State<Flo
             DebugFeature.TitleBadge()
         }
         if (uiState.error == null && uiState.query.isActive && (!uiState.isLoading || skeletonProgress != null)) {
+            val visibleCount = remember(uiState.models, uiState.query) { uiState.visibleModels.size }
             Text(
-                text = stringResource(R.string.model_query_count, uiState.visibleModels.size, uiState.models.size),
+                text = stringResource(R.string.model_query_count, visibleCount, uiState.models.size),
                 modifier = Modifier.modelSkeletonPlaceholder(skeletonProgress, RoundedCornerShape(4.dp)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -10,6 +10,7 @@ import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +30,7 @@ data class ModelListUiState(
     val refreshError: ModelListError? = null,
     val query: ModelListQuery = ModelListQuery(),
 ) {
-    val visibleModels: List<ModelSummary> = filterModels(models, query)
+    val visibleModels: List<ModelSummary> get() = filterModels(models, query)
 }
 
 enum class ModelListError { NETWORK, SERVER, INVALID_DATA, RATE_LIMITED, STORAGE }
@@ -46,8 +47,6 @@ class ModelListViewModel @Inject constructor(
     internal val canReadCatalog: StateFlow<Boolean> = _canReadCatalog.asStateFlow()
     private var loadJob: Job? = null
     private var hasDisplaySnapshot = false
-    private var checking = false
-    private var refreshAfterCheck = false
 
     init { loadInitial() }
 
@@ -62,34 +61,16 @@ class ModelListViewModel @Inject constructor(
     private fun restoreQuery(): ModelListQuery = savedStateHandle.get<String>(QUERY_KEY)
         ?.let(::restoreModelListQuery) ?: ModelListQuery()
 
-    fun retry() {
-        if (hasDisplaySnapshot) refresh() else loadInitial()
-    }
+    fun retry() = refresh()
 
     fun refresh() {
-        // 下拉时若启动检查仍在联网，复用该请求并在完成后发布展示快照。
-        if (loadJob?.isActive == true) {
-            if (checking) {
-                refreshAfterCheck = true
-                _uiState.update { it.copy(isRefreshing = true, message = null, refreshError = null) }
-            }
-            return
-        }
         if (!hasDisplaySnapshot) {
             loadInitial()
             return
         }
-        _uiState.update { it.copy(isRefreshing = true, error = null, message = null, refreshError = null) }
-        loadJob = viewModelScope.launch {
-            try {
-                publishRefreshed(modelRepository.refresh())
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                _uiState.update { it.copy(refreshError = error.toListError()) }
-            } finally {
-                _uiState.update { it.copy(isRefreshing = false) }
-            }
+        launchLoad {
+            _uiState.update { it.copy(isRefreshing = true, error = null, message = null, refreshError = null) }
+            refreshCatalog(automatic = false)
         }
     }
 
@@ -123,58 +104,58 @@ class ModelListViewModel @Inject constructor(
         }
     }
 
-    private fun loadInitial() {
-        if (loadJob?.isActive == true) return
+    private fun loadInitial() = launchLoad {
         _uiState.update { it.copy(isLoading = true, error = null, message = null, refreshError = null) }
-        loadJob = viewModelScope.launch {
-            var backgroundCheck = false
-            try {
-                // 先导入可能存在的随包数据，再读取展示快照，避免把导入前的空结果冻结。
-                backgroundCheck = modelRepository.hasLocalCatalog()
-                if (backgroundCheck) {
-                    // 主动切入其他页只需等待本地导入，列表投影可继续独立加载。
-                    _canReadCatalog.value = true
-                    val models = modelRepository.observeModels().first()
-                    hasDisplaySnapshot = true
-                    _uiState.update { it.copy(models = models, isLoading = false) }
-                    checking = true
-                    val changed = modelRepository.refresh()
-                    if (refreshAfterCheck) publishRefreshed(changed)
-                } else {
-                    modelRepository.refresh()
-                    _canReadCatalog.value = true
-                    // 写库完成不等于读取结果已就绪；真实空结果也能结束首次加载。
-                    val models = modelRepository.observeModels().first()
-                    hasDisplaySnapshot = true
-                    _uiState.update { it.copy(models = models, isLoading = false) }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                // 首次尝试失败后允许其他页读取本地空结果或显示自己的重试。
-                _canReadCatalog.value = true
-                _uiState.update {
-                    when {
-                        it.isLoading -> it.copy(isLoading = false, error = error.toListError())
-                        !backgroundCheck || refreshAfterCheck -> it.copy(refreshError = error.toListError())
-                        else -> it // 自动更新失败不干扰本次缓存展示。
-                    }
-                }
-            } finally {
-                checking = false
-                refreshAfterCheck = false
-                _uiState.update { it.copy(isRefreshing = false) }
-            }
+        try {
+            val hasLocalCatalog = modelRepository.hasLocalCatalog()
+            if (!hasLocalCatalog) modelRepository.refresh()
+            // 其他页可先读取已就绪的缓存，列表独立等待自己的投影。
+            _canReadCatalog.value = true
+            val models = modelRepository.observeModels().first()
+            hasDisplaySnapshot = true
+            _uiState.update { it.copy(models = models, isLoading = false, isRefreshing = hasLocalCatalog) }
+            if (hasLocalCatalog) refreshCatalog(automatic = true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // 首次尝试失败后允许其他页读取本地空结果或显示自己的重试。
+            _canReadCatalog.value = true
+            _uiState.update { it.copy(isLoading = false, error = error.toListError()) }
         }
     }
 
-    private suspend fun publishRefreshed(changed: Boolean) {
+    private fun launchLoad(block: suspend () -> Unit) {
+        if (loadJob?.isCompleted == false) return
+        // 先登记任务，再发布状态。请求与随后读取快照共用同一个任务。
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) { block() }
+        loadJob = job
+        job.start()
+    }
+
+    private suspend fun refreshCatalog(automatic: Boolean) {
+        try {
+            publishRefreshed(modelRepository.refresh(), automatic)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (!automatic) _uiState.update { it.copy(refreshError = error.toListError()) }
+        } finally {
+            _uiState.update { it.copy(isRefreshing = false) }
+        }
+    }
+
+    private suspend fun publishRefreshed(changed: Boolean, automatic: Boolean) {
         val models = modelRepository.observeModels().first()
         _uiState.update {
+            // 即使本轮未写库，其他入口提交的快照也可能比当前列表新。
+            val displayChanged = models != it.models
             it.copy(
-                models = models,
-                // 后台已更新过缓存时，本次联网无变化但展示变化仍反馈“已更新”。
-                message = if (changed || models != it.models) ModelListMessage.UPDATED else ModelListMessage.UP_TO_DATE,
+                models = if (displayChanged) models else it.models,
+                message = when {
+                    changed || displayChanged -> ModelListMessage.UPDATED
+                    automatic -> null
+                    else -> ModelListMessage.UP_TO_DATE
+                },
             )
         }
     }
