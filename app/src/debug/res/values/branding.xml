@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name" translatable="false">Model Atlas Debug</string>
+    <string name="debug_build_tag" translatable="false">Debug</string>
+</resources>

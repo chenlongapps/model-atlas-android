@@ -1,9 +1,12 @@
 package io.github.chenlongapps.modelatlas.ui.settings
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
@@ -22,6 +25,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import java.util.Locale
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -62,20 +66,15 @@ class SettingsScreenTest {
         compose.onNodeWithTag("settings-navigation-auto-hide").performClick().assertIsOn()
     }
 
+    @Test fun englishLanguageRowAndSwitchWrapAtDoubleFontInDarkRtl() {
+        show(dark = true, largeRtl = true, english = true)
+        listOf("Language", "Follow system", "Auto-hide bottom navigation", "Scroll down to hide it and up to show it")
+            .forEach(::assertFullText)
+        compose.onNodeWithTag("settings-language").assertIsDisplayed()
+    }
+
     private fun assertLabels() {
-        for (text in listOf("底部导航栏自动隐藏", "向下滚动时隐藏，反向滚动时显示")) {
-            val results = mutableListOf<TextLayoutResult>()
-            compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-            val layout = results.single()
-            assertFalse(layout.didOverflowHeight)
-            repeat(layout.lineCount) { line ->
-                assertTrue(layout.getLineLeft(line) >= -1f)
-                assertTrue(layout.getLineRight(line) <= layout.size.width + 1f)
-                assertFalse(layout.isLineEllipsized(line))
-            }
-            assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1))
-        }
+        listOf("底部导航栏自动隐藏", "向下滚动时隐藏，反向滚动时显示").forEach(::assertFullText)
         val bounds = compose.onNodeWithTag("settings-navigation-auto-hide").fetchSemanticsNode().boundsInRoot
         compose.runOnIdle {
             with(compose.density) {
@@ -85,10 +84,30 @@ class SettingsScreenTest {
         }
     }
 
-    private fun show(dark: Boolean = false, dynamic: Boolean = false, largeRtl: Boolean = false) {
+    private fun assertFullText(text: String) {
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val layout = results.single()
+        assertFalse(layout.didOverflowHeight)
+        repeat(layout.lineCount) { line ->
+            assertTrue(layout.getLineLeft(line) >= -1f)
+            assertTrue(layout.getLineRight(line) <= layout.size.width + 1f)
+            assertFalse(layout.isLineEllipsized(line))
+        }
+        assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1))
+    }
+
+    private fun show(dark: Boolean = false, dynamic: Boolean = false, largeRtl: Boolean = false, english: Boolean = false) {
         compose.setContent {
             val density = LocalDensity.current
+            val context = LocalContext.current
+            val configuration = Configuration(LocalConfiguration.current).apply {
+                setLocale(if (english) Locale.ENGLISH else Locale.SIMPLIFIED_CHINESE)
+            }
             CompositionLocalProvider(
+                LocalContext provides context.createConfigurationContext(configuration),
+                LocalConfiguration provides configuration,
                 LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {

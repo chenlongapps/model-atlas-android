@@ -71,6 +71,48 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+@CacheableTask
+abstract class GenerateSimplifiedChineseResources : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val mainStrings: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val debugStrings: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @get:javax.inject.Inject
+    abstract val fileSystem: FileSystemOperations
+
+    @TaskAction
+    fun generate() {
+        // Android can match a later system locale before falling back to unqualified resources.
+        // Give Simplified Chinese its own qualifier using the same source as the default copy.
+        fileSystem.sync {
+            into(outputDirectory)
+            into("values-b+zh+Hans") {
+                from(mainStrings)
+                from(debugStrings) { rename { "debug_$it" } }
+            }
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val generateChinese = tasks.register<GenerateSimplifiedChineseResources>(
+        "generate${variant.name.replaceFirstChar(Char::uppercaseChar)}SimplifiedChineseResources",
+    ) {
+        mainStrings.from(fileTree("src/main/res/values") { include("*strings*.xml") })
+        if (variant.buildType == "debug") {
+            debugStrings.from(fileTree("src/debug/res/values") { include("*strings*.xml") })
+        }
+    }
+    variant.sources.res?.addGeneratedSourceDirectory(generateChinese, GenerateSimplifiedChineseResources::outputDirectory)
+}
+
 @DisableCachingByDefault(because = "The generated Debug asset contains local credentials")
 abstract class GenerateDebugLlmPrefill : DefaultTask() {
     @get:InputFiles
@@ -122,6 +164,9 @@ androidComponents.onVariants(androidComponents.selector().withBuildType("debug")
 // 线上测试单独传递非敏感路径和开关，由测试 JVM 读取凭据。
 val llmLiveTestEnabled = providers.gradleProperty("llmLiveTest").map { it.toBooleanStrict() }.orElse(false)
 tasks.withType<Test>().configureEach {
+    inputs.files(fileTree("src") {
+        include("main/res/values*/*.xml", "debug/res/values*/*.xml")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("modelatlas.llm.liveTest.enabled", llmLiveTestEnabled.get())
     systemProperty("modelatlas.llm.localProperties", rootProject.file("local.properties").absolutePath)
     if (llmLiveTestEnabled.get()) {

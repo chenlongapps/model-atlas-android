@@ -90,7 +90,7 @@ class BenchmarkRankingDatabaseTest {
         dao.replaceCatalog(snapshot("first", 10.0))
         val first = repo.observeBoards().first().single()
         assertEquals("Model first", first.rankings.single().modelName)
-        assertEquals("说明 first", first.description)
+        assertEquals("说明 first", first.descriptionZhCn)
         assertEquals(10.0, first.rankings.single().score!!, 0.0)
         val next = async {
             withTimeout(10_000) { repo.observeBoards().first { it.single().rankings.single().score == 80.0 }.single() }
@@ -98,7 +98,7 @@ class BenchmarkRankingDatabaseTest {
         dao.replaceCatalog(snapshot("second", 80.0))
         val second = next.await()
         assertEquals("Model second", second.rankings.single().modelName)
-        assertEquals("说明 second", second.description)
+        assertEquals("说明 second", second.descriptionZhCn)
         assertEquals(listOf("text"), dao.observeBenchmarkRankings().first().single().scores.single().model!!.inputModalities)
     }
 

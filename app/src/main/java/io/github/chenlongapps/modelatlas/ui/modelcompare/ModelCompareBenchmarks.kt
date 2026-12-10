@@ -87,7 +87,7 @@ internal fun CompareBenchmarkInfo(groups: List<CompareBenchmarkGroup>, names: Li
                 if (group.first.variant != group.second.variant) {
                     listOf(group.first, group.second).forEachIndexed { index, record ->
                         record.variant?.takeIf(String::isNotBlank)?.let { variant ->
-                            Text("${names[index]}：$variant",
+                            Text(stringResource(R.string.label_value, names[index], variant),
                                 style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.ContentOrLtr))
                         }
                     }
@@ -114,7 +114,9 @@ private fun BenchmarkScore(
     val nameStyle = MaterialTheme.typography.bodyMedium
     val scoreStyle = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.ContentOrLtr)
     val measurer = rememberTextMeasurer()
-    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$name，$title，$scoreLabel：$score" },
+    val description = listOf(name, title, stringResource(R.string.label_value, scoreLabel, score))
+        .joinToString(stringResource(R.string.spoken_separator))
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val textWidth = measurer.measure(name, nameStyle).size.width + measurer.measure(score, scoreStyle).size.width

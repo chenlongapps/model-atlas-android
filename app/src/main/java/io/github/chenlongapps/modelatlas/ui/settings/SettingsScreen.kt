@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
@@ -54,6 +55,8 @@ internal fun SettingsScreen(
     onShowDataSource: () -> Unit,
     modifier: Modifier = Modifier,
     onShowAppearance: () -> Unit = {},
+    language: AppLanguage = AppLanguage.System,
+    onShowLanguage: () -> Unit = {},
     navigationAutoHideEnabled: Boolean = false,
     onNavigationAutoHideChange: (Boolean) -> Unit = {},
     canEdit: Boolean = true,
@@ -89,6 +92,13 @@ internal fun SettingsScreen(
                 SettingsActionRow(
                     R.string.appearance_title, R.drawable.ic_palette, onShowAppearance,
                     modifier = Modifier.testTag("settings-appearance"),
+                )
+            }
+            item {
+                SettingsActionRow(
+                    R.string.language_title, R.drawable.ic_language, onShowLanguage,
+                    modifier = Modifier.testTag("settings-language"),
+                    summary = language.label,
                 )
             }
             item {
@@ -148,6 +158,7 @@ private fun SettingsActionRow(
     @DrawableRes icon: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    @StringRes summary: Int? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -162,6 +173,15 @@ private fun SettingsActionRow(
         ) {
             Icon(painterResource(icon), contentDescription = null)
             Text(stringResource(label), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            if (summary != null) {
+                Text(
+                    stringResource(summary),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.End,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null)
         }
     }

@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -81,7 +82,7 @@ internal fun ModelCatalogControls(
     val searchLabel = stringResource(R.string.model_search_label)
     val filterCount = query.filterCount
     val filterState = if (filterCount > 0) {
-        stringResource(R.string.model_filter_applied_count, filterCount)
+        pluralStringResource(R.plurals.model_filter_applied_count, filterCount, filterCount)
     } else null
     val labModelCounts = remember(models) { countModelsByLab(models) }
     Column(modifier = Modifier.testTag("catalog-query"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -278,7 +279,7 @@ private fun ModelFilterSheetContent(
             )
         }
         Text(
-            stringResource(R.string.model_filter_preview_count, matchCount, models.size),
+            pluralStringResource(R.plurals.model_filter_preview_count, models.size, matchCount, models.size),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 16.dp).testTag("filter-result-count"),

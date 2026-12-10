@@ -44,9 +44,15 @@ DTO、本地 Entity／JSON 和应用模型独立。Repository 不触发导航；
 
 ## 顶层分页与子页面
 
-`AssistantNavigation` 用 Navigation 3 管 Main 与独立的助手路由。Main Pager 管[顶层分页](page-design.md#悬浮底部导航)；详情、全榜、外观、来源许可和调试工具属于 Main 子页。数据库管理与原生组件示例从调试工具打开，返回时恢复调试页位置。局部改动不附带迁移路由。
+`AssistantNavigation` 用 Navigation 3 管 Main 与独立的助手路由。Main Pager 管[顶层分页](page-design.md#悬浮底部导航)；详情、全榜、外观、语言、来源许可和调试工具属于 Main 子页。数据库管理与原生组件示例从调试工具打开，返回时恢复调试页位置。局部改动不附带迁移路由。
 
 共享底栏在 `NavDisplay` 外，助手使用同一容器作输入栏。主路由自动隐藏只观察当前停稳页消耗的纵向用户滚动，不消费位移，不响应惯性、程序滚动或弹层。显隐效果见[悬浮底部导航](page-design.md#悬浮底部导航)，默认值与保存见[底栏偏好](appearance-settings.md#底栏偏好)。
+
+### 应用语言
+
+Android 13 起由 `LocaleManager` 保存应用语言，应用内与系统设置共用。跟随系统对应空语言列表。Android 自动重建 Activity，语言子页和导航沿用既有恢复机制。目录快照、对比和进行中的聊天仍由 Activity 作用域 ViewModel 持有。
+
+简体中文默认资源在打包时同时生成 `zh-Hans` 限定资源，使显式简体中文优先于设备语言列表中的英文。新增语言时应补齐对应的 `values-*` 资源，并同步 `locales_config.xml` 和语言列表。
 
 ### 玻璃表面与采样
 

@@ -64,8 +64,9 @@ internal fun LazyListScope.overviewItems(model: ModelDetail) {
                 null -> stringResource(R.string.no_data)
             }
             val label = stringResource(R.string.model_filter_weights)
+            val description = stringResource(R.string.label_value, label, status)
             Column(Modifier.testTag("overview-weights-status").semantics(mergeDescendants = true) {
-                contentDescription = "$label：$status"
+                contentDescription = description
             }) {
                 ModelInfoBadge(
                     text = if (model.metadata.openWeights == null) {
@@ -157,8 +158,10 @@ private fun OverviewFields(fields: List<OverviewField>, modifier: Modifier = Mod
             fields.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     row.forEach { field ->
+                        val spokenValue = if (field.hasTokens) "${field.spokenValue} $unit" else field.spokenValue
+                        val description = stringResource(R.string.label_value, field.label, spokenValue)
                         Column(Modifier.weight(1f).testTag("overview-metric:${field.tag}").semantics(mergeDescendants = true) {
-                            contentDescription = "${field.label}：${field.spokenValue}${if (field.hasTokens) " $unit" else ""}"
+                            contentDescription = description
                         }, verticalArrangement = Arrangement.spacedBy(if (prominent) 6.dp else 4.dp)) {
                             Text(field.label, style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(field.displayValue(), style = if (field.missing) missingStyle else valueStyle,
@@ -201,9 +204,10 @@ private fun OverviewModalities(label: String, semanticLabel: String, modalities:
     val text = when {
         modalities == null -> stringResource(R.string.no_data)
         modalities.isEmpty() -> stringResource(R.string.model_list_no_modalities)
-        else -> modalities.map { formatModality(it) }.joinToString("、")
+        else -> modalities.map { formatModality(it) }.joinToString(stringResource(R.string.modality_separator))
     }
-    Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "$semanticLabel：$text" },
+    val description = stringResource(R.string.label_value, semanticLabel, text)
+    Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
         Text(label, Modifier.width(labelWidth), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -67,6 +67,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
@@ -233,7 +234,7 @@ internal fun BenchmarkLeaderboardScreen(
 ) {
     val showLoading = rememberDelayedLoading(uiState.isLoading)
     val board = uiState.boards.find { it.id == boardId }
-    val description = board?.description?.takeIf(String::isNotBlank)
+    val description = localizedAtlasDescription(board?.description, board?.descriptionZhCn)
     var showDescription by rememberSaveable(boardId) { mutableStateOf(false) }
     val contentState = rememberLazyListState()
     val placeholderState = rememberLazyListState()

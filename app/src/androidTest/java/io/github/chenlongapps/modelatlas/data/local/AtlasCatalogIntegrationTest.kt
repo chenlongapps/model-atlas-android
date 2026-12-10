@@ -80,7 +80,9 @@ class AtlasCatalogIntegrationTest {
             assertEquals(31, stored.scores.count { it.score == null && it.scoreText != null })
             assertEquals(0, requests)
             val detail = repo.observeModelDetail(modelId).first()!!
-            assertEquals(stored.models.first { it.id == modelId }.descriptionZhCn, detail.metadata.description)
+            val storedModel = stored.models.first { it.id == modelId }
+            assertEquals(storedModel.description, detail.metadata.description)
+            assertEquals(storedModel.descriptionZhCn, detail.metadata.descriptionZhCn)
             assertTrue(detail.benchmarks!!.isNotEmpty())
             assertTrue(detail.providers.isEmpty())
             assertEquals("671".toBigDecimal(), detail.parameters!!.totalBillion)
@@ -187,7 +189,8 @@ class AtlasCatalogIntegrationTest {
             dao.replaceCatalog(changed)
             val result = observed.await()!!.toModelDetail()!!
             assertTrue(result.benchmarks!!.all { it.score == 123.456 })
-            assertTrue(result.benchmarks.filter { it.description != null }.all { it.description == "new-definition" })
+            assertEquals("new-model", result.metadata.descriptionZhCn)
+            assertEquals(setOf("new-definition"), result.benchmarks.mapNotNull { it.descriptionZhCn }.toSet())
             assertNull(result.parameters!!.totalBillion)
             assertEquals("16".toBigDecimal(), result.parameters.activeBillion)
             assertEquals("Decode only", result.parameters.notes)

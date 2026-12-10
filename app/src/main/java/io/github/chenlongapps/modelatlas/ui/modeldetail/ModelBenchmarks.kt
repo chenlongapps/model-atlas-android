@@ -27,6 +27,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
@@ -61,7 +62,7 @@ internal fun ModelBenchmarkCard(benchmark: ModelBenchmark, modifier: Modifier = 
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             BenchmarkHeader(benchmark)
             BenchmarkConditions(benchmark)
-            benchmark.description?.takeIf(String::isNotBlank)?.let {
+            localizedAtlasDescription(benchmark.description, benchmark.descriptionZhCn)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -93,7 +94,10 @@ private fun BenchmarkHeader(benchmark: ModelBenchmark) {
     }
     val value: @Composable (Modifier) -> Unit = { modifier ->
         val label = stringResource(R.string.detail_benchmark_score)
-        Column(modifier.semantics(mergeDescendants = true) { contentDescription = "$name，$label：$score${unit?.let { "，$it" }.orEmpty()}" },
+        val separator = stringResource(R.string.spoken_separator)
+        val spokenScore = if (unit != null) "$score$separator$unit" else score
+        val description = stringResource(R.string.spoken_label_value, name, label, spokenScore)
+        Column(modifier.semantics(mergeDescendants = true) { contentDescription = description },
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(score, style = scoreStyle, color = if (benchmark.score == null && benchmark.scoreText.isNullOrBlank())
                 MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
@@ -129,7 +133,8 @@ private fun BenchmarkConditions(benchmark: ModelBenchmark) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             conditions.forEach { (label, value) ->
-                Text(value, Modifier.semantics { contentDescription = "$label：$value" },
+                val description = stringResource(R.string.label_value, label, value)
+                Text(value, Modifier.semantics { contentDescription = description },
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

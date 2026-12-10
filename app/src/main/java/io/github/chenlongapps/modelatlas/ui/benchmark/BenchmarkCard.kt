@@ -66,7 +66,10 @@ internal fun BenchmarkCard(board: BenchmarkBoard, onClick: () -> Unit, modifier:
     val range = remember(top, board.minScore, board.maxScore) {
         benchmarkChartRange(top.mapNotNull { it.score }, board.minScore, board.maxScore)
     }
-    val metadata = "${stringResource(R.string.benchmark_version, board.version)}，${stringResource(R.string.benchmark_metric, board.metric)}"
+    val metadata = listOf(
+        stringResource(R.string.benchmark_version, board.version),
+        stringResource(R.string.benchmark_metric, board.metric),
+    ).joinToString(stringResource(R.string.spoken_separator))
     Card(
         modifier = modifier.fillMaxWidth().benchmarkCardContainer(board.id)
             .testTag("benchmark-card:${board.id}").semantics { stateDescription = metadata }
@@ -112,7 +115,8 @@ private fun BenchmarkCompactResults(boardId: String, entries: List<BenchmarkBoar
     val scoreColor = MaterialTheme.colorScheme.primary
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val scores = entries.map { formatCompactBoardScore(it, unit) }
+    val missing = stringResource(R.string.no_data)
+    val scores = entries.map { formatCompactBoardScore(it, unit) ?: missing }
     val scaleDescription = stringResource(R.string.benchmark_scale_accessibility,
         formatBoardUnit(formatChartTick(range.start), unit), formatBoardUnit(formatChartTick(range.end), unit))
     BoxWithConstraints(Modifier.fillMaxWidth().semantics { contentDescription = scaleDescription }) {
@@ -121,7 +125,7 @@ private fun BenchmarkCompactResults(boardId: String, entries: List<BenchmarkBoar
             entries.forEachIndexed { index, entry ->
                 val name = formatBoardModelName(entry)
                 val score = scores[index]
-                val spokenScore = formatBoardScore(entry, unit)
+                val spokenScore = formatBoardScore(entry, unit) ?: missing
                 val description = benchmarkResultDescription(entry, spokenScore)
                 val requiredWidth = measurer.measure(name, nameStyle).size.width + measurer.measure(score, scoreStyle).size.width
                 val inline = with(density) { requiredWidth + 16.dp.toPx() <= availableWidth }
@@ -148,7 +152,7 @@ private fun BenchmarkCompactResults(boardId: String, entries: List<BenchmarkBoar
 }
 
 /** 仅总览将明示 points 简写为 pts；读屏、完整榜单及其他单位保持来源口径。 */
-internal fun formatCompactBoardScore(entry: BenchmarkBoardEntry, unit: String?): String =
+internal fun formatCompactBoardScore(entry: BenchmarkBoardEntry, unit: String?): String? =
     formatBoardScore(entry, if (unit == "points") "pts" else unit)
 
 /** 松开 weight 的最小宽度后，也收紧真实段落宽度，避免宽段落缓存与文字边界不一致。 */
@@ -245,7 +249,7 @@ internal fun BenchmarkResultRow(
     sharedBoardId: String? = null,
 ) {
     val name = formatBoardModelName(entry)
-    val score = formatBoardScore(entry, unit)
+    val score = formatBoardScore(entry, unit) ?: stringResource(R.string.no_data)
     val description = benchmarkResultDescription(entry, score)
     val textMeasurer = rememberTextMeasurer()
     val nameStyle = MaterialTheme.typography.titleSmall
@@ -293,10 +297,10 @@ internal fun BenchmarkScale(range: BenchmarkChartRange, unit: String?) {
     }
 }
 
-internal fun formatBoardScore(entry: BenchmarkBoardEntry, unit: String?): String = entry.scoreText?.takeIf(String::isNotBlank)
+internal fun formatBoardScore(entry: BenchmarkBoardEntry, unit: String?): String? = entry.scoreText?.takeIf(String::isNotBlank)
     ?: entry.score?.takeIf(Double::isFinite)?.let {
         formatBoardUnit(BigDecimal.valueOf(it).setScale(1, RoundingMode.HALF_UP).toPlainString(), unit)
-    } ?: "暂无数据"
+    }
 
 private fun formatBoardUnit(value: String, unit: String?): String = when (unit) {
     "percent", "%" -> "$value%"
@@ -313,7 +317,8 @@ private fun benchmarkResultDescription(entry: BenchmarkBoardEntry, score: String
         else stringResource(R.string.benchmark_score_accessibility, entry.modelName, score)
     val effort = entry.reasoningEffort?.trim()?.takeIf(String::isNotEmpty)
         ?: return description
-    return "$description，${stringResource(R.string.benchmark_condition_effort, effort)}"
+    return description + stringResource(R.string.spoken_separator) +
+        stringResource(R.string.benchmark_condition_effort, effort)
 }
 
 @Composable

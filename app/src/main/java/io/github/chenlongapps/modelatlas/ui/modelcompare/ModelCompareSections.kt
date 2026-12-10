@@ -210,7 +210,7 @@ private fun TokenRow(label: Int, spec: CompareSpec<Long>, names: List<String>, l
 @Composable
 private fun ModalityValue(modalities: Set<String>): CompareValue =
     CompareValue(if (modalities.isEmpty()) stringResource(R.string.model_list_no_modalities)
-        else modalities.map { formatModality(it) }.joinToString("、"))
+        else modalities.map { formatModality(it) }.joinToString(stringResource(R.string.modality_separator)))
 
 @Composable
 private fun TextRow(label: Int, values: List<String?>, names: List<String>, layout: CompareLayout,
@@ -272,10 +272,11 @@ internal fun CompareRow(
 @Composable
 private fun CompareCell(label: String, name: String, value: CompareValue, modifier: Modifier, slot: Int? = null,
     different: Boolean = false) {
+    val description = stringResource(R.string.spoken_label_value, name, label, value.spoken)
     Column(
         modifier.heightIn(min = 48.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)
-            .clearAndSetSemantics { contentDescription = "$name，$label：${value.spoken}" }
+            .clearAndSetSemantics { contentDescription = description }
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,

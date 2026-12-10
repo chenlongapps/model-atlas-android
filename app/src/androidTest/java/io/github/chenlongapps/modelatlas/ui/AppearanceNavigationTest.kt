@@ -53,6 +53,23 @@ class AppearanceNavigationTest {
         assertEquals(before, compose.onNodeWithText("模型 12").fetchSemanticsNode().boundsInRoot.top, 1f)
     }
 
+    @Test fun languagePageRetainsRadioChoicesAndReturnsToSettings() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { Content() }
+        compose.onNodeWithTag("nav-settings").performClick()
+        compose.onNodeWithTag("settings-language").performClick()
+        compose.onNodeWithTag("language-screen").assertIsDisplayed()
+        compose.onNodeWithTag("glass-navigation").assertIsNotDisplayed()
+        compose.onNodeWithTag("language-option-English").assertIsDisplayed()
+        compose.onNodeWithText("简体中文").assertIsDisplayed()
+        compose.onNodeWithText("English").assertIsDisplayed()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("language-screen").assertIsDisplayed()
+        pressBack()
+        compose.onNodeWithTag("nav-settings").assertIsSelected()
+        compose.onNodeWithTag("settings-language").assertIsDisplayed()
+    }
+
     @Test fun appearanceSubpageAndScrollRestore() {
         val restoration = StateRestorationTester(compose)
         restoration.setContent { Content() }

@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -83,7 +84,7 @@ internal fun DataSourceScreen(onBack: () -> Unit, modifier: Modifier = Modifier,
                     DataSourceSection(
                         title = stringResource(R.string.data_display_guide),
                         paragraphs = listOfNotNull(
-                            catalogCount?.let { stringResource(R.string.model_list_count, it) },
+                            catalogCount?.let { pluralStringResource(R.plurals.model_list_count, it, it) },
                             stringResource(R.string.model_list_order),
                             stringResource(R.string.model_list_price_notice),
                             stringResource(R.string.benchmark_overview_notice),

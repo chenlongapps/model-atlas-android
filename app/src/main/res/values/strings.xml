@@ -1,6 +1,4 @@
 <resources>
-    <string name="app_name">Model Atlas</string>
-    <string name="app_title">Model Atlas</string>
     <string name="nav_models">模型</string>
     <string name="nav_chat">助手</string>
     <string name="nav_favorites">收藏</string>
@@ -40,16 +38,22 @@
     <string name="model_list_scroll_to_top">回到模型列表顶部</string>
     <string name="model_list_source_notice">模型与中文资料来自 ModelAtlas Data（https://github.com/chenlongapps/model-atlas-data），通过 https://chenlongapps.github.io/model-atlas-data/ 发布。模型资料基于 Models.dev（https://models.dev/）整理，服务商与 API 报价也来自 Models.dev。本应用为独立第三方。开放权重的使用条件见模型许可。</string>
     <string name="model_list_lab">研发机构 · %1$s</string>
-    <string name="model_list_count">模型目录 · %1$d 个模型</string>
+    <plurals name="model_list_count">
+        <item quantity="other">模型目录 · %1$d 个模型</item>
+    </plurals>
     <string name="model_list_order">收藏优先 · 组内按发布时间从新到旧</string>
     <string name="model_search_label">搜索模型</string>
     <string name="model_search_hint">搜索模型名称或研发机构…</string>
     <string name="model_search_clear">清空搜索</string>
     <string name="model_filter_title">筛选模型</string>
-    <string name="model_filter_applied_count">已应用 %1$d 个筛选条件</string>
+    <plurals name="model_filter_applied_count">
+        <item quantity="other">已应用 %1$d 个筛选条件</item>
+    </plurals>
     <string name="model_filter_reset">重置</string>
     <string name="model_query_reset">清除全部条件</string>
-    <string name="model_query_count">匹配 %1$d / %2$d 个模型</string>
+    <plurals name="model_query_count">
+        <item quantity="other">匹配 %1$d / %2$d 个模型</item>
+    </plurals>
     <string name="model_query_empty_title">没有匹配的模型</string>
     <string name="model_query_empty">试试其他关键词，或放宽筛选条件。</string>
     <string name="model_filter_rules">点击应用后生效，关闭放弃本次修改。不同字段取交集，研发机构多选取并集，模态多选需全部具备。</string>
@@ -61,7 +65,9 @@
     <string name="model_filter_apply">应用</string>
     <string name="model_filter_more">更多</string>
     <string name="model_filter_less">收起</string>
-    <string name="model_filter_preview_count">预览匹配 %1$d / %2$d 个模型</string>
+    <plurals name="model_filter_preview_count">
+        <item quantity="other">预览匹配 %1$d / %2$d 个模型</item>
+    </plurals>
     <string name="model_filter_remove">移除筛选：%1$s</string>
     <string name="model_filter_active_lab">研发机构：%1$s</string>
     <string name="model_filter_active_weights">权重：%1$s</string>
@@ -122,7 +128,6 @@
     <string name="detail_tab_overview">概览</string>
     <string name="detail_tab_prices">价格</string>
     <string name="detail_tab_benchmarks">评测</string>
-    <string name="detail_header_brand" translatable="false">MODEL ATLAS</string>
     <string name="detail_metric_tokens">%1$s · tokens</string>
     <string name="benchmark_data_source_title">评测数据来源</string>
     <string name="benchmark_data_source_notice">评测成绩、定义与中文说明来自 ModelAtlas Data。</string>
@@ -173,4 +178,11 @@
     <string name="detail_cache_write">缓存写入</string>
     <string name="detail_input_audio">音频输入</string>
     <string name="detail_output_audio">音频输出</string>
+    <string name="language_title">语言</string>
+    <string name="language_system">跟随系统</string>
+    <string name="atlas_content_language">zh-Hans</string>
+    <string name="label_value">%1$s：%2$s</string>
+    <string name="spoken_label_value">%1$s，%2$s：%3$s</string>
+    <string name="spoken_separator">，</string>
+    <string name="modality_separator">、</string>
 </resources>

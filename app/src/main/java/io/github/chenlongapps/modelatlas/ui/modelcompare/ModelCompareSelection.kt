@@ -1,5 +1,6 @@
 package io.github.chenlongapps.modelatlas.ui.modelcompare
 
+import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateInt
@@ -163,6 +164,9 @@ internal fun rememberCompareSelectionAnimation(
     sizes: CompareSelectionLayout,
 ): CompareSelectionAnimation {
     val selection = updateTransition(slots.map { it.state.modelId != null }, label = "compareSelection")
+    // The measured height is captured from both slots. The transition retains the previous size
+    // and uses the selection change to decide whether to animate or snap.
+    @SuppressLint("UnusedTransitionTargetStateParameter")
     val expandedHeight = selection.animateInt(
         transitionSpec = { if (initialState == targetState) snap() else tween(SelectionDurationMillis) },
         label = "compareSelectionHeight",

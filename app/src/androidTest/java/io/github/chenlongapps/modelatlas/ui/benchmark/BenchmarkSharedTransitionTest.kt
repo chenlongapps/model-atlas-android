@@ -97,7 +97,7 @@ class BenchmarkSharedTransitionTest {
             assertEquals(topRange.fraction(entry.score!!), source[index].fill.width / source[index].track.width, .01f)
             assertEquals(fullRange.fraction(entry.score), target[index].fill.width / target[index].track.width, .01f)
             assertResultNear(source[index], target[index], middle, expansion, entry.modelId)
-            resultNode(entry.modelId, BenchmarkResultRole.SCORE).assertTextEquals(formatBoardScore(entry, changed.unit))
+            resultNode(entry.modelId, BenchmarkResultRole.SCORE).assertTextEquals(requireNotNull(formatBoardScore(entry, changed.unit)))
         }
         compose.onNodeWithTag("benchmark-shared-result:${board.id}:model-3:NAME", true).assertDoesNotExist()
         compose.onNodeWithContentDescription("返回").performClick()
@@ -159,12 +159,12 @@ class BenchmarkSharedTransitionTest {
         show()
         changed.rankings.forEach { entry ->
             resultNode(entry.modelId, BenchmarkResultRole.SCORE, "benchmark-screen")
-                .assertTextEquals(formatCompactBoardScore(entry, "points"))
+                .assertTextEquals(requireNotNull(formatCompactBoardScore(entry, "points")))
         }
         open()
         changed.rankings.forEach { entry ->
             resultNode(entry.modelId, BenchmarkResultRole.NAME).assertTextEquals("同名模型")
-            resultNode(entry.modelId, BenchmarkResultRole.SCORE).assertTextEquals(formatBoardScore(entry, "points"))
+            resultNode(entry.modelId, BenchmarkResultRole.SCORE).assertTextEquals(requireNotNull(formatBoardScore(entry, "points")))
         }
         pressBack()
         assertReturned()

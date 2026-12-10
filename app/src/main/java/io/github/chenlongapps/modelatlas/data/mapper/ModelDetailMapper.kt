@@ -79,7 +79,8 @@ fun ModelDetailRecord.toModelDetail(forComparison: Boolean = false): ModelDetail
     return ModelDetail(
         id = m.id, name = m.name.nonBlank() ?: m.id,
         metadata = ModelDetailMetadata(
-            description = m.descriptionZhCn.nonBlank() ?: m.description.nonBlank(),
+            description = m.description.nonBlank(),
+            descriptionZhCn = m.descriptionZhCn.nonBlank(),
             family = m.family.nonBlank(),
             knowledgeCutoff = m.knowledgeCutoff.nonBlank(),
             releaseDate = m.releaseDate.nonBlank(),
@@ -112,7 +113,8 @@ fun ModelDetailRecord.toModelDetail(forComparison: Boolean = false): ModelDetail
                 source = s.sourceUrl, date = s.evaluatedAt, version = s.version, variant = s.variant,
                 dataset = s.subset, harness = s.harness, unit = s.unit, higherIsBetter = s.higherIsBetter,
                 reasoningEffort = s.reasoningEffort, toolsEnabled = s.toolsEnabled, sourceType = s.sourceType,
-                description = record.definition?.descriptionZhCn.nonBlank() ?: record.definition?.description.nonBlank(),
+                description = record.definition?.description.nonBlank(),
+                descriptionZhCn = record.definition?.descriptionZhCn.nonBlank(),
                 scoreText = s.scoreText, benchmarkId = s.benchmarkId,
                 benchmarkDefinitionVersion = record.definition
                     ?.takeIf { it.version != "unspecified" && it.acceptsVersion(s.version) }?.version,

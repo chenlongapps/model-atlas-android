@@ -160,18 +160,21 @@ internal data class ModelDetailMetadataSnapshot(
     val outputLimitTokens: Long?,
     val inputModalities: List<String>?,
     val outputModalities: List<String>?,
+    val descriptionZhCn: String? = null,
 ) {
     constructor(value: ModelDetailMetadata) : this(
         value.description, value.family, value.knowledgeCutoff, value.releaseDate, value.sourceLastUpdated,
         value.attachment, value.reasoning, value.toolCall, value.structuredOutput, value.temperature,
         value.openWeights, value.contextLimitTokens, value.inputLimitTokens, value.outputLimitTokens,
         value.inputModalities, value.outputModalities,
+        value.descriptionZhCn,
     )
 
     fun toModel() = ModelDetailMetadata(
         description, family, knowledgeCutoff, releaseDate, sourceLastUpdated, attachment, reasoning, toolCall,
         structuredOutput, temperature, openWeights, contextLimitTokens, inputLimitTokens, outputLimitTokens,
         inputModalities, outputModalities,
+        descriptionZhCn,
     )
 }
 
@@ -232,17 +235,20 @@ internal data class ModelBenchmarkSnapshot(
     val scoreText: String?,
     val benchmarkId: String?,
     val benchmarkDefinitionVersion: String?,
+    val descriptionZhCn: String? = null,
 ) {
     constructor(value: ModelBenchmark) : this(
         value.name, value.score, value.metric, value.source, value.date, value.version, value.variant,
         value.dataset, value.harness, value.unit, value.higherIsBetter, value.reasoningEffort, value.toolsEnabled,
         value.sourceType, value.description, value.scoreText, value.benchmarkId, value.benchmarkDefinitionVersion,
+        value.descriptionZhCn,
     )
 
     fun toModel() = ModelBenchmark(
         name, score, metric, source, date, version, variant, dataset, harness, unit, higherIsBetter,
         reasoningEffort, toolsEnabled, sourceType, description, scoreText, benchmarkId,
         benchmarkDefinitionVersion,
+        descriptionZhCn,
     )
 }
 
@@ -261,16 +267,19 @@ internal data class BenchmarkBoardSnapshot(
     val maxScore: Double?,
     val rankings: List<BenchmarkBoardEntrySnapshot>,
     val popularity: Double? = null,
+    val descriptionZhCn: String? = null,
 ) {
     constructor(value: BenchmarkBoard) : this(
         value.id, value.benchmarkId, value.name, value.version, value.metric, value.unit, value.category,
         value.description, value.higherIsBetter, value.minScore, value.maxScore,
         value.rankings.map(::BenchmarkBoardEntrySnapshot), value.popularity,
+        value.descriptionZhCn,
     )
 
     fun toModel() = BenchmarkBoard(
         id, benchmarkId, name, version, metric, unit, category, description, higherIsBetter, minScore, maxScore,
         rankings.map(BenchmarkBoardEntrySnapshot::toModel), popularity,
+        descriptionZhCn,
     )
 }
 

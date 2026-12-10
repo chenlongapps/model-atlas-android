@@ -90,6 +90,8 @@ import io.github.chenlongapps.modelatlas.ui.navigation.rememberTouchExplorationE
 import io.github.chenlongapps.modelatlas.ui.settings.DataSourceRoute
 import io.github.chenlongapps.modelatlas.ui.settings.DataSourceScreen
 import io.github.chenlongapps.modelatlas.ui.settings.SettingsScreen
+import io.github.chenlongapps.modelatlas.ui.settings.LanguageScreen
+import io.github.chenlongapps.modelatlas.ui.settings.rememberAppLanguagePreference
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceScreen
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceUiState
 import io.github.chenlongapps.modelatlas.ui.modeldetail.ModelDetailRoute
@@ -425,6 +427,8 @@ private fun MainAtlasScaffold(
     }
     var showDataSource by rememberSaveable { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
+    var showLanguage by rememberSaveable { mutableStateOf(false) }
+    val language = rememberAppLanguagePreference()
     var showDatabase by rememberSaveable { mutableStateOf(false) }
     var showComponents by rememberSaveable { mutableStateOf(false) }
     // 旧版本可能只保存了数据库子页；返回时仍应显示调试页。
@@ -456,7 +460,7 @@ private fun MainAtlasScaffold(
         transitionSpec = { tween(ModelTransitionDurationMillis) }, label = "model-container-expansion",
     ) { if (it == EnterExitState.Visible) 1f else 0f }
     val expansion = remember { { expansionProgress } }
-    val subpageVisible = showDataSource || showAppearance || showDebug || retainedBenchmarkId != null || retainedModelId != null
+    val subpageVisible = showDataSource || showAppearance || showLanguage || showDebug || retainedBenchmarkId != null || retainedModelId != null
     // 共享底栏不再位于主页面树内，需要显式上报主界面的隐藏条件（子页与向下滚动）。
     val barHiddenByMain = subpageVisible || (autoHideEnabled && navigationScroll.isHidden)
     SideEffect { onNavigationHiddenChange(barHiddenByMain) }
@@ -484,6 +488,7 @@ private fun MainAtlasScaffold(
                 if (retainedModelId != null) detailTransition.exit()
                 else if (retainedBenchmarkId != null) benchmarkTransition.exit()
                 else if (showAppearance) showAppearance = false
+                else if (showLanguage) showLanguage = false
                 else if (showDebug) showDebug = false
                 else showDataSource = false
             },
@@ -499,7 +504,7 @@ private fun MainAtlasScaffold(
             benchmarkMainVisibility.transition.currentState != benchmarkMainVisibility.transition.targetState ||
             leaderboardVisibility.transition.currentState != leaderboardVisibility.transition.targetState ||
             benchmarkMainVisibility.transition.isRunning || leaderboardVisibility.transition.isRunning || isTransitionActive
-        val placeMain = !showDataSource && !showAppearance && !showDebug &&
+        val placeMain = !showDataSource && !showAppearance && !showLanguage && !showDebug &&
             (selectedBenchmarkId == null || benchmarkTransitioning) && (selectedModelId == null || transitioning)
         LaunchedEffect(selectedBenchmarkId, benchmarkTransitioning, leaderboardVisibility.transition.currentState) {
             if (selectedBenchmarkId == null && !benchmarkTransitioning &&
@@ -581,6 +586,8 @@ private fun MainAtlasScaffold(
                                 bottomOverlayPadding = bottomOverlayPadding,
                                 onShowDataSource = { showDataSource = true },
                                 onShowAppearance = { showAppearance = true },
+                                language = language.selected,
+                                onShowLanguage = { showLanguage = true },
                                 debugEntry = DebugFeature.settingsEntry,
                                 onShowDebug = { showDebug = true },
                                 navigationAutoHideEnabled = navigationAutoHideEnabled,
@@ -599,6 +606,9 @@ private fun MainAtlasScaffold(
         }
         if (showAppearance) {
             appearanceContent { showAppearance = false }
+        }
+        if (showLanguage) {
+            LanguageScreen(language.selected, language::select, onBack = { showLanguage = false })
         }
         if (showDebug) {
             val debugVisible = !showDatabase && !showComponents

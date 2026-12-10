@@ -1,0 +1,32 @@
+<resources>
+    <string name="nav_benchmarks">Scores</string>
+    <string name="benchmark_page_title">Benchmarks</string>
+    <string name="benchmark_overview_notice">Best score per model · Local scale</string>
+    <string name="benchmark_name_version">%1$s · %2$s</string>
+    <string name="benchmark_browsing_notice">Scores shown without ranking by best score</string>
+    <string name="benchmark_leaderboard_title">Full leaderboard</string>
+    <string name="benchmark_open">View full leaderboard</string>
+    <string name="benchmark_show_description">View benchmark description</string>
+    <string name="benchmark_close_description">Close</string>
+    <string name="benchmark_scale_accessibility">Chart range %1$s to %2$s. Bar lengths use this range.</string>
+    <string name="benchmark_rank_accessibility">Rank %1$d, %2$s, score %3$s</string>
+    <string name="benchmark_score_accessibility">%1$s, score %2$s</string>
+    <string name="benchmark_loading">Loading benchmarks…</string>
+    <string name="benchmark_read_error">Unable to read local benchmarks</string>
+    <string name="benchmark_retry">Retry</string>
+    <string name="benchmark_empty">No matched benchmarks yet. Refresh the catalog on the Models tab.</string>
+    <string name="benchmark_removed">This benchmark or version is no longer in the catalog.</string>
+    <string name="benchmark_no_numeric">No numeric scores to rank</string>
+    <string name="benchmark_version">Version: %1$s</string>
+    <string name="benchmark_metric">Metric: %1$s</string>
+    <string name="benchmark_condition_effort">Reasoning effort: %1$s</string>
+    <string name="benchmark_category_composite">Composite</string>
+    <string name="benchmark_category_agent">Agents</string>
+    <string name="benchmark_category_coding">Coding</string>
+    <string name="benchmark_category_reasoning">Reasoning</string>
+    <string name="benchmark_category_multimodal">Multimodal</string>
+    <string name="benchmark_category_professional">Professional tasks</string>
+    <string name="benchmark_category_computer">Computer use</string>
+    <string name="benchmark_category_science">Science</string>
+    <string name="benchmark_category_other">Benchmarks</string>
+</resources>

@@ -176,7 +176,8 @@ class BenchmarkBoardMapperTest {
             listOf(row.copy(model = null), row.copy(model = row.model!!.copy(type = "embedding")), row)))
             .toBenchmarkBoards().single()
         assertEquals(1, board.rankings.size)
-        assertEquals("中文", board.description)
+        assertEquals("English", board.description)
+        assertEquals("中文", board.descriptionZhCn)
     }
 
     @Test fun emptyDefinitionStillOffersAnEmptyStateAndNoInventedRows() {

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentity
@@ -81,7 +82,8 @@ internal fun ModelDetailHeader(
             )
             if (model != null) {
                 Text(
-                    model.metadata.description?.takeIf(String::isNotBlank) ?: stringResource(R.string.detail_description_missing),
+                    localizedAtlasDescription(model.metadata.description, model.metadata.descriptionZhCn)
+                        ?: stringResource(R.string.detail_description_missing),
                     Modifier.fillMaxWidth().testTag("model-description"),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 )

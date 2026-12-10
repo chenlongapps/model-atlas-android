@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -172,11 +173,11 @@ class CatalogFavoritesTest {
         var retries = 0
         compose.setContent {
             val context = LocalContext.current
-            val english = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
-                setLocale(Locale.ENGLISH)
-            })
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(Locale.ENGLISH) }
+            val english = context.createConfigurationContext(configuration)
             CompositionLocalProvider(
                 LocalContext provides english,
+                LocalConfiguration provides configuration,
                 LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
             ) {
                 ModelAtlasTheme(darkTheme = true, dynamicColor = false) {

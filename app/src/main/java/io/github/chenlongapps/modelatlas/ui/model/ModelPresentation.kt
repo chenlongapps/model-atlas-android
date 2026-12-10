@@ -238,9 +238,10 @@ internal fun ModelCoreMetrics(
             ) {
                 metrics.forEachIndexed { index, metric ->
                     val hasDivider = index % columns != 0
+                    val description = stringResource(R.string.label_value, metric.label, metric.exactValue)
                     Row(
                         Modifier.weight(1f).testTag(metric.tag)
-                            .clearAndSetSemantics { contentDescription = "${metric.label}：${metric.exactValue}" }
+                            .clearAndSetSemantics { contentDescription = description }
                             .drawBehind {
                                 if (hasDivider) {
                                     val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width
@@ -279,9 +280,10 @@ private data class CoreMetric(
 
 @Composable
 private fun CompactMetric(metric: CoreMetric) {
+    val description = stringResource(R.string.label_value, metric.label, metric.exactValue)
     Row(
         Modifier.testTag(metric.tag).then(
-            if (metric.hasTokens) Modifier.clearAndSetSemantics { contentDescription = "${metric.label}：${metric.exactValue}" }
+            if (metric.hasTokens) Modifier.clearAndSetSemantics { contentDescription = description }
             else Modifier.semantics(mergeDescendants = true) {},
         ),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -361,9 +363,9 @@ private fun ModelPresentationDetailPreview() {
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ModelInfoBadge("推理")
-                    ModelInfoBadge("工具调用")
-                    ModelInfoBadge("结构化输出")
+                    ModelInfoBadge(stringResource(R.string.detail_reasoning))
+                    ModelInfoBadge(stringResource(R.string.detail_tool_call))
+                    ModelInfoBadge(stringResource(R.string.detail_structured_output))
                 }
                 Surface(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp),

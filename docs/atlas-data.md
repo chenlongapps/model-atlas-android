@@ -2,7 +2,7 @@
 
 ## 当前实现
 
-模型、评测成绩／定义和中文来自 [ModelAtlas Data](https://github.com/chenlongapps/model-atlas-data)，基址为 `https://chenlongapps.github.io/model-atlas-data/`。服务商和价格见[Models.dev 契约](data-source.md)，不回退旧模型端点。
+模型、评测成绩／定义和本地化资料来自 [ModelAtlas Data](https://github.com/chenlongapps/model-atlas-data)，基址为 `https://chenlongapps.github.io/model-atlas-data/`。服务商和价格见[Models.dev 契约](data-source.md)，不回退旧模型端点。
 
 | 文件 | 结构与用途 |
 | --- | --- |
@@ -40,7 +40,7 @@
 - 成绩 `name`、`metric` 必须与定义精确匹配；定义 `version = unspecified` 时不校验成绩版本，接受缺失、`unspecified` 及其他明确版本。其他定义仍要求成绩显式版本匹配定义版本或声明的 `compatible_versions`，缺失版本不是默认版本。全部候选中只有唯一匹配才关联定义，宽松定义与明确版本定义同时命中也视为歧义；歧义／未匹配使用隔离的 `unmapped:<摘要>` 身份并保留原始名称，不套用定义单位、方向和描述。放宽版本不是对原始数据集或配置可比性的核验，成绩原始版本不改写。
 - 保留分数、来源、日期、版本、`variant`、`dataset`、`harness`；`effort` 原样映射 `reasoningEffort`，不限制枚举、不从 variant 解析或推断工具状态／来源类型。不补造 cost、单位、执行条件和可比性。
 - `score` 接受有限数字或非空文本（如 `899 ± 18`）。数字存 `score`，文本存 `scoreText` 且数值列为 null；文本原样显示，不提取中心值、填零或换算。Debug 至少保留一种原值，禁止非有限数值。
-- 模型原文保存在 `description`，中文独立保存于 `descriptionZhCn`；定义同样保留双份描述。详情优先非空白中文、缺失回退原文，不新增语言设置，不翻译名称、ID、成绩条件等原始字段。
+- 模型原文保存在 `description`，中文独立保存于 `descriptionZhCn`；定义同样保留双份描述。详情、单条评测与全榜简介在渲染时按界面语言选择。简体中文优先非空白中文，英文优先原文，缺项时使用另一份已有描述。界面语言由 Android 资源匹配决定。名称、ID 和评测条件保留原文。
 
 ## 许可与随包维护
 

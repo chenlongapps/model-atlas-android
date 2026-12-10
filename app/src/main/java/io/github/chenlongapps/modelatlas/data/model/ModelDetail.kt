@@ -37,6 +37,7 @@ data class ModelDetailMetadata(
     val outputLimitTokens: Long? = null,
     val inputModalities: List<String>? = null,
     val outputModalities: List<String>? = null,
+    val descriptionZhCn: String? = null,
 )
 
 data class ModelWeight(val url: String, val label: String?, val quantization: String?, val format: String?)
@@ -62,6 +63,7 @@ data class ModelBenchmark(
     val scoreText: String? = null,
     val benchmarkId: String? = null,
     val benchmarkDefinitionVersion: String? = null,
+    val descriptionZhCn: String? = null,
 )
 
 data class ModelDetailProvider(

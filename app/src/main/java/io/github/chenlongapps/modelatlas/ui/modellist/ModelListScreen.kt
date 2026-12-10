@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -427,7 +428,7 @@ private fun CatalogHeader(uiState: ModelListUiState, skeletonProgress: State<Flo
         if (uiState.error == null && uiState.query.isActive && (!uiState.isLoading || skeletonProgress != null)) {
             val visibleCount = remember(uiState.models, uiState.query) { uiState.visibleModels.size }
             Text(
-                text = stringResource(R.string.model_query_count, visibleCount, uiState.models.size),
+                text = pluralStringResource(R.plurals.model_query_count, uiState.models.size, visibleCount, uiState.models.size),
                 modifier = Modifier.modelSkeletonPlaceholder(skeletonProgress, RoundedCornerShape(4.dp)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

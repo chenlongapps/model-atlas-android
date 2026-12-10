@@ -15,6 +15,7 @@ data class BenchmarkBoard(
     val maxScore: Double?,
     val rankings: List<BenchmarkBoardEntry> = emptyList(),
     val popularity: Double? = null,
+    val descriptionZhCn: String? = null,
 )
 
 data class BenchmarkBoardEntry(

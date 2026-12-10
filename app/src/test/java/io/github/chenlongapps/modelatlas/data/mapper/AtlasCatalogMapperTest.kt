@@ -134,13 +134,17 @@ class AtlasCatalogMapperTest {
         assertNull(score.sourceType)
         val record = ModelDetailRecord(model, emptyList(), listOf(ModelBenchmarkRecord(score, definition)))
         val detail = record.toModelDetail()!!
-        assertEquals("中文模型说明", detail.metadata.description)
-        assertEquals("中文评测说明", detail.benchmarks!!.single().description)
+        assertEquals("Original", detail.metadata.description)
+        assertEquals("中文模型说明", detail.metadata.descriptionZhCn)
+        assertEquals("Benchmark original", detail.benchmarks!!.single().description)
+        assertEquals("中文评测说明", detail.benchmarks.single().descriptionZhCn)
         val fallback = record.copy(model = model.copy(descriptionZhCn = " "), scores = listOf(
             ModelBenchmarkRecord(score, definition.copy(descriptionZhCn = null)),
         )).toModelDetail()!!
         assertEquals("Original", fallback.metadata.description)
         assertEquals("Benchmark original", fallback.benchmarks!!.single().description)
+        assertNull(fallback.metadata.descriptionZhCn)
+        assertNull(fallback.benchmarks.single().descriptionZhCn)
     }
 
     @Test fun missingVersionUnknownMetricAndAmbiguousDefinitionsDoNotBorrowMetadata() = runTest {

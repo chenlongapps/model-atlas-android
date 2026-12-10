@@ -48,7 +48,8 @@ internal fun ModelServiceCard(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(providerName, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     val serviceIdLabel = stringResource(R.string.detail_offering_id)
-                    Text(offering.id, Modifier.semantics { contentDescription = "$serviceIdLabel：${offering.id}" },
+                    val description = stringResource(R.string.label_value, serviceIdLabel, offering.id)
+                    Text(offering.id, Modifier.semantics { contentDescription = description },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
