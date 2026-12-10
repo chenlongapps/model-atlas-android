@@ -101,6 +101,7 @@ import io.github.chenlongapps.modelatlas.ui.model.ModelDetailContainer
 import io.github.chenlongapps.modelatlas.ui.model.ModelDetailTransitionController
 import io.github.chenlongapps.modelatlas.ui.model.ModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelTransitionDurationMillis
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import io.github.chenlongapps.modelatlas.ui.transition.rememberRetainedPageVisibility
 import io.github.chenlongapps.modelatlas.ui.transition.RetainedPageTransitionController
 import io.github.chenlongapps.modelatlas.ui.transition.SharedPageTransitionDurationMillis
@@ -304,7 +305,9 @@ internal fun ModelAtlasScaffold(
         canReturnFromComposer = { chatUiState.value.canReturnFromComposer },
         sampleNavigationBackdrop = { sampleNavigationBackdrop },
         revealAnchor = { actionAnchor },
-        chatContent = { visible, onBack, onOpenModel -> chatContent(chatBarHeight.dp + 32.dp, visible, onBack, onOpenModel) },
+        chatContent = { visible, onBack, onOpenModel ->
+            chatContent(chatBarHeight.dp + Spacing.FloatingBarClearance, visible, onBack, onOpenModel)
+        },
         modelDetailContent = assistantDetailContent,
         mainContent = { isActive ->
             MainAtlasScaffold(
@@ -312,7 +315,7 @@ internal fun ModelAtlasScaffold(
                 pagerState = pagerState,
                 navigationItems = navigationItems,
                 modelListState = modelListState,
-                bottomOverlayPadding = navigationHeight.dp + 32.dp,
+                bottomOverlayPadding = navigationHeight.dp + Spacing.FloatingBarClearance,
                 onNavigationHiddenChange = { navigationHiddenByMain = it },
                 detailContent = detailContent,
                 debugContent = debugContent,
@@ -356,7 +359,7 @@ internal fun ModelAtlasScaffold(
                         if (chatOnStack || retainClosingImeInsets) Modifier.windowInsetsPadding(
                             ime.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                         ) else Modifier,
-                    ).padding(16.dp)
+                    ).padding(Spacing.PageGutter)
                         .widthIn(max = 400.dp)
                         .fillMaxWidth(),
                 ) {

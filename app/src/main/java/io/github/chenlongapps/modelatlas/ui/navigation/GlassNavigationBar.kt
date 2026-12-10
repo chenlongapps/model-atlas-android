@@ -61,10 +61,11 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlin.math.roundToInt
 
-internal val NavigationMinTouchTarget = 48.dp
-internal val NavigationCapsuleInset = 4.dp
+internal val NavigationCapsuleInset = Spacing.ExtraSmall
 
 internal data class GlassNavigationItem(
     @param:StringRes val label: Int,
@@ -124,7 +125,7 @@ internal fun NavigationCapsuleContent(
         }
         val labelPadding = minOf(
             preferredLabelPadding,
-            ((with(density) { tabs.itemWidth.toDp() } - NavigationMinTouchTarget) / 2).coerceAtLeast(0.dp),
+            ((with(density) { tabs.itemWidth.toDp() } - Dimensions.MinTouchTarget) / 2).coerceAtLeast(0.dp),
         )
         val selected = pagerState.currentPage
         val indicator: @Composable () -> Unit = {
@@ -241,10 +242,10 @@ internal fun NavigationItemContent(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(Spacing.TextGap, Alignment.CenterVertically),
     ) {
         // 高度受限时优先分配给可换行的标签。
-        icon(Modifier.weight(1f, fill = false).size(24.dp))
+        icon(Modifier.weight(1f, fill = false).size(Dimensions.Icon))
         Text(
             label,
             modifier = Modifier.fillMaxWidth(),

@@ -89,7 +89,9 @@ import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.supportsReasoningEffort
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 @Composable
@@ -170,29 +172,29 @@ internal fun ChatConfigSheet(
         }
         val showForm = !loading && !loadFailed
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.SheetGutter)
                 .padding(bottom = if (showForm) 0.dp else 12.dp).testTag("chat-config-sheet"),
         ) {
             // ModalBottomSheet 已处理 IME 和安全区；标题可随表单滚动，为短视口腾出空间。
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(top = Spacing.Small),
+                verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.chat_config_title), style = MaterialTheme.typography.headlineSmall,
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
-                    IconButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.size(Dimensions.MinTouchTarget)) {
                         Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close))
                     }
                 }
                 when {
                     loading -> Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                     ) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(Modifier.size(Dimensions.SmallProgressIndicator), strokeWidth = 2.dp)
                         Text(
                             stringResource(R.string.chat_config_loading),
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -205,12 +207,12 @@ internal fun ChatConfigSheet(
                             TextButton(
                                 onClick = onReload,
                                 enabled = !busy,
-                                modifier = Modifier.heightIn(min = 48.dp),
+                                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget),
                             ) { Text(stringResource(R.string.chat_config_reload)) }
                             TextButton(
                                 onClick = { hideKeyboard(); onRequestClear() },
                                 enabled = !busy,
-                                modifier = Modifier.heightIn(min = 48.dp),
+                                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget),
                             ) { Text(stringResource(R.string.chat_config_reconfigure)) }
                         }
                     }
@@ -236,13 +238,13 @@ internal fun ChatConfigSheet(
                             label = { Text(stringResource(R.string.chat_base_url)) },
                             isError = urlInvalid,
                             supportingText = if (urlInvalid || showUrlHelp) ({
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                                     if (urlInvalid) Text(stringResource(R.string.chat_base_url_invalid))
                                     if (showUrlHelp) ConfigSupportingText(R.string.chat_base_url_hint)
                                 }
                             }) else null,
                             trailingIcon = {
-                                IconButton(onClick = { showUrlHelp = !showUrlHelp }, enabled = !busy, modifier = Modifier.size(48.dp)) {
+                                IconButton(onClick = { showUrlHelp = !showUrlHelp }, enabled = !busy, modifier = Modifier.size(Dimensions.MinTouchTarget)) {
                                     Icon(
                                         painterResource(R.drawable.ic_info),
                                         stringResource(if (showUrlHelp) R.string.chat_base_url_help_hide else R.string.chat_base_url_help_show),
@@ -263,7 +265,7 @@ internal fun ChatConfigSheet(
                             isError = keyInvalid,
                             supportingText = if (keyInvalid) ({ Text(stringResource(R.string.chat_api_key_invalid)) }) else null,
                             trailingIcon = {
-                                IconButton(onClick = { keyVisible = !keyVisible }, enabled = !busy, modifier = Modifier.size(48.dp)) {
+                                IconButton(onClick = { keyVisible = !keyVisible }, enabled = !busy, modifier = Modifier.size(Dimensions.MinTouchTarget)) {
                                     Icon(
                                         painterResource(if (keyVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                                         stringResource(if (keyVisible) R.string.chat_api_key_hide else R.string.chat_api_key_show),
@@ -313,7 +315,7 @@ internal fun ChatConfigSheet(
                         submitCount++
                     },
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).heightIn(min = 48.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.Small, bottom = Spacing.Medium).heightIn(min = Dimensions.MinTouchTarget)
                         .testTag("chat-config-apply"),
                 ) {
                     Text(stringResource(when {
@@ -337,7 +339,7 @@ internal fun ChatConfigSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!isBusy) onDismiss() },
         sheetState = sheetState,
-        sheetMaxWidth = 560.dp,
+        sheetMaxWidth = Dimensions.PanelMaxWidth,
         containerColor = MaterialTheme.colorScheme.surface,
         sheetGesturesEnabled = !busy,
         dragHandle = null,
@@ -381,10 +383,10 @@ private fun ChatConfigSwitch(
     onChange: (Boolean) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        Modifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .testTag(tag),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(label), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -403,7 +405,7 @@ private fun <T : Enum<*>?> ConfigChoices(
     label: (T) -> Int,
     onChange: (T) -> Unit,
 ) {
-    Column(Modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
         Text(
             stringResource(title),
             modifier = Modifier.semantics { heading() },
@@ -411,8 +413,8 @@ private fun <T : Enum<*>?> ConfigChoices(
         )
         FlowRow(
             modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
+            verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
         ) {
             options.forEach { option ->
                 key(option) {
@@ -452,8 +454,8 @@ private fun ConfigChoice(
         modifier.clip(CircleShape)
             .background(containerColor)
             .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .defaultMinSize(minWidth = Dimensions.MinTouchTarget, minHeight = Dimensions.MinTouchTarget)
+            .padding(horizontal = Spacing.Medium, vertical = Spacing.Small),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = labelColor, style = MaterialTheme.typography.labelLarge)

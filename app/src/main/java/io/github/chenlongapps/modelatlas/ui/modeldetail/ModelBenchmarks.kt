@@ -31,6 +31,7 @@ import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal fun LazyListScope.benchmarkItems(model: ModelDetail) {
     val benchmarks = model.benchmarks
@@ -44,7 +45,7 @@ internal fun LazyListScope.benchmarkItems(model: ModelDetail) {
         val isTestNotice = message == R.string.detail_benchmark_test_notice
         Text(
             stringResource(message),
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.ExtraLarge),
             style = if (isTestNotice) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
             color = if (isTestNotice) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -57,9 +58,9 @@ internal fun LazyListScope.benchmarkItems(model: ModelDetail) {
 
 @Composable
 internal fun ModelBenchmarkCard(benchmark: ModelBenchmark, modifier: Modifier = Modifier) {
-    Surface(modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.large,
+    Surface(modifier.fillMaxWidth().padding(horizontal = Spacing.PageGutter), shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             BenchmarkHeader(benchmark)
             BenchmarkConditions(benchmark)
             localizedAtlasDescription(benchmark.description, benchmark.descriptionZhCn)?.let {
@@ -87,7 +88,7 @@ private fun BenchmarkHeader(benchmark: ModelBenchmark) {
     val nameWidth = with(density) { measurer.measure(name, nameStyle, softWrap = false).size.width.toDp() }
         .coerceAtMost(120.dp * density.fontScale)
     val identity: @Composable (Modifier) -> Unit = { modifier ->
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalAlignment = Alignment.CenterVertically) {
             BenchmarkLogo(benchmark.benchmarkId)
             Text(name, Modifier.weight(1f).semantics { heading() }, style = nameStyle)
         }
@@ -105,14 +106,14 @@ private fun BenchmarkHeader(benchmark: ModelBenchmark) {
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= benchmarkLogoWidth(benchmark.benchmarkId) + 12.dp + nameWidth + 16.dp + scoreWidth) {
-            Row(Modifier.fillMaxWidth().testTag("benchmark-header:inline"), horizontalArrangement = Arrangement.spacedBy(16.dp),
+        if (maxWidth >= benchmarkLogoWidth(benchmark.benchmarkId) + Spacing.RelatedGroupGap + nameWidth + Spacing.SectionGap + scoreWidth) {
+            Row(Modifier.fillMaxWidth().testTag("benchmark-header:inline"), horizontalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                 verticalAlignment = Alignment.CenterVertically) {
                 identity(Modifier.weight(1f))
                 value(Modifier.width(scoreWidth))
             }
         } else {
-            Column(Modifier.fillMaxWidth().testTag("benchmark-header:stacked"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().testTag("benchmark-header:stacked"), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
                 identity(Modifier.fillMaxWidth())
                 value(Modifier.fillMaxWidth())
             }
@@ -130,7 +131,7 @@ private fun BenchmarkConditions(benchmark: ModelBenchmark) {
             stringResource(if (it) R.string.detail_benchmark_tools_enabled else R.string.detail_benchmark_tools_disabled) },
     )
     if (conditions.isNotEmpty()) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             conditions.forEach { (label, value) ->
                 val description = stringResource(R.string.label_value, label, value)
@@ -148,7 +149,7 @@ private fun BenchmarkConditions(benchmark: ModelBenchmark) {
 @Composable
 private fun ModelBenchmarkPreview() {
     ModelAtlasTheme(dynamicColor = false) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap)) {
             ModelBenchmarkCard(ModelBenchmark("GDPval-AA", null, version = "2.1", reasoningEffort = "Adaptive/Max",
                 variant = "without tools", description = "虚构预览：衡量专业知识工作中的任务表现。", scoreText = "899 ± 18",
                 benchmarkId = "gdpval-aa-v2.1", unit = "Elo points"))

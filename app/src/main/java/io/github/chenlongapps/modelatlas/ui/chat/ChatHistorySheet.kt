@@ -76,7 +76,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -86,6 +85,8 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.history.ChatSessionSummary
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -201,7 +202,7 @@ internal fun ChatHistorySheet(
             BottomSheetScaffold(
                 scaffoldState = rememberBottomSheetScaffoldState(sheet),
                 sheetPeekHeight = peekHeight,
-                sheetMaxWidth = 560.dp,
+                sheetMaxWidth = Dimensions.PanelMaxWidth,
                 sheetDragHandle = null,
                 sheetSwipeEnabled = !closing,
                 sheetContainerColor = MaterialTheme.colorScheme.surface,
@@ -226,13 +227,13 @@ internal fun ChatHistorySheet(
                     ) {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize().testTag("chat-history-list"),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                            contentPadding = PaddingValues(start = Spacing.SheetGutter, end = Spacing.SheetGutter, bottom = Spacing.Medium),
                         ) {
                             item(key = "handle") {
                                 val isExpanded = sheet.currentValue == SheetValue.Expanded
                                 val label = if (isExpanded) dismiss else stringResource(R.string.chat_history_expand)
                                 Box(
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget)
                                         .clickable(enabled = !closing, role = Role.Button) {
                                             if (isExpanded) beginClosing(null)
                                             else scope.launch { sheet.expand() }
@@ -248,7 +249,7 @@ internal fun ChatHistorySheet(
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                                 ) {
                                     Text(
                                         title,
@@ -268,7 +269,7 @@ internal fun ChatHistorySheet(
                                 OutlinedTextField(
                                     value = query,
                                     onValueChange = { query = it },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp)
+                                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.ExtraSmall, bottom = Spacing.Medium)
                                         .testTag("chat-history-search"),
                                     label = { Text(stringResource(R.string.chat_history_search)) },
                                     leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
@@ -282,7 +283,7 @@ internal fun ChatHistorySheet(
                                 )
                             }
                             if (uiState.historyError) item(key = "error") {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                                     Text(
                                         stringResource(R.string.chat_history_error), Modifier.weight(1f),
                                         color = MaterialTheme.colorScheme.error,
@@ -292,14 +293,14 @@ internal fun ChatHistorySheet(
                             }
                             when {
                                 uiState.historyLoading && groups.isEmpty() -> item(key = "loading") {
-                                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.fillMaxWidth().padding(Spacing.Large), contentAlignment = Alignment.Center) {
                                         CircularProgressIndicator()
                                     }
                                 }
                                 !uiState.historyError && groups.isEmpty() -> item(key = "empty") {
                                     Text(
                                         stringResource(if (query.isBlank()) R.string.chat_history_empty else R.string.chat_history_no_matches),
-                                        Modifier.padding(vertical = 12.dp),
+                                        Modifier.padding(vertical = Spacing.Medium),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -309,7 +310,7 @@ internal fun ChatHistorySheet(
                                 item(key = group.name, contentType = "history-group") {
                                     Text(
                                         stringResource(group.label),
-                                        Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+                                        Modifier.padding(start = Spacing.Medium, top = Spacing.Medium, bottom = Spacing.ExtraSmall).semantics { heading() },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -400,7 +401,7 @@ private fun ChatHistoryRow(
     Box {
         Box(
             Modifier.fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = Dimensions.MinTouchTarget)
                 .clip(MaterialTheme.shapes.medium)
                 .background(if (selected) colors.secondaryContainer else Color.Transparent)
                 .combinedClickable(
@@ -412,7 +413,7 @@ private fun ChatHistoryRow(
                 )
                 .semantics { this.selected = selected }
                 .testTag("chat-history-session-${session.id}")
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = Spacing.Medium, vertical = Spacing.Medium),
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(

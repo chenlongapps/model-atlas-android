@@ -37,12 +37,13 @@ import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.ui.benchmark.labChartColor
 import io.github.chenlongapps.modelatlas.ui.modeldetail.BenchmarkLogo
 import io.github.chenlongapps.modelatlas.ui.modeldetail.formatBenchmarkScore
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal fun LazyListScope.compareBenchmarkItems(
     groups: List<CompareBenchmarkGroup>, names: List<String>, labs: List<String?>, onInfo: () -> Unit,
 ) {
     item("benchmark-heading", contentType = "title") {
-        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(horizontal = Spacing.ExtraSmall), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
             CompareInfoHeading(R.string.compare_benchmarks, R.string.benchmark_show_description,
                 onInfo.takeIf { groups.any { it.referenceOnly } })
             if (groups.isEmpty()) CompareNote(stringResource(R.string.compare_no_comparable_scores))
@@ -59,7 +60,7 @@ internal fun LazyListScope.compareBenchmarkItems(
             }.joinToString(" · ")
             val chart = compareBenchmarkChart(group)
             BenchmarkCard(Modifier.testTag(key.itemKey)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                     BenchmarkLogo(key.id)
                     Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                 }
@@ -79,7 +80,7 @@ internal fun CompareBenchmarkInfo(groups: List<CompareBenchmarkGroup>, names: Li
     CompareInfoDialog(R.string.compare_benchmark_info, onDismiss) {
         Text(stringResource(R.string.compare_benchmark_reference_notice))
         references.forEach { group ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                 val title = if (nameCounts.getValue(group.name.lowercase()) > 1) {
                     "${group.name} · ${group.key.metric}"
                 } else group.name
@@ -100,7 +101,7 @@ internal fun CompareBenchmarkInfo(groups: List<CompareBenchmarkGroup>, names: Li
 @Composable
 private fun BenchmarkCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+        Column(Modifier.padding(Spacing.CompactCardPadding), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
     }
 }
 
@@ -117,10 +118,10 @@ private fun BenchmarkScore(
     val description = listOf(name, title, stringResource(R.string.label_value, scoreLabel, score))
         .joinToString(stringResource(R.string.spoken_separator))
     Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val textWidth = measurer.measure(name, nameStyle).size.width + measurer.measure(score, scoreStyle).size.width
-            if (textWidth + with(LocalDensity.current) { 12.dp.roundToPx() } <= constraints.maxWidth) {
+            if (textWidth + with(LocalDensity.current) { Spacing.RelatedGroupGap.roundToPx() } <= constraints.maxWidth) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(name, style = nameStyle)

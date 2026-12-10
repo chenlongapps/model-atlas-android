@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -66,7 +66,9 @@ import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.data.model.toModalityCategory
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
 internal fun ModelCatalogControls(
@@ -85,10 +87,10 @@ internal fun ModelCatalogControls(
         pluralStringResource(R.plurals.model_filter_applied_count, filterCount, filterCount)
     } else null
     val labModelCounts = remember(models) { countModelsByLab(models) }
-    Column(modifier = Modifier.testTag("catalog-query"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = Modifier.testTag("catalog-query"), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextField(
@@ -115,13 +117,13 @@ internal fun ModelCatalogControls(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("model-search")
+                modifier = Modifier.weight(1f).heightIn(min = Dimensions.ControlMinHeight).testTag("model-search")
                     .modelSkeletonPlaceholder(skeletonProgress, CircleShape)
                     .semantics { contentDescription = searchLabel },
             )
             FilledTonalIconButton(
                 enabled = enabled,
-                modifier = Modifier.size(56.dp).testTag("model-filter")
+                modifier = Modifier.size(Dimensions.ControlMinHeight).testTag("model-filter")
                     .modelSkeletonPlaceholder(skeletonProgress, CircleShape)
                     .semantics { filterState?.let { stateDescription = it } },
                 onClick = {
@@ -138,7 +140,7 @@ internal fun ModelCatalogControls(
             }
         }
         if (filterCount > 0) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                 activeFilters(query, labModelCounts).forEach { filter ->
                     InputChip(
                         selected = true,
@@ -146,7 +148,7 @@ internal fun ModelCatalogControls(
                         onClick = { onQueryChange(filter.withoutFilter) },
                         label = { Text(filter.label) },
                         trailingIcon = {
-                            Icon(painterResource(R.drawable.ic_close), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(painterResource(R.drawable.ic_close), contentDescription = null, modifier = Modifier.size(Dimensions.CompactIcon))
                         },
                         shape = CircleShape,
                         colors = InputChipDefaults.inputChipColors(
@@ -222,7 +224,8 @@ internal fun ModelFilterSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        sheetMaxWidth = Dimensions.PanelMaxWidth,
+        shape = filterSheetShape(),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         ModelFilterSheetContent(
@@ -269,7 +272,7 @@ private fun ModelFilterSheetContent(
     val matchCount = remember(models, previewQuery) { filterModels(models, previewQuery).size }
     Column(
         modifier = modifier.fillMaxWidth()
-            .padding(horizontal = 20.dp).testTag("model-filter-sheet"),
+            .padding(horizontal = Spacing.SheetGutter).testTag("model-filter-sheet"),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -282,11 +285,11 @@ private fun ModelFilterSheetContent(
             pluralStringResource(R.plurals.model_filter_preview_count, models.size, matchCount, models.size),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 16.dp).testTag("filter-result-count"),
+            modifier = Modifier.padding(bottom = Spacing.Large).testTag("filter-result-count"),
         )
         Column(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.DoubleExtraLarge),
         ) {
             FilterSection(
                 title = stringResource(R.string.model_filter_labs),
@@ -322,23 +325,23 @@ private fun ModelFilterSheetContent(
                 stringResource(R.string.model_filter_rules),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(bottom = Spacing.Small),
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp).height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.Large, bottom = Spacing.Large).height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
         ) {
             OutlinedButton(
                 onClick = { onDraftChange(draft.resetFilters()) },
-                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp).testTag("filter-reset"),
+                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = Dimensions.ControlMinHeight).testTag("filter-reset"),
             ) { Text(stringResource(R.string.model_filter_reset)) }
             Button(
                 onClick = {
                     onQueryChange(previewQuery)
                     onDismiss()
                 },
-                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp).testTag("filter-apply"),
+                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = Dimensions.ControlMinHeight).testTag("filter-apply"),
             ) { Text(stringResource(R.string.model_filter_apply)) }
         }
     }
@@ -346,7 +349,7 @@ private fun ModelFilterSheetContent(
 
 @Composable
 private fun FilterSection(title: String, action: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title, style = MaterialTheme.typography.titleMedium,
@@ -354,7 +357,7 @@ private fun FilterSection(title: String, action: (@Composable () -> Unit)? = nul
             )
             action?.invoke()
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) { content() }
     }
 }
 
@@ -371,7 +374,7 @@ private fun FilterOption(
         selected = selected,
         onClick = onClick,
         label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
-        leadingIcon = icon?.let { { Icon(painterResource(it), null, modifier = Modifier.size(18.dp)) } },
+        leadingIcon = icon?.let { { Icon(painterResource(it), null, modifier = Modifier.size(Dimensions.SmallIcon)) } },
         shape = CircleShape,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = colors.surfaceContainerLow,
@@ -420,7 +423,7 @@ private fun Set<String>.toggle(value: String): Set<String> = if (value in this) 
 private fun ModelCatalogControlsPreview() {
     ModelAtlasTheme {
         Surface {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(Spacing.Large)) {
                 var query by remember { mutableStateOf(ModelListQuery()) }
                 ModelCatalogControls(query = query, models = emptyList(), onQueryChange = { query = it }, onShowFilters = {})
             }
@@ -435,7 +438,7 @@ private fun ModelCatalogControlsPreview() {
 private fun ModelCatalogActiveFiltersPreview() {
     ModelAtlasTheme {
         Surface {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(Spacing.Large)) {
                 var query by remember { mutableStateOf(filterPreviewQuery()) }
                 ModelCatalogControls(query = query, models = emptyList(), onQueryChange = { query = it }, onShowFilters = {})
             }
@@ -451,7 +454,7 @@ private fun ModelFilterSheetPreview() {
     var draft by remember { mutableStateOf(filterPreviewQuery()) }
     var labsExpanded by remember { mutableStateOf(false) }
     ModelAtlasTheme {
-        Surface(shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) {
+        Surface(shape = filterSheetShape()) {
             ModelFilterSheetContent(
                 models = listOf(
                     ModelSummary(
@@ -479,6 +482,12 @@ private fun ModelFilterSheetPreview() {
         }
     }
 }
+
+@Composable
+private fun filterSheetShape() = MaterialTheme.shapes.extraLarge.copy(
+    bottomStart = CornerSize(0.dp),
+    bottomEnd = CornerSize(0.dp),
+)
 
 private fun filterPreviewQuery() = ModelListQuery(
     search = "Atlas",

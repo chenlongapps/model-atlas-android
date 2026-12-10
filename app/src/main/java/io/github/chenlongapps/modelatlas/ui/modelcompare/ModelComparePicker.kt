@@ -45,6 +45,8 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
 import io.github.chenlongapps.modelatlas.ui.modellist.LabLogo
 import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,10 +66,11 @@ internal fun ModelComparePicker(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = Dimensions.PanelMaxWidth,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f).padding(horizontal = 20.dp).testTag("compare-picker"),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f).padding(horizontal = Spacing.SheetGutter).testTag("compare-picker"),
+            verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap)) {
             Text(stringResource(R.string.compare_picker_title), style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.semantics { heading() })
             TextField(
@@ -75,7 +78,7 @@ internal fun ModelComparePicker(
                 modifier = Modifier.fillMaxWidth().testTag("compare-search"),
                 label = { Text(stringResource(R.string.model_search_label)) },
                 placeholder = { Text(stringResource(R.string.model_search_hint)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(24.dp)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(Dimensions.Icon)) },
                 trailingIcon = { if (search.isNotEmpty()) IconButton(onClick = { search = "" }) {
                     Icon(painterResource(R.drawable.ic_close), stringResource(R.string.model_search_clear))
                 } },
@@ -90,7 +93,7 @@ internal fun ModelComparePicker(
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             )
             LazyColumn(Modifier.weight(1f).testTag("compare-picker-list"),
-                contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                contentPadding = PaddingValues(bottom = Spacing.SubpageBottom), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                 when {
                     state.catalogStatus == CompareReadStatus.LOADING -> if (showLoading) item {
                         CompareMessage(stringResource(R.string.compare_loading), loading = true)
@@ -107,10 +110,10 @@ internal fun ModelComparePicker(
                             modifier = Modifier.fillMaxWidth().testTag("compare-option:${model.id}"),
                             shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow,
                         ) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(Modifier.padding(Spacing.CompactCardPadding), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
                                 LabLogo(model.lab, size = 40.dp)
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                                     Text(model.name, style = MaterialTheme.typography.titleMedium)
                                     Text(model.lab?.let(::labDisplayName) ?: stringResource(R.string.no_data),
                                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
@@ -123,7 +126,7 @@ internal fun ModelComparePicker(
             }
             if (selectedName != null) {
                 val removeDescription = stringResource(R.string.compare_remove, selectedName)
-                TextButton(onClick = onRemove, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                TextButton(onClick = onRemove, modifier = Modifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget)
                     .testTag("compare-remove").semantics { contentDescription = removeDescription }) {
                     Text(stringResource(R.string.compare_remove_button), color = MaterialTheme.colorScheme.error)
                 }

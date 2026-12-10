@@ -42,10 +42,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import java.util.Locale
 
 internal enum class AppLanguage(val tag: String, @param:StringRes val label: Int) {
@@ -102,8 +104,8 @@ internal fun LanguageScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
@@ -116,13 +118,13 @@ internal fun LanguageScreen(
                 )
             }
             Surface(
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                modifier = Modifier.padding(horizontal = Spacing.PageGutter).fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 LazyColumn(
                     modifier = Modifier.selectableGroup(),
-                    contentPadding = PaddingValues(vertical = 8.dp),
+                    contentPadding = PaddingValues(vertical = Spacing.Small),
                 ) {
                     items(AppLanguage.entries, key = { it.name }) { language ->
                         val isSelected = language == selected
@@ -130,9 +132,9 @@ internal fun LanguageScreen(
                             modifier = Modifier.fillMaxWidth()
                                 .testTag("language-option-${language.name}")
                                 .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(language) })
-                                .heightIn(min = 56.dp)
-                                .padding(horizontal = 20.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                .heightIn(min = Dimensions.ControlMinHeight)
+                                .padding(horizontal = Spacing.RoomyCardPadding, vertical = Spacing.Small),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected = isSelected, onClick = null)

@@ -90,7 +90,7 @@ class ModelCardSkeletonTest {
             }
         }
         val before = controlTags.map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot() }
-        val firstCardTop = compose.onNodeWithTag("model-skeleton:0").getUnclippedBoundsInRoot().top
+        val firstSkeleton = compose.onNodeWithTag("model-skeleton:0").getUnclippedBoundsInRoot()
         compose.runOnIdle {
             state.value = state.value.copy(
                 models = listOf(ModelSummary("lab/loaded", "已加载模型", openWeights = true)),
@@ -114,7 +114,10 @@ class ModelCardSkeletonTest {
                 assertEquals("$tag must not move or resize", before[index], after)
             }
         }
-        assertEquals(firstCardTop, compose.onNodeWithTag("model:lab/loaded").getUnclippedBoundsInRoot().top)
+        val firstCard = compose.onNodeWithTag("model:lab/loaded").getUnclippedBoundsInRoot()
+        assertEquals(firstSkeleton.top, firstCard.top)
+        assertEquals(firstSkeleton.left, firstCard.left)
+        assertEquals(firstSkeleton.right, firstCard.right)
         compose.onNodeWithTag("model-search").performTextReplacement("已加载")
         compose.runOnIdle { assertEquals("已加载", state.value.query.search) }
         compose.onNodeWithTag("model-filter").assertHasClickAction().performClick()

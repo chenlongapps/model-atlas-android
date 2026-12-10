@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -48,7 +50,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.components.BrandLogoShape
-import io.github.chenlongapps.modelatlas.ui.components.BrandLogoSize
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 private val SkeletonTextShape = RoundedCornerShape(4.dp)
 
@@ -86,7 +90,9 @@ internal fun ModelCardSkeleton(
     val loadingLabel = stringResource(R.string.model_list_loading)
     val density = LocalDensity.current
     val titleHeight = with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
-    val labelHeight = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+    val labHeight = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
+    val metricHeight = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+        .coerceAtLeast(Dimensions.CompactIcon)
     Card(
         modifier = modifier.fillMaxWidth().testTag("model-skeleton:$index")
             .clearAndSetSemantics {
@@ -101,40 +107,63 @@ internal fun ModelCardSkeleton(
         colors = CardDefaults.cardColors(containerColor = colors.surface),
     ) {
         Column(
-            modifier = Modifier.padding(ModelCardContentPadding),
-            verticalArrangement = Arrangement.spacedBy(ModelCardSectionSpacing),
+            modifier = Modifier.padding(Layout.CatalogCardPadding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SkeletonBlock(shimmerProgress, Modifier.size(BrandLogoSize), shape = BrandLogoShape)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
+                SkeletonBlock(shimmerProgress, Modifier.size(Dimensions.BrandLogo), shape = BrandLogoShape)
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
                 ) {
                     SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.9f).height(titleHeight))
-                    SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.65f).height(labelHeight))
+                    SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.65f).height(labHeight))
                 }
             }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+                verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
             ) {
                 listOf(88.dp, 64.dp, 56.dp).forEach { width ->
-                    SkeletonBlock(shimmerProgress, Modifier.width(width).height(labelHeight))
+                    SkeletonBlock(shimmerProgress, Modifier.width(width).height(metricHeight))
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(4) {
-                    SkeletonBlock(shimmerProgress, Modifier.size(28.dp), shape = MaterialTheme.shapes.small)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+                verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                SkeletonModalityGroup(shimmerProgress)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SkeletonBlock(shimmerProgress, Modifier.size(Dimensions.SmallIcon))
+                    SkeletonModalityGroup(shimmerProgress)
                 }
             }
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+                verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
             ) {
                 listOf(64.dp, 64.dp, 112.dp).forEach { width ->
                     SkeletonBlock(shimmerProgress, Modifier.width(width).height(titleHeight))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonModalityGroup(shimmerProgress: State<Float>) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
+        repeat(2) {
+            Box(
+                Modifier.modelSkeletonPlaceholder(shimmerProgress, MaterialTheme.shapes.small)
+                    .padding(Layout.BadgePadding),
+            ) {
+                Spacer(Modifier.size(Dimensions.CompactIcon))
             }
         }
     }

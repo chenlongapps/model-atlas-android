@@ -44,6 +44,7 @@ import io.github.chenlongapps.modelatlas.data.model.ThemeMode
 import io.github.chenlongapps.modelatlas.testing.realAtlasModalityFixture
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -103,12 +104,12 @@ class ModelCatalogControlsTest {
             .getUnclippedBoundsInRoot()
         val firstCard = compose.onNodeWithTag("model:alpha/vision").getUnclippedBoundsInRoot()
 
-        assertEquals(16f, (search.top - header.bottom).value, 1f)
+        assertEquals(Spacing.CardGap.value, (search.top - header.bottom).value, 1f)
         assertEquals(8f, (filter.left - search.right).value, 1f)
         assertEquals(((search.top + search.bottom) / 2).value, ((filter.top + filter.bottom) / 2).value, 1f)
         assertEquals(56f, (filter.right - filter.left).value, 1f)
         assertEquals(56f, (filter.bottom - filter.top).value, 1f)
-        assertEquals(16f, (firstCard.top - search.bottom).value, 1f)
+        assertEquals(Spacing.CardGap.value, (firstCard.top - search.bottom).value, 1f)
     }
 
     @Test fun narrowRtlLargeFontKeepsSearchClearAndFilterIndependentlyUsable() {

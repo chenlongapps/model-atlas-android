@@ -11,10 +11,18 @@
 
 - **色彩**：按角色使用 `MaterialTheme.colorScheme`，让强调色服务于操作或信息层级。配对检查前景与背景的对比度，不仅靠颜色传达意义，不照截图取色。
 - **字体与层级**：用 `MaterialTheme.typography` 区分标题、正文和辅助信息。通过字号、字重与位置突出重点，不用过多强调样式。
-- **间距与容器**：沿用已有间距及对齐关系，用留白表达分组。容器只用于确实需要分隔、承载操作或浮于正文之上的内容；普通容器用 `MaterialTheme.shapes`，有明确功能或品牌用途时才用专用形状。不用叠加卡片、阴影、渐变或描边来填补层级。
+- **间距与容器**：用留白表达分组，页面、卡片和组件按[间距与尺寸](#间距与尺寸)对齐。容器只用于确实需要分隔、承载操作或浮于正文之上的内容；普通容器用 `MaterialTheme.shapes`，有明确功能或品牌用途时才用专用形状。不用叠加卡片、阴影、渐变或描边来填补层级。
 - **图标与品牌**：同义操作复用已有图标；图标入口要有可读名称。品牌 Logo 保留原色、比例和既定底座，不随主题染色。
 - **动画与反馈**：动效用于说明状态变化、操作结果或空间关系；遵循系统动画倍率和减少动态效果的设置。反馈应就地、可感知，非阻断状态不要打断阅读；禁用动画时仍能理解和完成操作。
 - **事实来源**：[`ModelAtlasTheme` / `Theme.kt`](../app/src/main/java/io/github/chenlongapps/modelatlas/ui/theme/Theme.kt) 与 Material 3 的代码定义是颜色、字型和形状 Token 的唯一依据。文档引用 Token 名称，不抄录数值。
+
+## 间距与尺寸
+
+- **网格与等级**。采用 4 dp 基础网格和 8 dp 主网格。基础间距等级在 [`Spacing.kt`](../app/src/main/java/io/github/chenlongapps/modelatlas/ui/theme/Spacing.kt) 定义。选值时先看内容关系，同类间距使用同一语义令牌。
+- **页面与容器**。正文横向边界用 `PageGutter`，主页面顶部用 `PageTop`，标题轻微内收用 `PageHeadingInset`。卡片之间用 `CardGap`，独立模块之间用 `SectionGap`；按内容密度使用 `CardPadding`、`CompactCardPadding` 或 `RoomyCardPadding`。标签与正文、相邻控件、相关小组依次使用 `TextGap`、`ComponentGap`、`RelatedGroupGap`。
+- **共用布局**。[`Layout.kt`](../app/src/main/java/io/github/chenlongapps/modelatlas/ui/theme/Layout.kt) 定义可直接复用的组合边距。目录卡片与骨架共用卡片内边距、组间距和徽标度量；骨架的占位宽度可随内容类型选取，真实内容按实际文本换行。系统安全区、IME 和悬浮栏高度按窗口与实测结果处理。
+- **尺寸与可达性**。[`Dimensions.kt`](../app/src/main/java/io/github/chenlongapps/modelatlas/ui/theme/Dimensions.kt) 管理图标、触摸区、表单和面板尺寸。视觉图标与触摸区分别选值，用最小高度给换行留出空间。布局的宽度判断和实际摆放共用间距，保留对 RTL 和字号缩放的适配。
+- **局部例外**。光学对齐、边框、玻璃材质、转场几何、图表和内容断点可以使用局部尺寸。需要说明时在组件附近记录用途；数字相同但用途不同的尺寸独立管理。
 
 ## 组件复用
 

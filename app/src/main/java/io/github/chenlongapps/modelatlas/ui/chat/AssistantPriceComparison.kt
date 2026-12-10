@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.Dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.tools.ApiPriceRow
 import io.github.chenlongapps.modelatlas.ui.modellist.formatUsdAmount
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal fun formatAssistantPrice(value: Double?): String =
     value?.takeIf(Double::isFinite)?.let { formatUsdAmount(it, minimumFractionDigits = 0) } ?: NoAssistantData
@@ -52,7 +54,7 @@ internal fun AssistantPriceComparison(rows: List<ApiPriceRow>, interactive: Bool
             val density = LocalDensity.current
             val widths = remember(constraints.maxWidth, density, measurer, typography, rows, amounts, modelLabel, inputLabel, outputLabel) {
                 with(density) {
-                    val available = constraints.maxWidth - AssistantDataIndicatorSpace.roundToPx() - 2 * AssistantDataGap.roundToPx()
+                    val available = constraints.maxWidth - Dimensions.Icon.roundToPx() - 2 * Spacing.ComponentGap.roundToPx()
                     val identityMin = maxOf(
                         measurer.assistantDataTextWidth(modelLabel, typography.labelMedium),
                         (rows.maxOfOrNull { row ->
@@ -75,8 +77,8 @@ internal fun AssistantPriceComparison(rows: List<ApiPriceRow>, interactive: Bool
             Column {
                 if (widths != null) {
                     Row(
-                        Modifier.fillMaxWidth().padding(end = AssistantDataIndicatorSpace),
-                        horizontalArrangement = Arrangement.spacedBy(AssistantDataGap),
+                        Modifier.fillMaxWidth().padding(end = Dimensions.Icon),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                     ) {
                         PriceHeader(modelLabel, Modifier.width(widths.identity), TextAlign.Start)
                         PriceHeader(inputLabel, Modifier.width(widths.input), alignEnd)
@@ -97,7 +99,7 @@ internal fun AssistantPriceComparison(rows: List<ApiPriceRow>, interactive: Bool
                             },
                         ) {
                             if (widths != null) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(AssistantDataGap)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                                     AssistantDataIdentity(
                                         row.modelId, row.modelName, Modifier.width(widths.identity), provider = row.providerName,
                                     )
@@ -105,9 +107,9 @@ internal fun AssistantPriceComparison(rows: List<ApiPriceRow>, interactive: Bool
                                     PriceAmount(outputLabel, amounts[index].output, Modifier.width(widths.output), alignEnd)
                                 }
                             } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(AssistantDataGap)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                                     AssistantDataIdentity(row.modelId, row.modelName, provider = row.providerName)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AssistantDataGap)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                                         LabeledPrice(inputLabel, amounts[index].input, Modifier.weight(1f), alignEnd)
                                         LabeledPrice(outputLabel, amounts[index].output, Modifier.weight(1f), alignEnd)
                                     }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -73,7 +72,10 @@ import io.github.chenlongapps.modelatlas.data.model.AppearanceSettings
 import io.github.chenlongapps.modelatlas.data.model.ThemeColorSource
 import io.github.chenlongapps.modelatlas.data.model.ThemeMode
 import io.github.chenlongapps.modelatlas.data.model.ThemePreset
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import io.github.chenlongapps.modelatlas.ui.theme.appearanceColorScheme
 import io.github.chenlongapps.modelatlas.ui.theme.hueColor
 
@@ -101,8 +103,8 @@ internal fun AppearanceScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { onFlush(); onBack() }) {
@@ -113,12 +115,12 @@ internal fun AppearanceScreen(
             }
             LazyColumn(
                 Modifier.fillMaxSize().testTag("appearance-content"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = Layout.SubpageContentPadding,
+                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 if (uiState.isLoading || uiState.hasReadError || uiState.hasWriteError) item(key = "status") {
                     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(Spacing.RoomyCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                             Text(stringResource(when {
                                 uiState.isLoading -> R.string.appearance_loading
                                 uiState.hasReadError -> R.string.appearance_read_error
@@ -133,7 +135,7 @@ internal fun AppearanceScreen(
                 item(key = "mode") { ThemeModeSelector(appearance.mode, uiState.canEdit, onMode) }
                 item(key = "colors") {
                     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap)) {
                             Text(stringResource(R.string.appearance_colors), style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.semantics { heading() })
                             PaletteGrid(appearance, dark, uiState.canEdit, onSystemColors, onPreset, onCustom = {
@@ -173,19 +175,19 @@ private fun ThemeModeSelector(selected: ThemeMode, enabled: Boolean, onMode: (Th
                     .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .selectable(active, enabled = enabled, role = Role.RadioButton, onClick = { onMode(mode) })
                     .testTag("theme-mode-${mode.name}")
-                    .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    .heightIn(min = Dimensions.MinTouchTarget).padding(horizontal = Spacing.Medium, vertical = Spacing.Medium),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(20.dp))
+                Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(Dimensions.MediumIcon))
                 Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = color)
             }
         }
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            if (stacked) Column(Modifier.fillMaxWidth().padding(4.dp).selectableGroup()) {
+            if (stacked) Column(Modifier.fillMaxWidth().padding(Spacing.ExtraSmall).selectableGroup()) {
                 choices.forEach { item(it, Modifier.fillMaxWidth()) }
-            } else Row(Modifier.fillMaxWidth().padding(4.dp).selectableGroup()) {
+            } else Row(Modifier.fillMaxWidth().padding(Spacing.ExtraSmall).selectableGroup()) {
                 choices.forEach { item(it, Modifier.weight(1f)) }
             }
         }
@@ -203,9 +205,9 @@ private fun PaletteGrid(
 ) {
     BoxWithConstraints {
         val columns = (maxWidth / (64.dp * LocalDensity.current.fontScale)).toInt().coerceIn(2, 4)
-        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             (0..15).toList().chunked(columns).forEach { indices ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
                     indices.forEach { index ->
                         val source = when (index) { 0 -> ThemeColorSource.System; 15 -> ThemeColorSource.Custom; else -> ThemeColorSource.Preset }
                         val preset = ThemePreset.entries.getOrNull(index - 1)
@@ -273,11 +275,11 @@ private fun PaletteTile(
         }
         icon?.let {
             Icon(painterResource(it), null, tint = if (colors.primaryContainer.luminance() > 0.5f) Color.Black else Color.White,
-                modifier = Modifier.size(24.dp).background(colors.primaryContainer, CircleShape).padding(2.dp))
+                modifier = Modifier.size(Dimensions.Icon).background(colors.primaryContainer, CircleShape).padding(2.dp))
         }
         if (selected) Icon(painterResource(R.drawable.ic_check_circle), null,
             tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp)
+            modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.ExtraSmall).size(Dimensions.Icon)
                 .background(MaterialTheme.colorScheme.primary, CircleShape))
         label?.let {
             Text(it, style = MaterialTheme.typography.labelSmall,
@@ -289,12 +291,12 @@ private fun PaletteTile(
 @Composable
 private fun AppearancePreviewCard() {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(Spacing.RoomyCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             Text(stringResource(R.string.appearance_preview_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.appearance_preview_body), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.tertiaryContainer) {
-                Text(stringResource(R.string.appearance_preview_tag), modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                Text(stringResource(R.string.appearance_preview_tag), modifier = Modifier.padding(horizontal = Spacing.Medium, vertical = Spacing.Small),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
             }
             Button(onClick = {}) { Text(stringResource(R.string.appearance_preview_button)) }
@@ -313,8 +315,8 @@ private fun HuePickerDialog(hue: Float, onHue: (Float) -> Unit, onFlush: () -> U
     DisposableEffect(Unit) { onDispose { onFlush() } }
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().testTag("hue-picker")) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            modifier = Modifier.widthIn(max = Dimensions.PanelMaxWidth).fillMaxWidth().testTag("hue-picker")) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(Spacing.DoubleExtraLarge), verticalArrangement = Arrangement.spacedBy(Spacing.DoubleExtraLarge)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.appearance_picker_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     IconButton(onClick = onDismiss) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }

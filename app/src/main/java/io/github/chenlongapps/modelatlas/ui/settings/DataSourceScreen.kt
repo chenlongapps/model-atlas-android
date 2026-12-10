@@ -3,7 +3,6 @@ package io.github.chenlongapps.modelatlas.ui.settings
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -33,11 +32,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListViewModel
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
 internal fun DataSourceRoute(viewModel: ModelListViewModel, onBack: () -> Unit) {
@@ -59,8 +59,8 @@ internal fun DataSourceScreen(onBack: () -> Unit, modifier: Modifier = Modifier,
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
@@ -77,8 +77,8 @@ internal fun DataSourceScreen(onBack: () -> Unit, modifier: Modifier = Modifier,
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag("data-source-content"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = Layout.SubpageContentPadding,
+                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 item(key = "display-guide") {
                     DataSourceSection(
@@ -135,8 +135,8 @@ private fun DataSourceSection(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(Spacing.RoomyCardPadding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
         ) {
             Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             paragraphs.forEach {

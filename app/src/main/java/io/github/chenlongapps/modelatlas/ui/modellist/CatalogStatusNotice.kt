@@ -33,9 +33,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal fun ModelListUiState.hasCatalogNotice(): Boolean =
     !isLoading && !isRefreshing && error == null &&
@@ -75,7 +76,7 @@ internal fun AnimatedCatalogStatusNotice(
         } else {
             // 间距也随高度一起收起；退出期间保留旧内容，但立即禁用旧操作和读屏。
             val active = displayedNotice == notice
-            Box(Modifier.padding(top = 16.dp)) {
+            Box(Modifier.padding(top = Spacing.Large)) {
                 CatalogStatusNotice(
                     notice = displayedNotice,
                     onRefresh = onRefresh,
@@ -115,11 +116,11 @@ internal fun CatalogStatusNotice(
         contentColor = colors.onSurface,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(Spacing.CardPadding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -131,7 +132,7 @@ internal fun CatalogStatusNotice(
                     ),
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(Dimensions.Icon),
                 )
                 Text(
                     text = message,
@@ -143,8 +144,8 @@ internal fun CatalogStatusNotice(
                 // 操作放在独立的可换行区域，窄屏与大字号时不挤压提示正文。
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
                 ) {
                     TextButton(onClick = onDismiss, enabled = enabled) { Text(stringResource(R.string.close)) }
                     FilledTonalButton(onClick = onRefresh, enabled = enabled) { Text(stringResource(R.string.retry)) }

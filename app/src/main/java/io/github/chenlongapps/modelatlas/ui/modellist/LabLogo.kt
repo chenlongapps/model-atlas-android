@@ -8,7 +8,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.components.BrandLogo
-import io.github.chenlongapps.modelatlas.ui.components.BrandLogoSize
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 
 /**
  * LAB 前缀 → 随包彩色 logo 素材。
@@ -56,7 +56,7 @@ internal fun labLogoRes(lab: String?): Int = labLogoResOrNull(lab) ?: R.drawable
 internal fun LabLogo(
     lab: String?,
     modifier: Modifier = Modifier,
-    size: Dp = BrandLogoSize,
+    size: Dp = Dimensions.BrandLogo,
 ) {
     val hasLabLogo = labLogoResOrNull(lab) != null
     BrandLogo(

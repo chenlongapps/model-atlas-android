@@ -30,6 +30,7 @@ import io.github.chenlongapps.modelatlas.data.model.ModelDetailPrice
 import io.github.chenlongapps.modelatlas.ui.modellist.formatTokenCount
 import io.github.chenlongapps.modelatlas.ui.modellist.formatUsdPerMillionTokens
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 /** 单个显式关联服务；紧凑排版不改变服务限制、基础报价或精度。 */
 @Composable
@@ -39,10 +40,10 @@ internal fun ModelServiceCard(
     providerName: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier.fillMaxWidth().padding(horizontal = 16.dp),
+    Surface(modifier.fillMaxWidth().padding(horizontal = Spacing.PageGutter),
         shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
                 verticalAlignment = Alignment.CenterVertically) {
                 ProviderLogo(providerId)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -87,13 +88,13 @@ private fun ServiceMetrics(offering: ModelDetailOffering) {
         )
     }
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("detail-service-metrics")) {
-        val gapPx = with(density) { 12.dp.roundToPx() }
+        val gapPx = with(density) { Spacing.RelatedGroupGap.roundToPx() }
         val columns = listOf(4, 2, 1).first { count ->
             count == 1 || (constraints.maxWidth - gapPx * (count - 1)) / count >= requiredWidth
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             metrics.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
                     row.forEach { metric ->
                         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {},
                             verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -115,8 +116,8 @@ private fun ServiceMetrics(offering: ModelDetailOffering) {
 @Composable
 private fun ModelServiceCardPreview() {
     ModelAtlasTheme(dynamicColor = false) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.model_list_price_unit), Modifier.padding(horizontal = 20.dp),
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
+            Text(stringResource(R.string.model_list_price_unit), Modifier.padding(horizontal = Spacing.ExtraLarge),
                 style = MaterialTheme.typography.labelSmall)
             ModelServiceCard(ModelDetailOffering(
                 id = "example-chat-v1", name = "Preview service",

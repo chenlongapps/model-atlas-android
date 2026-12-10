@@ -35,12 +35,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.modellist.LabLogo
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal const val NoAssistantData = "—"
-internal val AssistantDataGap = 8.dp
-internal val AssistantDataIndicatorSpace = 24.dp
 private val IdentityLogoSize = 20.dp
-internal val AssistantDataIdentitySpace = IdentityLogoSize + AssistantDataGap
+internal val AssistantDataIdentitySpace = IdentityLogoSize + Spacing.ComponentGap
 
 @Composable
 internal fun AssistantDataPanel(
@@ -52,7 +52,7 @@ internal fun AssistantDataPanel(
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.large,
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(Spacing.CompactCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
             Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             content()
         }
@@ -74,7 +74,7 @@ internal fun AssistantDataIdentity(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AssistantDataGap),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
     ) {
         LabLogo(modelId.substringBefore('/', "").takeIf(String::isNotBlank), size = IdentityLogoSize)
         Column {
@@ -108,12 +108,12 @@ internal fun AssistantDataRow(
 
     Column {
         Row(
-            modifier.fillMaxWidth().heightIn(min = if (details != null) 48.dp else 32.dp)
+            modifier.fillMaxWidth().heightIn(min = if (details != null) Dimensions.MinTouchTarget else 32.dp)
                 .then(interaction).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) { content() }
-            Box(Modifier.width(AssistantDataIndicatorSpace), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.width(Dimensions.Icon), contentAlignment = Alignment.CenterEnd) {
                 if (details != null) ChatExpandIndicator(expanded)
             }
         }

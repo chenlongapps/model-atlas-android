@@ -40,6 +40,7 @@ import io.github.chenlongapps.modelatlas.ai.tools.BenchmarkScoreRow
 import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkChartRange
 import io.github.chenlongapps.modelatlas.ui.modeldetail.formatBenchmarkScore
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlin.math.abs
 
 @Composable
@@ -65,7 +66,7 @@ private fun SingleModelScores(rows: List<BenchmarkScoreRow>, interactive: Boolea
                 val details = singleModelConditions(benchmark)
                 val detailContent: (@Composable () -> Unit)? = if (details.isEmpty()) null else {
                     {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                             details.forEach { AssistantDataCaption(it) }
                         }
                     }
@@ -78,7 +79,7 @@ private fun SingleModelScores(rows: List<BenchmarkScoreRow>, interactive: Boolea
                     collapseLabel = R.string.chat_data_collapse_conditions,
                     details = detailContent,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                         ScoreLine(benchmark.name, benchmark.displayScore())
                         if (benchmark.sourceType == "test") {
                             AssistantDataCaption(stringResource(R.string.chat_data_test_score))
@@ -118,12 +119,12 @@ private fun MultiModelScores(rows: List<BenchmarkScoreRow>, models: List<Benchma
     )
     val colors = models.mapIndexed { index, model -> model.modelId to palette[index % palette.size] }.toMap()
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         models.forEach { model ->
             Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.TextGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(8.dp).background(colors.getValue(model.modelId), CircleShape))
@@ -138,7 +139,7 @@ private fun MultiModelScores(rows: List<BenchmarkScoreRow>, models: List<Benchma
             .filterNot { it in group.differingConditions }
             .filter { group.runs.first().conditions[it] != null }
         BenchmarkConditionLabels(sharedFields, group.runs.first().conditions)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
             group.runs.forEachIndexed { index, run ->
                 if (index > 0) AssistantDataDivider()
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -164,8 +165,8 @@ private fun BenchmarkConditionLabels(
 ) {
     if (fields.isEmpty()) return
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+        verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
     ) {
         fields.forEach { AssistantDataCaption(it.label(values[it])) }
     }
@@ -191,10 +192,10 @@ private fun RunScores(run: AssistantBenchmarkRun, colors: Map<String, Color>) {
         val density = LocalDensity.current
         val minTrack = 52.dp
         val showNameInline = with(density) {
-            nameWidth + scoreWidth + minTrack.roundToPx() + 2 * AssistantDataGap.roundToPx() <= constraints.maxWidth
+            nameWidth + scoreWidth + minTrack.roundToPx() + 2 * Spacing.ComponentGap.roundToPx() <= constraints.maxWidth
         }
         val showScoreInline = with(density) {
-            scoreWidth + minTrack.roundToPx() + AssistantDataGap.roundToPx() <= constraints.maxWidth
+            scoreWidth + minTrack.roundToPx() + Spacing.ComponentGap.roundToPx() <= constraints.maxWidth
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             run.rows.forEach { row ->
@@ -203,11 +204,11 @@ private fun RunScores(run: AssistantBenchmarkRun, colors: Map<String, Color>) {
                     ScoreLine(row.modelName, row.benchmark.displayScore())
                 } else {
                     val display = row.benchmark.displayScore()
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                         if (!showNameInline) Text(row.modelName, style = typography.bodyMedium)
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(AssistantDataGap),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (showNameInline) {
@@ -236,18 +237,18 @@ private fun ScoreLine(label: String, score: String) {
         val inline = remember(label, score, typography, measurer, constraints.maxWidth, density) {
             measurer.assistantDataTextWidth(label, typography.bodyMedium) +
                 measurer.assistantDataTextWidth(score, typography.labelLarge) +
-                with(density) { AssistantDataGap.roundToPx() } <= constraints.maxWidth
+                with(density) { Spacing.ComponentGap.roundToPx() } <= constraints.maxWidth
         }
         if (inline) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(AssistantDataGap),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(label, Modifier.weight(1f), style = typography.bodyMedium)
                 ScoreValue(score)
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                 Text(label, style = typography.bodyMedium)
                 ScoreValue(score, Modifier.fillMaxWidth())
             }

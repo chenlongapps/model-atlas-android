@@ -41,7 +41,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal data class SettingsActionEntry(
     @param:StringRes val label: Int,
@@ -74,18 +76,18 @@ internal fun SettingsScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding).testTag("settings-content"),
             contentPadding = PaddingValues(
-                start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                top = innerPadding.calculateTopPadding() + 28.dp,
-                end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + bottomOverlayPadding + 16.dp,
+                start = innerPadding.calculateStartPadding(layoutDirection) + Spacing.PageGutter,
+                top = innerPadding.calculateTopPadding() + Spacing.PageTop,
+                end = innerPadding.calculateEndPadding(layoutDirection) + Spacing.PageGutter,
+                bottom = innerPadding.calculateBottomPadding() + bottomOverlayPadding + Spacing.PageBottom,
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
         ) {
             item {
                 Text(
                     stringResource(R.string.nav_settings),
                     style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
+                    modifier = Modifier.padding(horizontal = Spacing.PageHeadingInset).semantics { heading() },
                 )
             }
             item {
@@ -116,12 +118,12 @@ internal fun SettingsScreen(
                                 role = Role.Switch,
                                 onValueChange = onNavigationAutoHideChange,
                             )
-                            .heightIn(min = 64.dp)
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            .heightIn(min = Dimensions.SettingsRowMinHeight)
+                            .padding(horizontal = Spacing.RoomyCardPadding, vertical = Spacing.CompactCardPadding),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                             Text(stringResource(R.string.navigation_auto_hide_title), style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 stringResource(R.string.navigation_auto_hide_description),
@@ -167,8 +169,8 @@ private fun SettingsActionRow(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            modifier = Modifier.padding(20.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(Spacing.RoomyCardPadding),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(painterResource(icon), contentDescription = null)

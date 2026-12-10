@@ -74,6 +74,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
@@ -81,6 +82,7 @@ import io.github.chenlongapps.modelatlas.ui.favorites.FavoriteActionState
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoriteDetailViewModel
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoriteHistoricalIdentity
 import io.github.chenlongapps.modelatlas.ui.favorites.LocalFavoriteRemovalTransition
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 @Composable
@@ -209,7 +211,7 @@ private fun ModelDetailBody(
                 }
             }
             if (favoriteState.hasReadError || favoriteState.hasWriteError) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.PageGutter).semantics { liveRegion = LiveRegionMode.Polite }) {
                     Text(stringResource(if (favoriteState.hasReadError) R.string.favorite_read_error else R.string.favorite_write_error),
                         color = MaterialTheme.colorScheme.error)
                     if (favoriteState.hasReadError) TextButton(onClick = onRetryFavorite) { Text(stringResource(R.string.retry)) }
@@ -225,7 +227,7 @@ private fun ModelDetailBody(
                             start = padding.calculateStartPadding(layoutDirection),
                             end = padding.calculateEndPadding(layoutDirection),
                         ),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                     ) {
                         item(key = "header") {
                             ModelDetailHeader(model, { collapseProgress }, onNameBoundsChanged = { nameBounds = it },
@@ -252,8 +254,8 @@ private fun ModelDetailBody(
                                             if (tab == activeTab) Modifier.testTag("model-detail-content")
                                             else Modifier.clearAndSetSemantics {},
                                         ),
-                                        contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 24.dp),
-                                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                                        contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + Spacing.SubpageBottom),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                                     ) {
                                         when (tab) {
                                             DetailTab.OVERVIEW -> overviewItems(model)
@@ -275,10 +277,10 @@ private fun ModelDetailBody(
                         contentPadding = PaddingValues(
                             start = padding.calculateStartPadding(layoutDirection),
                             end = padding.calculateEndPadding(layoutDirection),
-                            top = if (uiState.status == ModelDetailStatus.LOADING && initialIdentity != null) 0.dp else 16.dp,
-                            bottom = padding.calculateBottomPadding() + 24.dp,
+                            top = if (uiState.status == ModelDetailStatus.LOADING && initialIdentity != null) 0.dp else Spacing.SectionGap,
+                            bottom = padding.calculateBottomPadding() + Spacing.SubpageBottom,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                     ) {
                         if (uiState.status == ModelDetailStatus.LOADING && initialIdentity != null) {
                             item(key = "header") {
@@ -330,20 +332,20 @@ private fun rememberDetailCollapseProgress(listState: LazyListState, nameBounds:
 private fun DetailTabs(selected: DetailTab, onSelect: (DetailTab) -> Unit) {
     val minimumTabWidth = 64.dp * LocalDensity.current.fontScale
     val background = MaterialTheme.colorScheme.surfaceContainerLowest
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("model-detail-tabs")) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Spacing.PageGutter).testTag("model-detail-tabs")) {
         val scrollable = maxWidth < minimumTabWidth * DetailTab.entries.size
         val tabs: @Composable () -> Unit = {
             DetailTab.entries.forEach { tab ->
                 Tab(
                     selected = selected == tab, onClick = { onSelect(tab) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("detail-tab:${tab.name}"),
+                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag("detail-tab:${tab.name}"),
                     selectedContentColor = MaterialTheme.colorScheme.primary,
                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ) {
                     Text(
                         stringResource(tab.label),
-                        if (scrollable) Modifier.padding(horizontal = 12.dp, vertical = 16.dp)
-                        else Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 16.dp),
+                        if (scrollable) Modifier.padding(horizontal = Spacing.Medium, vertical = Spacing.Large)
+                        else Modifier.fillMaxWidth().padding(horizontal = Spacing.ExtraSmall, vertical = Spacing.Large),
                         style = MaterialTheme.typography.labelLarge,
                         textAlign = if (scrollable) TextAlign.Start else TextAlign.Center,
                     )
@@ -366,7 +368,7 @@ private fun LazyListScope.providerItems(model: ModelDetail) {
         }
     }
     if (model.providers.any { it.offerings.isNotEmpty() }) item(key = "price-unit") {
-        Text(stringResource(R.string.model_list_price_unit), Modifier.padding(horizontal = 20.dp),
+        Text(stringResource(R.string.model_list_price_unit), Modifier.padding(horizontal = Spacing.ExtraLarge),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     model.providers.forEach { provider ->
@@ -381,8 +383,8 @@ private fun LazyListScope.providerItems(model: ModelDetail) {
 
 @Composable
 private fun DetailSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Surface(Modifier.fillMaxWidth().padding(horizontal = Spacing.PageGutter), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(Spacing.RoomyCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             content()
         }

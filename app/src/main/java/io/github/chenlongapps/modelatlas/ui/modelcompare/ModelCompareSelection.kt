@@ -60,11 +60,13 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
 import io.github.chenlongapps.modelatlas.ui.modellist.LabLogo
 import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
-private val SlotGap = 12.dp
-private val StackedGap = 8.dp
-private val SlotPadding = 8.dp
-private val ContentGap = 4.dp
+private val SlotGap = Spacing.RelatedGroupGap
+private val StackedGap = Spacing.ComponentGap
+private val SlotPadding = Spacing.Small
+private val ContentGap = Spacing.TextGap
 private val ExpandedLogo = 40.dp
 private val CompactLogo = 32.dp
 private const val NameMaxLines = 2
@@ -147,7 +149,7 @@ internal fun compareSelectionLayout(slots: List<CompareSelectionSlot>, width: Dp
         val addLabelHeight = measurer.measure(addLabel, labStyle, constraints = expandedConstraints).size.height
         val placeholderHeight = logoSize + gap + addLabelHeight
         val slotExpandedHeight = 2 * padding + maxOf(placeholderHeight, logoSize + 2 * gap + nameHeight + labHeight)
-        val slotCompactHeight = maxOf(48.dp.roundToPx(),
+        val slotCompactHeight = maxOf(Dimensions.MinTouchTarget.roundToPx(),
             2 * padding + maxOf(CompactLogo.roundToPx(), compactNames.maxOf { it?.size?.height ?: 0 }))
         CompareSelectionLayout(
             stacked, expandedTextWidth, compactTextWidth, nameHeight, labHeight, placeholderHeight,

@@ -61,6 +61,7 @@ import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelCard
 import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
 internal fun FavoritesRoute(bottomOverlayPadding: Dp, onModelClick: (String) -> Unit,
@@ -119,14 +120,14 @@ internal fun FavoritesScreen(
             state = if (ready) listState else statusState,
             modifier = Modifier.fillMaxSize().testTag("favorites-list").consumeWindowInsets(padding),
             contentPadding = PaddingValues(
-                start = padding.calculateStartPadding(direction) + 16.dp,
-                end = padding.calculateEndPadding(direction) + 16.dp,
-                top = padding.calculateTopPadding() + 16.dp,
-                bottom = padding.calculateBottomPadding() + bottomOverlayPadding + 16.dp,
-            ), verticalArrangement = Arrangement.spacedBy(16.dp),
+                start = padding.calculateStartPadding(direction) + Spacing.PageGutter,
+                end = padding.calculateEndPadding(direction) + Spacing.PageGutter,
+                top = padding.calculateTopPadding() + Spacing.PageTop,
+                bottom = padding.calculateBottomPadding() + bottomOverlayPadding + Spacing.PageBottom,
+            ), verticalArrangement = Arrangement.spacedBy(Spacing.CardGap),
         ) {
             item(key = "header") {
-                Column(Modifier.padding(start = 4.dp, top = 12.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(horizontal = Spacing.PageHeadingInset), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                     Text(stringResource(R.string.nav_favorites), Modifier.semantics { heading() },
                         style = MaterialTheme.typography.headlineMedium)
                     Text(stringResource(R.string.favorites_order), style = MaterialTheme.typography.bodyMedium,
@@ -171,7 +172,7 @@ internal fun FavoritesScreen(
                                     onModelClick(favorite.identity.id)
                                 }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
                         ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                                 FavoriteHistoricalIdentity(favorite.identity)
                                 Text(stringResource(R.string.favorite_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -196,7 +197,7 @@ internal fun FavoriteHistoricalIdentity(identity: FavoriteIdentity, showModelId:
 @Composable
 private fun FavoriteStateCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.padding(Spacing.DoubleExtraLarge), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), content = content)
     }
 }
 

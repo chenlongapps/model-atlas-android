@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.chat.ChatUiState
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -58,9 +60,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-internal val ComposerActionInset = 8.dp
-internal val ComposerVerticalPadding = 4.dp
-internal val BottomBarGap = 8.dp
+internal val ComposerActionInset = Spacing.Small
+internal val ComposerVerticalPadding = Spacing.ExtraSmall
 private val ComposerTextPadding = 18.dp
 private val ComposerMaxFieldHeight = 140.dp
 private val composerMotionSpec = tween<Float>(220)
@@ -206,14 +207,14 @@ internal fun ChatComposerContent(
                 val fraction = morph.value
                 val startPadding = ComposerTextPadding.roundToPx().coerceAtMost(constraints.maxWidth)
                 // Reserve the entire touch target, including the clearance during the morph.
-                val expandedEndPadding = (expandedActionEndInset + NavigationMinTouchTarget + BottomBarGap).roundToPx()
+                val expandedEndPadding = (expandedActionEndInset + Dimensions.MinTouchTarget + Spacing.ComponentGap).roundToPx()
                 val endPadding = lerp(ComposerTextPadding.roundToPx(), expandedEndPadding, fraction)
                 val textWidth = (constraints.maxWidth - startPadding - endPadding).coerceAtLeast(0)
                 val verticalPadding = ComposerVerticalPadding.roundToPx().coerceAtMost(constraints.maxHeight / 2)
                 val availableHeight = constraints.maxHeight - verticalPadding * 2
                 // Let taps in the text column focus even when one line is shorter than the button.
                 val compactMin = (navigationHeight.roundToPx() - verticalPadding * 2).coerceAtLeast(0)
-                val actionTarget = NavigationMinTouchTarget.roundToPx()
+                val actionTarget = Dimensions.MinTouchTarget.roundToPx()
                 val lineHeight = textStyle.lineHeight.toPx().roundToInt()
                 val compactMax = maxOf(compactMin, lineHeight)
                 val viewportLimit = minOf((constraints.maxHeight * 0.3f).roundToInt(), ComposerMaxFieldHeight.roundToPx())

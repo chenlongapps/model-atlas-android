@@ -81,6 +81,8 @@ import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceTierSummary
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.ui.debug.DebugFeature
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
@@ -89,6 +91,7 @@ import io.github.chenlongapps.modelatlas.ui.favorites.FavoritesUiState
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoritesViewModel
 import io.github.chenlongapps.modelatlas.ui.favorites.LocalFavoriteRemovalTransition
 import io.github.chenlongapps.modelatlas.ui.favorites.RetainedFavorite
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.delay
 
 @Composable
@@ -251,7 +254,8 @@ internal fun ModelListScreen(
                 modifier = Modifier.fillMaxSize()
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
-                    .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomOverlayPadding + 16.dp),
+                    .padding(start = Spacing.PageGutter, top = Spacing.PageTop, end = Spacing.PageGutter,
+                        bottom = bottomOverlayPadding + Spacing.PageBottom),
             ) {
                 CatalogHeader(uiState, skeletonProgress = null)
                 CatalogDatabaseError(
@@ -293,12 +297,12 @@ internal fun ModelListScreen(
                     }
                     .consumeWindowInsets(innerPadding),
                 contentPadding = PaddingValues(
-                    start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                    top = innerPadding.calculateTopPadding() + 16.dp,
-                    end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                    bottom = innerPadding.calculateBottomPadding() + bottomOverlayPadding + 16.dp,
+                    start = innerPadding.calculateStartPadding(layoutDirection) + Spacing.PageGutter,
+                    top = innerPadding.calculateTopPadding() + Spacing.PageTop,
+                    end = innerPadding.calculateEndPadding(layoutDirection) + Spacing.PageGutter,
+                    bottom = innerPadding.calculateBottomPadding() + bottomOverlayPadding + Spacing.PageBottom,
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(Spacing.CardGap),
             ) {
                 item(key = "catalog-header") {
                     Column {
@@ -376,7 +380,7 @@ internal fun ModelListScreen(
                                 removal?.pin(entry.id, entries.indexOfFirst { it.id == entry.id })
                                 onModelClick(entry.id)
                             }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-                            Column(Modifier.padding(ModelCardContentPadding), verticalArrangement = Arrangement.spacedBy(ModelCardSectionSpacing)) {
+                            Column(Modifier.padding(Layout.CatalogCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap)) {
                                 FavoriteHistoricalIdentity(favorite.identity)
                                 Text(stringResource(R.string.favorite_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -411,12 +415,12 @@ private fun CatalogHeader(uiState: ModelListUiState, skeletonProgress: State<Flo
         modifier = Modifier
             .fillMaxWidth()
             .testTag("catalog-header")
-            .padding(start = 4.dp, top = 12.dp, end = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = Spacing.PageHeadingInset),
+        verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
         ) {
             Text(
                 text = stringResource(R.string.app_title),
@@ -445,15 +449,15 @@ private fun CatalogDatabaseError(modifier: Modifier, onRetry: () -> Unit) {
         Column(
             modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 16.dp),
+                .padding(horizontal = Spacing.Small, vertical = Spacing.Large),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_database_error),
                 contentDescription = null,
                 tint = colors.error,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(Dimensions.StatusIcon),
             )
             Text(
                 text = stringResource(R.string.model_list_database_error_title),
@@ -491,9 +495,9 @@ private fun CatalogStateCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(24.dp),
+            modifier = Modifier.fillMaxWidth().padding(Spacing.DoubleExtraLarge),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
         ) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -501,7 +505,7 @@ private fun CatalogStateCard(
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
                 Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_catalog), contentDescription = null, modifier = Modifier.size(32.dp))
+                    Icon(painterResource(R.drawable.ic_catalog), contentDescription = null, modifier = Modifier.size(Dimensions.IllustrationIcon))
                 }
             }
             Text(

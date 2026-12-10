@@ -72,6 +72,7 @@ import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxThemes
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.modeldetail.isSafeDetailUrl
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -157,10 +158,10 @@ internal fun AssistantMarkdown(text: String, streaming: Boolean, modifier: Modif
                 ),
                 padding = markdownPadding(
                     list = 0.dp, listItemTop = 1.dp, listItemBottom = 1.dp,
-                    blockQuote = PaddingValues(horizontal = 12.dp),
+                    blockQuote = PaddingValues(horizontal = Spacing.Medium),
                     blockQuoteText = PaddingValues(vertical = 2.dp),
                 ),
-                dimens = markdownDimens(tableCellWidth = 132.dp, tableCellPadding = 8.dp),
+                dimens = markdownDimens(tableCellWidth = 132.dp, tableCellPadding = Spacing.Small),
                 components = components,
                 imageTransformer = DisabledImages,
                 annotator = AssistantAnnotator,
@@ -356,7 +357,7 @@ private fun AssistantCodeBlock(node: ASTNode, source: String, style: TextStyle, 
     ) {
         Column {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = Spacing.Medium, end = Spacing.ExtraSmall),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -372,7 +373,7 @@ private fun AssistantCodeBlock(node: ASTNode, source: String, style: TextStyle, 
             Text(
                 highlighted ?: remember(code) { AnnotatedString(code) },
                 modifier = Modifier.horizontalScroll(scroll)
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    .padding(start = Spacing.Medium, end = Spacing.Medium, bottom = Spacing.Medium),
                 style = style, softWrap = false,
             )
         }

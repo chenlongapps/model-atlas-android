@@ -73,6 +73,8 @@ import io.github.chenlongapps.modelatlas.ui.chat.ChatUiState
 import io.github.chenlongapps.modelatlas.ui.components.glass.GlassStyle
 import io.github.chenlongapps.modelatlas.ui.components.glass.glassEffectsAvailable
 import io.github.chenlongapps.modelatlas.ui.components.glass.glassSurface
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 /** 底栏由当前导航路由决定形态，不维护独立的开关状态。 */
 internal enum class BottomBarMode { Navigation, Chat }
@@ -136,14 +138,14 @@ internal fun MorphingBottomBar(
     var navigationContentHeight by rememberSaveable { mutableFloatStateOf(0f) }
 
     BoxWithConstraints(modifier.testTag("glass-navigation")) {
-        val gap = BottomBarGap
-        val capsuleMinWidth = (NavigationMinTouchTarget + spacing) * items.size -
+        val gap = Spacing.ComponentGap
+        val capsuleMinWidth = (Dimensions.MinTouchTarget + spacing) * items.size -
             spacing + NavigationCapsuleInset * 2
-        val aiSize = (maxWidth - gap - capsuleMinWidth).coerceIn(NavigationMinTouchTarget, 64.dp)
+        val aiSize = (maxWidth - gap - capsuleMinWidth).coerceIn(Dimensions.MinTouchTarget, 64.dp)
         val compactWidth = (maxWidth - aiSize - gap).coerceAtLeast(0.dp)
         val navigationHeight = maxOf(aiSize, navigationContentHeight.dp)
         // The target shrinks around its center before translating into the plate.
-        val expandedActionEndInset = ComposerActionInset + (aiSize - NavigationMinTouchTarget) / 2
+        val expandedActionEndInset = ComposerActionInset + (aiSize - Dimensions.MinTouchTarget) / 2
         val navigationAligned = !chatOpen && transition.currentState == BottomBarMode.Navigation
         val fieldFocused = remember { mutableStateOf(false) }
         val textStyle = chatComposerTextStyle()
@@ -244,7 +246,7 @@ internal fun MorphingBottomBar(
             val plateWidth = lerp(compactWidth.roundToPx().coerceAtMost(width), width, fraction)
             val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
             val capsule = content.measure(childConstraints.copy(minWidth = plateWidth, maxWidth = plateWidth))
-            val slotSize = lerp(aiSize.roundToPx(), NavigationMinTouchTarget.roundToPx(), fraction)
+            val slotSize = lerp(aiSize.roundToPx(), Dimensions.MinTouchTarget.roundToPx(), fraction)
             val actionSlot = action.measure(childConstraints.constrain(Constraints.fixed(slotSize, slotSize)))
             val height = constraints.constrainHeight(maxOf(capsule.height, actionSlot.height))
             val glass = plate.measure(Constraints.fixed(plateWidth, capsule.height))
@@ -315,7 +317,7 @@ private fun AssistantActionButton(
         label = "Assistant action size",
     )
     val expandedVisualSize = animateDpAsState(
-        NavigationMinTouchTarget,
+        Dimensions.MinTouchTarget,
         tween(AssistantActionDurationMillis),
         label = "Expanded composer action size",
     )
@@ -339,7 +341,7 @@ private fun AssistantActionButton(
     Box(
         modifier = Modifier
             .layout { measurable, constraints ->
-                val diameter = lerp(compactSize.value.roundToPx(), NavigationMinTouchTarget.roundToPx(), morph.value)
+                val diameter = lerp(compactSize.value.roundToPx(), Dimensions.MinTouchTarget.roundToPx(), morph.value)
                 val button = measurable.measure(constraints.constrain(Constraints.fixed(diameter, diameter)))
                 layout(button.width, button.height) { button.placeRelative(0, 0) }
             }
@@ -404,13 +406,13 @@ private fun AssistantActionButton(
                         painterResource(R.drawable.ic_arrow_back),
                         contentDescription = null,
                         tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(Dimensions.Icon),
                     )
                     AssistantAction.Send, AssistantAction.Stop -> Icon(
                         painterResource(if (target == AssistantAction.Send) R.drawable.ic_send else R.drawable.ic_stop),
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(Dimensions.Icon),
                     )
                 }
             }

@@ -42,7 +42,10 @@ import io.github.chenlongapps.modelatlas.ui.modellist.formatTokenCount
 import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
 import io.github.chenlongapps.modelatlas.ui.modellist.modalityIcon
 import io.github.chenlongapps.modelatlas.ui.modellist.shortLicenseLabel
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 /** 列表与详情共用身份结构；身份共享过渡与外层整卡展开同时进行。 */
 @Composable
@@ -67,7 +70,7 @@ internal fun ModelIdentity(
     val labElement = labModifier.then(modelSharedModifier(modelId, ModelIdentityRole.LAB, sharedElementsEnabled))
     val weights = weightsModifier.then(modelSharedModifier(modelId, ModelIdentityRole.WEIGHTS, sharedElementsEnabled))
     if (centered) {
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             LabLogo(lab, logo, size = 88.dp)
             Text(name, Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
                 .then(nameModifier).then(nameElement).testTag("model-name").semantics { heading() },
@@ -77,9 +80,9 @@ internal fun ModelIdentity(
         }
         return
     }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalAlignment = Alignment.Top) {
         LabLogo(lab, logo)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
             Text(name, nameModifier.then(nameElement).testTag("model-name").semantics { heading() }, style = nameStyle)
             ModelLabAndWeights(lab, openWeights, license, labModifier = labElement, weightsModifier = weights,
                 showClosedWeights = showClosedWeights)
@@ -98,7 +101,7 @@ private fun ModelLabAndWeights(
 ) {
     FlowRow(
         modifier = modifier.then(if (centered) Modifier.fillMaxWidth() else Modifier),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap, if (centered) Alignment.CenterHorizontally else Alignment.Start),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
@@ -149,11 +152,11 @@ internal fun ModelInfoBadge(
         contentColor = if (highlighted) colors.onTertiaryContainer else colors.onSurfaceVariant,
     ) {
         Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.padding(Layout.BadgePadding),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.TextGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Icon(painterResource(icon), if (showText) null else text, Modifier.size(16.dp))
+            if (icon != null) Icon(painterResource(icon), if (showText) null else text, Modifier.size(Dimensions.CompactIcon))
             if (showText) Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium)
         }
     }
@@ -169,15 +172,15 @@ internal fun ModelModalities(
 ) {
     FlowRow(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(12.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap, if (centered) Alignment.CenterHorizontally else Alignment.Start),
+        verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         ModalityBadges(stringResource(R.string.model_list_input_label), input, showText, Modifier.testTag("input-modalities"))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 painterResource(R.drawable.ic_arrow_forward), null,
-                Modifier.size(18.dp).testTag("modalities-direction"), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                Modifier.size(Dimensions.SmallIcon).testTag("modalities-direction"), tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ModalityBadges(stringResource(R.string.model_list_output_label), output, showText,
                 Modifier.weight(1f, fill = false).testTag("output-modalities"))
@@ -189,8 +192,8 @@ internal fun ModelModalities(
 private fun ModalityBadges(label: String, modalities: List<String>?, showText: Boolean, modifier: Modifier) {
     FlowRow(
         modifier.semantics { contentDescription = label },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.TextGap),
+        verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
     ) {
         val values = when {
             modalities == null -> listOf(null to stringResource(R.string.no_data))
@@ -233,7 +236,7 @@ internal fun ModelCoreMetrics(
             val columns = (maxWidth / minimumWidth).toInt().coerceIn(1, metrics.size)
             FlowRow(
                 Modifier.fillMaxWidth(), maxItemsInEachRow = columns,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 metrics.forEachIndexed { index, metric ->
@@ -251,8 +254,8 @@ internal fun ModelCoreMetrics(
                             .padding(start = if (hasDivider) 8.dp else 0.dp, end = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(painterResource(metric.icon), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(painterResource(metric.icon), null, Modifier.size(Dimensions.CompactIcon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                             Text(metric.compactValue, style = if (index == 0) MaterialTheme.typography.labelMedium
                                 else MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text(if (index == 0) metric.label else stringResource(R.string.detail_metric_tokens, metric.label),
@@ -263,7 +266,7 @@ internal fun ModelCoreMetrics(
             }
         }
     } else {
-        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
             metrics.forEach { metric -> CompactMetric(metric) }
         }
     }
@@ -288,7 +291,7 @@ private fun CompactMetric(metric: CoreMetric) {
         ),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(metric.icon), metric.label, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(painterResource(metric.icon), metric.label, Modifier.size(Dimensions.CompactIcon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(metric.compactValue, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -304,8 +307,8 @@ private fun ModelPresentationListPreview() {
     ModelAtlasTheme(dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                Modifier.fillMaxWidth().padding(Spacing.Large),
+                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 ModelIdentity(
                     name = "DeepSeek V4.1 Flash",
@@ -319,7 +322,7 @@ private fun ModelPresentationListPreview() {
                     outputLimitTokens = 16_384,
                 )
                 ModelModalities(input = listOf("text", "image"), output = listOf("text"))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                     ModelWeightsBadge(openWeights = true, license = "MIT")
                     ModelWeightsBadge(openWeights = false, license = null)
                     ModelWeightsBadge(openWeights = null, license = null)
@@ -339,36 +342,36 @@ private fun ModelPresentationDetailPreview() {
     ModelAtlasTheme(dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(
-                Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                Modifier.fillMaxWidth().padding(vertical = Spacing.Large),
+                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 ModelIdentity(
                     name = "DeepSeek V4.1 Flash",
                     lab = "deepseek",
                     openWeights = true,
                     license = "MIT",
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.DoubleExtraLarge),
                     nameStyle = MaterialTheme.typography.headlineMedium,
                     centered = true,
                 )
                 ModelModalities(
                     input = listOf("text", "image", "audio"),
                     output = listOf("text"),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.Large),
                     showText = true,
                     centered = true,
                 )
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = Spacing.Large),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                 ) {
                     ModelInfoBadge(stringResource(R.string.detail_reasoning))
                     ModelInfoBadge(stringResource(R.string.detail_tool_call))
                     ModelInfoBadge(stringResource(R.string.detail_structured_output))
                 }
                 Surface(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = Spacing.Large),
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 2.dp,
@@ -377,7 +380,7 @@ private fun ModelPresentationDetailPreview() {
                         releaseDate = "2025-06-17",
                         contextLimitTokens = 128_000,
                         outputLimitTokens = 16_384,
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(Spacing.Large),
                         prominent = true,
                     )
                 }

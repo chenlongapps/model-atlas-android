@@ -23,6 +23,7 @@ import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
 import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
 import io.github.chenlongapps.modelatlas.ai.tools.ShowDataTool
 import io.github.chenlongapps.modelatlas.ai.tools.ToolError
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -62,7 +63,7 @@ internal fun ChatToolGroup(
             compact = true,
         )
         ChatActivityDetails(expanded) {
-            Column(Modifier.padding(start = 24.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(start = Spacing.DoubleExtraLarge, bottom = Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                 activities.forEach { (index, activity) ->
                     key(index) { ChatToolRecord(activity, Modifier.testTag("chat-tool-$turnId-$index")) }
                 }

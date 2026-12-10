@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
@@ -39,6 +38,7 @@ import io.github.chenlongapps.modelatlas.ui.model.modelCardContainerModifier
 import io.github.chenlongapps.modelatlas.ui.modeldetail.OverviewDates
 import io.github.chenlongapps.modelatlas.ui.modeldetail.OverviewMetrics
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelCard
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal data class AssistantModelSource(
     val conversationKey: Long,
@@ -60,7 +60,7 @@ internal fun AssistantDataRenderer(
 ) {
     Box(Modifier.fillMaxWidth().testTag("chat-data:${component.type.wireName}")) {
         when (component) {
-            is AssistantDataComponent.ModelList -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            is AssistantDataComponent.ModelList -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                 component.models.forEachIndexed { index, model ->
                     val cardSource = source?.copy(cardIndex = index)
                     AssistantModelCard(cardSource, viewport) {
@@ -125,7 +125,7 @@ private fun AssistantModelDetail(
     val modifier = Modifier.fillMaxWidth().then(modelCardContainerModifier(model.id)).testTag("model:${model.id}")
     val content: @Composable () -> Unit = {
         val metadata = model.metadata
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             ModelIdentity(identity.name, identity.lab, identity.openWeights, identity.license, modelId = model.id)
             OverviewMetrics(metadata, model.parameters)
             OverviewDates(metadata)
@@ -160,6 +160,6 @@ private fun AssistantRanking(board: BenchmarkBoard) {
 @Composable
 private fun DataSurface(content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.large) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), content = content)
     }
 }

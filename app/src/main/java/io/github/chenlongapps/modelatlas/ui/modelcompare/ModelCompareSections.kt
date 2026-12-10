@@ -42,6 +42,8 @@ import io.github.chenlongapps.modelatlas.ui.modellist.formatCompactTokenCount
 import io.github.chenlongapps.modelatlas.ui.modellist.formatModality
 import io.github.chenlongapps.modelatlas.ui.modellist.formatTokenCount
 import io.github.chenlongapps.modelatlas.ui.modellist.formatUsdPerMillionTokens
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal enum class CompareLayout { Table, Pair, Stacked }
 
@@ -51,12 +53,12 @@ internal fun CompareKeySpecs(
     onlyDifferences: Boolean, onOnlyDifferences: (Boolean) -> Unit,
 ) {
     CompareSection(Modifier.testTag("compare-specs")) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap), verticalAlignment = Alignment.CenterVertically) {
             CompareHeading(R.string.compare_specs, Modifier.weight(1f))
             if (specs.fields.any { it.isVisible(false) }) {
-                Row(Modifier.weight(1f).heightIn(min = 48.dp).testTag("compare-differences")
+                Row(Modifier.weight(1f).heightIn(min = Dimensions.MinTouchTarget).testTag("compare-differences")
                     .toggleable(onlyDifferences, role = Role.Switch, onValueChange = onOnlyDifferences),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.compare_only_differences), Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.labelMedium)
                     Switch(checked = onlyDifferences, onCheckedChange = null)
@@ -160,8 +162,8 @@ private fun ParameterCountValue(parameters: ModelParameters?): CompareValue {
 
 @Composable
 internal fun CompareSection(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    Column(modifier.fillMaxWidth().padding(top = Spacing.Small),
+        verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), content = content)
 }
 
 @Composable
@@ -250,17 +252,17 @@ internal fun CompareRow(
             fontWeight = if (isHeading || different) FontWeight.SemiBold else null,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
         if (layout != CompareLayout.Table) field(Modifier)
         if (layout == CompareLayout.Stacked) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                 CompareCell(spokenLabel, names[0], first, Modifier.fillMaxWidth(), slot = 0, different = different)
                 CompareCell(spokenLabel, names[1], second, Modifier.fillMaxWidth(), slot = 1, different = different)
             }
         } else {
             // 先按各列宽度计算换行高度，再让两个值框占满同一行。
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalAlignment = Alignment.CenterVertically) {
                 if (layout == CompareLayout.Table) field(Modifier.weight(0.75f))
                 CompareCell(spokenLabel, names[0], first, Modifier.weight(1f).fillMaxHeight(), different = different)
                 CompareCell(spokenLabel, names[1], second, Modifier.weight(1f).fillMaxHeight(), different = different)
@@ -274,10 +276,10 @@ private fun CompareCell(label: String, name: String, value: CompareValue, modifi
     different: Boolean = false) {
     val description = stringResource(R.string.spoken_label_value, name, label, value.spoken)
     Column(
-        modifier.heightIn(min = 48.dp)
+        modifier.heightIn(min = Dimensions.MinTouchTarget)
             .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)
             .clearAndSetSemantics { contentDescription = description }
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = Spacing.Medium, vertical = Spacing.ExtraSmall),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

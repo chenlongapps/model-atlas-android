@@ -117,7 +117,9 @@ import io.github.chenlongapps.modelatlas.ui.components.glass.GlassStyle
 import io.github.chenlongapps.modelatlas.ui.components.glass.captureGlassBackdrop
 import io.github.chenlongapps.modelatlas.ui.components.glass.glassSurface
 import io.github.chenlongapps.modelatlas.ui.components.glass.rememberGlassBackdrop
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 private val catalogChatSuggestions = listOf(
@@ -131,14 +133,9 @@ private val plainChatSuggestions = listOf(
     R.string.chat_suggestion_price,
     R.string.chat_suggestion_weights,
 )
-private val chatTopActionSize = 48.dp
-private val chatTopActionGap = 8.dp
 private val chatTopFadeTail = 24.dp
-private val chatLatestActionTouch = 48.dp
 private val chatLatestActionVisual = 40.dp
-private val chatMessageSpacing = 14.dp
 private val chatTurnSpacing = 10.dp
-private val chatSectionSpacing = 8.dp
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -284,7 +281,7 @@ internal fun ChatScreen(
     val safeDrawing = WindowInsets.safeDrawing
     val safeHorizontal = safeDrawing.only(WindowInsetsSides.Horizontal)
     val safeTop = safeDrawing.asPaddingValues().calculateTopPadding()
-    val topFadeHeight = safeTop + chatTopActionGap + chatTopActionSize + chatTopFadeTail
+    val topFadeHeight = safeTop + Spacing.ComponentGap + Dimensions.MinTouchTarget + chatTopFadeTail
     val bottomFadeHeight = safeDrawing.exclude(imeBottom).asPaddingValues().calculateBottomPadding() + bottomOverlayPadding
     val backdrop = rememberGlassBackdrop(background)
     val canScrollToLatest by remember(messages) { derivedStateOf { messages.canScrollForward } }
@@ -309,10 +306,10 @@ internal fun ChatScreen(
                         .widthIn(max = 720.dp).fillMaxSize()
                         .layoutBounds(messageViewport).nestedScroll(scrollConnection).testTag("chat-messages"),
                     contentPadding = PaddingValues(
-                        start = 16.dp, end = 16.dp,
+                        start = Spacing.PageGutter, end = Spacing.PageGutter,
                         top = topFadeHeight + 4.dp, bottom = bottomPadding + 4.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(chatMessageSpacing),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                 ) {
                     items(uiState.turns, key = { it.id }, contentType = { "turn" }) { turn ->
                         key(conversationKey) {
@@ -364,7 +361,7 @@ internal fun ChatScreen(
                 Box(
                     Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safeHorizontal)
                         .widthIn(max = 720.dp).fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = bottomFadeHeight + 4.dp),
+                        .padding(start = Spacing.PageGutter, end = Spacing.PageGutter, bottom = bottomFadeHeight + Spacing.ExtraSmall),
                     contentAlignment = Alignment.Center,
                 ) {
                     AnimatedVisibility(
@@ -407,7 +404,7 @@ internal fun ChatScreen(
                     historyVisible = true
                 },
                 modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(safeHorizontal)
-                    .padding(start = 16.dp, end = 16.dp, top = safeTop + chatTopActionGap),
+                    .padding(start = Spacing.PageGutter, end = Spacing.PageGutter, top = safeTop + Spacing.ComponentGap),
             )
         }
     }
@@ -496,11 +493,11 @@ private fun ChatWelcome(
             style = MaterialTheme.typography.titleLarge,
         )
         if (showSetup) {
-            Button(onClick = onSetup, enabled = setupEnabled, modifier = Modifier.heightIn(min = 48.dp).testTag("chat-config-setup")) {
+            Button(onClick = onSetup, enabled = setupEnabled, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag("chat-config-setup")) {
                 Text(stringResource(R.string.chat_config_setup))
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
             for (suggestion in suggestions) ChatSuggestion(suggestion, suggestionsEnabled, onSend)
         }
     }
@@ -517,19 +514,19 @@ private fun ChatSuggestion(@StringRes suggestion: Int, enabled: Boolean, onSend:
         modifier = Modifier.fillMaxWidth().testTag("chat-suggestion"),
     ) {
         Row(
-            Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.heightIn(min = Dimensions.MinTouchTarget).padding(horizontal = Spacing.CardPadding, vertical = Spacing.CompactCardPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
         ) {
             Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, modifier = Modifier.size(Dimensions.MediumIcon))
         }
     }
 }
 
 @Composable
 private fun ChatConversationStatus(uiState: ChatUiState, enabled: Boolean, onReload: () -> Unit) {
-    Column(Modifier.testTag("chat-session-status"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.testTag("chat-session-status"), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
         when {
             uiState.configLoading -> ChatProgressStatus(R.string.chat_config_loading)
             uiState.configLoadFailed -> if (uiState.configDraft == null) {
@@ -542,8 +539,8 @@ private fun ChatConversationStatus(uiState: ChatUiState, enabled: Boolean, onRel
 
 @Composable
 private fun ChatProgressStatus(@StringRes message: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
+        CircularProgressIndicator(Modifier.size(Dimensions.SmallProgressIndicator), strokeWidth = 2.dp)
         Text(
             stringResource(message),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -568,7 +565,7 @@ private fun ChatFloatingActions(
             IconButton(
                 onClick = onBack,
                 enabled = enabled,
-                modifier = Modifier.align(Alignment.CenterStart).size(chatTopActionSize)
+                modifier = Modifier.align(Alignment.CenterStart).size(Dimensions.MinTouchTarget)
                     .glassSurface(backdrop, CircleShape, GlassStyle.Subtle, tint = surface, fallbackColor = surface)
                     .testTag("chat-back"),
             ) {
@@ -582,14 +579,14 @@ private fun ChatFloatingActions(
             IconButton(
                 onClick = onNewChat,
                 enabled = enabled && uiState.canStartNewChat,
-                modifier = Modifier.size(chatTopActionSize).testTag("chat-new"),
+                modifier = Modifier.size(Dimensions.MinTouchTarget).testTag("chat-new"),
             ) {
                 Icon(painterResource(R.drawable.ic_new_chat), stringResource(R.string.chat_new))
             }
             IconButton(
                 onClick = onOpenHistory,
                 enabled = enabled && uiState.configDraft == null,
-                modifier = Modifier.size(chatTopActionSize).testTag("chat-history"),
+                modifier = Modifier.size(Dimensions.MinTouchTarget).testTag("chat-history"),
             ) {
                 Icon(painterResource(R.drawable.ic_history), stringResource(R.string.chat_history_title))
             }
@@ -607,7 +604,7 @@ private fun ChatLatestAction(
     val label = stringResource(R.string.chat_return_to_latest)
     IconButton(
         onClick = onClick,
-        modifier = modifier.size(chatLatestActionTouch),
+        modifier = modifier.size(Dimensions.MinTouchTarget),
     ) {
         Box(
             Modifier.size(chatLatestActionVisual).glassSurface(
@@ -617,7 +614,7 @@ private fun ChatLatestAction(
         ) {
             Icon(
                 painterResource(R.drawable.ic_arrow_down), label,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(Dimensions.MediumIcon),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -640,7 +637,7 @@ private fun ChatTurnContent(
     val showRetry = canRetry && (reply.status == ChatReplyStatus.FAILED || reply.status == ChatReplyStatus.STOPPED)
     Column(Modifier.fillMaxWidth().testTag("chat-turn-${turn.id}"), verticalArrangement = Arrangement.spacedBy(chatTurnSpacing)) {
         UserMessage(turn)
-        Column(verticalArrangement = Arrangement.spacedBy(chatSectionSpacing)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap)) {
             key(reply.attempt) {
                 ChatReplyBlocks(turn.id, reply, interactive, onOpenModel, conversationKey, viewport)
             }
@@ -651,7 +648,7 @@ private fun ChatTurnContent(
                         block is ChatContentBlock.Reasoning && block.text.isNotBlank()
                 })
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                     ChatReplyStatusNotice(reply, catalogToolsEnabled)
                     if (showPlainChat) {
                         TextButton(onClick = onUsePlainChat, modifier = Modifier.testTag("chat-use-plain")) {
@@ -759,7 +756,7 @@ private fun UserMessage(turn: ChatTurn) {
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = MaterialTheme.shapes.medium,
             ) {
-                SelectionContainer(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                SelectionContainer(Modifier.padding(horizontal = 14.dp, vertical = Spacing.Small)) {
                     Text(turn.user, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp))
                 }
             }
@@ -794,7 +791,7 @@ private suspend fun LazyListState.scrollToChatBottom() {
 internal fun CopyCodeButton(text: String, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    IconButton(modifier = modifier.size(48.dp), onClick = {
+    IconButton(modifier = modifier.size(Dimensions.MinTouchTarget), onClick = {
         scope.launch {
             val clip = ClipData.newPlainText("", text)
             clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
@@ -803,7 +800,7 @@ internal fun CopyCodeButton(text: String, modifier: Modifier = Modifier) {
     }) {
         Icon(
             painterResource(R.drawable.ic_content_copy), stringResource(R.string.chat_copy_code),
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(Dimensions.SmallIcon),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

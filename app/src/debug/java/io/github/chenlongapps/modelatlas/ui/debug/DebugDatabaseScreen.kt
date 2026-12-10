@@ -3,7 +3,6 @@ package io.github.chenlongapps.modelatlas.ui.debug
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -46,8 +45,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal data class DatabaseActions(
     val back: () -> Unit,
@@ -87,7 +87,7 @@ internal fun DebugDatabaseScreen(state: DatabaseUiState, actions: DatabaseAction
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = actions.back, enabled = !state.saving) {
@@ -104,8 +104,8 @@ internal fun DebugDatabaseScreen(state: DatabaseUiState, actions: DatabaseAction
                     DatabaseDestination.DETAIL -> detailList
                     DatabaseDestination.EDIT -> editList
                 },
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = Layout.SubpageContentPadding,
+                verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
             ) {
                 state.message?.let { message -> item(key = "message") { DatabaseStatus(stringResource(message)) } }
                 if (state.destination != DatabaseDestination.EDIT) {
@@ -154,7 +154,7 @@ internal fun DebugDatabaseScreen(state: DatabaseUiState, actions: DatabaseAction
                                     value = state.search, onValueChange = actions.search, modifier = Modifier.fillMaxWidth().testTag("database-search"),
                                     label = { Text(stringResource(R.string.debug_database_search)) }, singleLine = true,
                                 )
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                                     Button(onClick = actions.create, enabled = !state.loading, modifier = Modifier.testTag("database-add")) {
                                         Text(stringResource(R.string.debug_database_add))
                                     }
@@ -175,9 +175,9 @@ internal fun DebugDatabaseScreen(state: DatabaseUiState, actions: DatabaseAction
                                 item(key = "pages") {
                                     val first = if (page.total == 0L) 0 else page.offset + 1
                                     val last = (page.offset.toLong() + page.rows.size).coerceAtMost(page.total)
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                                         Text(stringResource(R.string.debug_database_page, first, last, page.total))
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                                             OutlinedButton(onClick = { actions.page(page.offset - DebugDatabaseStore.PAGE_SIZE) }, enabled = page.offset > 0) {
                                                 Text(stringResource(R.string.debug_database_previous))
                                             }
@@ -196,7 +196,7 @@ internal fun DebugDatabaseScreen(state: DatabaseUiState, actions: DatabaseAction
                             item(key = "detail-header") {
                                 Text("${stringResource(row.table.titleResource)} · ${row.key.values.joinToString(" / ")}",
                                     Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                                     Button(onClick = actions.edit, enabled = !state.loading && !state.saving) { Text(stringResource(R.string.debug_database_edit)) }
                                     OutlinedButton(onClick = actions.requestDelete, enabled = !state.loading && !state.saving) { Text(stringResource(R.string.debug_database_delete)) }
                                 }
@@ -265,7 +265,7 @@ internal fun DebugDatabaseScreen(state: DatabaseUiState, actions: DatabaseAction
 @Composable
 private fun DatabaseSection(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap), content = content)
     }
 }
 
@@ -315,7 +315,7 @@ private fun DatabaseFieldEditor(
         if (column.primary && !creating) {
             Text(value.orEmpty())
         } else if (column.type == DatabaseFieldType.BOOLEAN) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                 listOf(null, "0", "1").forEach { choice ->
                     FilterChip(selected = value == choice, onClick = { onChange(choice) }, label = {
                         Text(stringResource(when (choice) { null -> R.string.debug_database_null; "0" -> R.string.debug_database_false; else -> R.string.debug_database_true }))
@@ -325,7 +325,7 @@ private fun DatabaseFieldEditor(
         } else {
             if (!column.required) {
                 val valueLabel = stringResource(R.string.debug_database_value_enabled)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                     Switch(checked = value != null, onCheckedChange = { onChange(if (it) "" else null) },
                         modifier = Modifier.semantics { contentDescription = "${column.name}: $valueLabel" })
                     Text(stringResource(if (value == null) R.string.debug_database_null else R.string.debug_database_value_enabled))

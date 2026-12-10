@@ -47,6 +47,7 @@ import io.github.chenlongapps.modelatlas.ui.model.ModelInfoBadge
 import io.github.chenlongapps.modelatlas.ui.model.ModelModalities
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 /** 居中身份、描述、模态与已支持能力；精确参数仅放在概览。 */
 @Composable
@@ -63,9 +64,9 @@ internal fun ModelDetailHeader(
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().testTag("model-detail-summary").onPlaced { headerCoordinates = it }) {
         Column(
-            Modifier.fillMaxWidth().testTag("model-detail-hero").padding(horizontal = 24.dp)
-                .padding(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxWidth().testTag("model-detail-hero").padding(horizontal = Spacing.DoubleExtraLarge)
+                .padding(top = Spacing.Small, bottom = Spacing.DoubleExtraLarge),
+            verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
         ) {
             ModelIdentity(
                 identity.name, identity.lab, identity.openWeights, identity.license,
@@ -99,8 +100,8 @@ internal fun ModelDetailHeader(
                 if (capabilities.isNotEmpty()) {
                     FlowRow(
                         Modifier.fillMaxWidth().testTag("model-detail-capability-badges"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                     ) {
                         capabilities.forEach { (label, _) -> ModelInfoBadge(stringResource(label)) }
                     }
@@ -122,8 +123,8 @@ internal fun DetailHeaderBar(
     val title = stringResource(R.string.detail_title)
     Row(
         modifier.fillMaxWidth().padding(top = topInset).testTag("model-detail-header")
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = Spacing.Small, vertical = Spacing.ExtraSmall),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap), verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
             Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))

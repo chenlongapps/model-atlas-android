@@ -70,9 +70,11 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.modellist.AnimatedCatalogStatusNotice
 import io.github.chenlongapps.modelatlas.ui.modellist.CatalogNotice
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import java.util.Locale
 import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
 import kotlinx.coroutines.delay
@@ -193,16 +195,16 @@ internal fun BenchmarkScreen(
                         })
                     },
                 contentPadding = PaddingValues(
-                    start = padding.calculateStartPadding(direction) + 16.dp,
-                    end = padding.calculateEndPadding(direction) + 16.dp,
-                    top = padding.calculateTopPadding() + 28.dp,
-                    bottom = padding.calculateBottomPadding() + bottomOverlayPadding + 16.dp,
-                ), verticalArrangement = Arrangement.spacedBy(16.dp),
+                    start = padding.calculateStartPadding(direction) + Spacing.PageGutter,
+                    end = padding.calculateEndPadding(direction) + Spacing.PageGutter,
+                    top = padding.calculateTopPadding() + Spacing.PageTop,
+                    bottom = padding.calculateBottomPadding() + bottomOverlayPadding + Spacing.PageBottom,
+                ), verticalArrangement = Arrangement.spacedBy(Spacing.CardGap),
             ) {
                 item("title") {
                     Column {
                         Text(stringResource(R.string.benchmark_page_title), style = MaterialTheme.typography.headlineMedium,
-                            modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
+                            modifier = Modifier.padding(horizontal = Spacing.PageHeadingInset).semantics { heading() })
                         AnimatedCatalogStatusNotice(notice, onRefresh, onDismissNotice,
                             updatedMessage = stringResource(R.string.benchmark_updated))
                     }
@@ -251,8 +253,8 @@ internal fun BenchmarkLeaderboardScreen(
         contentColor = MaterialTheme.colorScheme.onSurface,
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                 IconButton(onClick = onBack) {
                     Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
                 }
@@ -261,8 +263,8 @@ internal fun BenchmarkLeaderboardScreen(
             }
             LazyColumn(state = if (board != null && !uiState.isLoading && !uiState.hasError) contentState else placeholderState,
                 modifier = Modifier.fillMaxSize().testTag("benchmark-leaderboard-list"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                contentPadding = Layout.SubpageContentPadding,
+                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap)) {
                 when {
                     uiState.isLoading -> {
                         // 全榜首读期间沿用总览的标题与 Logo，供共享转场匹配。
@@ -281,7 +283,7 @@ internal fun BenchmarkLeaderboardScreen(
                         if (board.rankings.isNotEmpty()) {
                             items(board.rankings, key = { "rank:${it.modelId}" }, contentType = { "result" }) { entry ->
                                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-                                    BenchmarkResultRow(entry, board.unit, range, modifier = Modifier.padding(16.dp),
+                                    BenchmarkResultRow(entry, board.unit, range, modifier = Modifier.padding(Spacing.CardPadding),
                                         sharedBoardId = board.id.takeIf { sharedElementsEnabled && entry.modelId in topModelIds })
                                 }
                             }
@@ -309,7 +311,7 @@ internal fun BenchmarkLeaderboardScreen(
 @Composable
 private fun BenchmarkMessage(text: String = stringResource(R.string.benchmark_loading), loading: Boolean = false, onRetry: (() -> Unit)? = null) {
     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.large) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(Spacing.RoomyCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             if (loading) CircularProgressIndicator()
             Text(text, style = MaterialTheme.typography.bodyMedium)
             if (onRetry != null) TextButton(onClick = onRetry) { Text(stringResource(R.string.benchmark_retry)) }

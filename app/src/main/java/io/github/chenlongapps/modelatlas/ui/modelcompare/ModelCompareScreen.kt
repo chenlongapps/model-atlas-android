@@ -63,12 +63,14 @@ import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
 import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 private enum class CompareInfo { Prices, Benchmarks }
 
 private const val SelectionKey = "selection"
-private val PinnedBottomPadding = 4.dp
+private val PinnedBottomPadding = Spacing.ExtraSmall
 
 private fun LazyListLayoutInfo.selectionCollapseFraction(travelPx: Float): Float {
     // 吸顶条目也出现在 visibleItemsInfo 中，吸顶时 offset 等于视口顶边。
@@ -184,10 +186,10 @@ internal fun ModelCompareScreen(
         containerColor = background,
         contentWindowInsets = windowInsets,
     ) { padding ->
-        val start = padding.calculateStartPadding(direction) + 16.dp
-        val end = padding.calculateEndPadding(direction) + 16.dp
+        val start = padding.calculateStartPadding(direction) + Spacing.PageGutter
+        val end = padding.calculateEndPadding(direction) + Spacing.PageGutter
         val topInset = padding.calculateTopPadding()
-        val bottomPadding = padding.calculateBottomPadding() + bottomOverlayPadding + 16.dp
+        val bottomPadding = padding.calculateBottomPadding() + bottomOverlayPadding + Spacing.PageBottom
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val cardWidth = with(density) {
                 (maxWidth.roundToPx() - start.roundToPx() - end.roundToPx()).coerceAtLeast(0).toDp()
@@ -215,14 +217,14 @@ internal fun ModelCompareScreen(
                 contentPadding = PaddingValues(
                     start = start,
                     end = end,
-                    top = topInset - viewportTop + 28.dp,
+                    top = topInset - viewportTop + Spacing.PageTop,
                     bottom = bottomPadding,
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 item("title", contentType = "title") {
                     Text(stringResource(R.string.compare_title), style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp).semantics { heading() })
+                        modifier = Modifier.padding(horizontal = Spacing.PageHeadingInset).semantics { heading() })
                 }
                 if (selectionLayout == null || selectionAnimation == null) {
                     if (uiState.selectionStatus == CompareReadStatus.ERROR || showSelectionLoading) item("selection-restore", contentType = "message") {
@@ -306,8 +308,8 @@ internal fun ModelCompareScreen(
 internal fun CompareMessage(text: String, onRetry: (() -> Unit)? = null, loading: Boolean = false) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (loading) CircularProgressIndicator(Modifier.size(24.dp))
+        Column(Modifier.padding(Spacing.RoomyCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
+            if (loading) CircularProgressIndicator(Modifier.size(Dimensions.ProgressIndicator))
             Text(text, style = MaterialTheme.typography.bodyMedium)
             if (onRetry != null) TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
         }

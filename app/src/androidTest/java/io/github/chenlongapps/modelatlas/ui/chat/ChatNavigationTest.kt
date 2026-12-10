@@ -76,6 +76,7 @@ import io.github.chenlongapps.modelatlas.ai.LlmRequest
 import io.github.chenlongapps.modelatlas.ai.LlmResponse
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigPrefill
 import io.github.chenlongapps.modelatlas.ai.config.LlmConfigRepository
+import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.data.model.AppearanceSettings
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
@@ -259,8 +260,15 @@ class ChatNavigationTest {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelAtlasScaffold(chatContent = { padding, visible, onBack, _ ->
                     list = rememberLazyListState()
-                    ChatScreen(ChatUiState(modelId = "example-model", turns = turns),
-                        bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, listState = list)
+                    ChatScreen(
+                        ChatUiState(
+                            modelId = "example-model",
+                            turns = turns,
+                            // Programmatic jumps emulate a reader browsing older messages.
+                            scroll = ChatScrollPosition(followLatest = false),
+                        ),
+                        bottomOverlayPadding = padding, isVisible = visible, onBack = onBack, listState = list,
+                    )
                 }) { _, _, _ -> }
             }
         }

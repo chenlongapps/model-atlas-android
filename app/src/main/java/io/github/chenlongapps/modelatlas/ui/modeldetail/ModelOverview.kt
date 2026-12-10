@@ -41,6 +41,8 @@ import io.github.chenlongapps.modelatlas.ui.model.parameterCountDescription
 import io.github.chenlongapps.modelatlas.ui.modellist.formatModality
 import io.github.chenlongapps.modelatlas.ui.modellist.formatTokenCount
 import io.github.chenlongapps.modelatlas.ui.modellist.modalityIcon
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 /** 概览只读取规范模型字段；不影响公共头部、服务报价和评测的布局。 */
 internal fun LazyListScope.overviewItems(model: ModelDetail) {
@@ -90,9 +92,9 @@ internal fun LazyListScope.overviewItems(model: ModelDetail) {
 
 @Composable
 private fun OverviewSection(title: String, @DrawableRes icon: Int, tag: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("overview-section:$tag"), shape = MaterialTheme.shapes.large,
+    Surface(Modifier.fillMaxWidth().padding(horizontal = Spacing.PageGutter).testTag("overview-section:$tag"), shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.padding(Spacing.RoomyCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.ExtraLarge)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(icon), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -115,7 +117,7 @@ private data class OverviewField(
 internal fun OverviewMetrics(metadata: ModelDetailMetadata, parameters: ModelParameters?) {
     val noData = stringResource(R.string.no_data)
     val parameterCount = formatParameterCount(parameters)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.ExtraLarge)) {
         OverviewFields(listOf(
             OverviewField("context", stringResource(R.string.model_list_context_label),
                 metadata.contextLimitTokens?.let(::formatTokenCount) ?: noData,
@@ -152,11 +154,11 @@ private fun OverviewFields(fields: List<OverviewField>, modifier: Modifier = Mod
         )
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columnWidth = (constraints.maxWidth - with(density) { 24.dp.roundToPx() }) / 2
+        val columnWidth = (constraints.maxWidth - with(density) { Spacing.DoubleExtraLarge.roundToPx() }) / 2
         val columns = if (maxWidth >= 240.dp * density.fontScale && columnWidth >= requiredWidth) 2 else 1
-        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.ExtraLarge)) {
             fields.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.DoubleExtraLarge)) {
                     row.forEach { field ->
                         val spokenValue = if (field.hasTokens) "${field.spokenValue} $unit" else field.spokenValue
                         val description = stringResource(R.string.label_value, field.label, spokenValue)
@@ -190,7 +192,7 @@ private fun OverviewModalityRows(metadata: ModelDetailMetadata) {
         maxOf(measurer.measure(input, style, softWrap = false).size.width,
             measurer.measure(output, style, softWrap = false).size.width).toDp()
     }.coerceAtLeast(40.dp)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.ExtraLarge)) {
         OverviewModalities(input, stringResource(R.string.model_filter_input), metadata.inputModalities, labelWidth,
             Modifier.testTag("overview-input-modalities"))
         OverviewModalities(output, stringResource(R.string.model_filter_output), metadata.outputModalities, labelWidth,
@@ -208,18 +210,18 @@ private fun OverviewModalities(label: String, semanticLabel: String, modalities:
     }
     val description = stringResource(R.string.label_value, semanticLabel, text)
     Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description },
-        horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ExtraLarge), verticalAlignment = Alignment.Top) {
         Text(label, Modifier.width(labelWidth), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (modalities.isNullOrEmpty()) {
             Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 modalities.forEach { modality ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(modalityIcon(modality)), null, Modifier.size(16.dp),
+                        Icon(painterResource(modalityIcon(modality)), null, Modifier.size(Dimensions.CompactIcon),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(formatModality(modality), Modifier.weight(1f, fill = false),
                             style = MaterialTheme.typography.bodyMedium)

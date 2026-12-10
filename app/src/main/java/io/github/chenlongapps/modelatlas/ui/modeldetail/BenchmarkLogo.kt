@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 /** 显式定义 ID 映射，不剥离版本或按显示名称猜测；未知和 unmapped 成绩使用独立兜底图。 */
 @DrawableRes
@@ -46,6 +47,6 @@ internal fun BenchmarkLogo(benchmarkId: String?, modifier: Modifier = Modifier) 
         .testTag("benchmark-logo:${benchmarkId.orEmpty()}")) {
         // 字标也完整等比显示，不能裁成方形；名称已提供身份，不重复朗读图片。
         Image(painterResource(benchmarkLogoResource(benchmarkId)), contentDescription = null,
-            modifier = Modifier.fillMaxSize().padding(4.dp))
+            modifier = Modifier.fillMaxSize().padding(Spacing.ExtraSmall))
     }
 }

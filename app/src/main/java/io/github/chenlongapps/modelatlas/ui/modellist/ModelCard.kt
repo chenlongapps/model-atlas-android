@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,7 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
@@ -35,14 +33,14 @@ import io.github.chenlongapps.modelatlas.ui.model.ModelCoreMetrics
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentity
 import io.github.chenlongapps.modelatlas.ui.model.ModelModalities
 import io.github.chenlongapps.modelatlas.ui.model.modelCardContainerModifier
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
-
-internal val ModelCardContentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-internal val ModelCardSectionSpacing = 8.dp
 
 @Composable
 internal fun ModelCard(
@@ -65,19 +63,19 @@ internal fun ModelCard(
         colors = CardDefaults.cardColors(containerColor = colors.surface),
     ) {
         Column(
-            modifier = Modifier.padding(ModelCardContentPadding),
-            verticalArrangement = Arrangement.spacedBy(ModelCardSectionSpacing),
+            modifier = Modifier.padding(Layout.CatalogCardPadding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                 verticalAlignment = Alignment.Top,
             ) {
                 ModelIdentity(model.name, model.lab, model.openWeights, model.license,
                     modifier = Modifier.weight(1f), modelId = model.id, showClosedWeights = false)
                 if (isFavorite) {
                     Icon(painterResource(R.drawable.ic_favorite_filled), contentDescription = stringResource(R.string.favorite_saved),
-                        modifier = Modifier.size(18.dp).testTag("model-favorite:${model.id}"), tint = colors.primary)
+                        modifier = Modifier.size(Dimensions.SmallIcon).testTag("model-favorite:${model.id}"), tint = colors.primary)
                 }
             }
             ModelCoreMetrics(model.releaseDate, model.contextLimitTokens, model.outputLimitTokens, showReleaseDate = showCatalogExtras)
@@ -119,14 +117,14 @@ private fun PriceSection(price: ModelPriceSummary?) {
 
     FlowRow(
         modifier = Modifier.fillMaxWidth().testTag("model-price-section"),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+        verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         metrics.forEach { metric ->
             FlowRow(
                 modifier = Modifier.testTag(metric.tag),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.TextGap),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(metric.label), style = typography.bodySmall, color = colors.onSurfaceVariant)
@@ -223,7 +221,7 @@ private fun ModelCardPreview() {
                     outputAudio = 1.20,
                 ),
             ),
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(Spacing.Large),
         )
     }
 }

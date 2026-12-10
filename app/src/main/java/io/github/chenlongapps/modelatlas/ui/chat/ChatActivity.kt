@@ -54,6 +54,8 @@ import io.github.chenlongapps.modelatlas.ai.ChatContentBlock
 import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
 import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
 import io.github.chenlongapps.modelatlas.ai.ChatToolStatus
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 private const val ActivityAnimationMillis = 220
 private const val MillisPerSecond = 1_000L
@@ -79,12 +81,12 @@ internal fun ChatActivityHeader(
         Modifier
     }
     Row(
-        modifier.fillMaxWidth().heightIn(min = if (onToggle != null) 48.dp else 32.dp)
-            .then(interaction).padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.fillMaxWidth().heightIn(min = if (onToggle != null) Dimensions.MinTouchTarget else 32.dp)
+            .then(interaction).padding(vertical = Spacing.ExtraSmall),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val iconModifier = Modifier.size(16.dp)
+        val iconModifier = Modifier.size(Dimensions.CompactIcon)
         val pulse = if (pulsing) {
             val transition = rememberInfiniteTransition(label = "thinking")
             val opacity = transition.animateFloat(
@@ -135,7 +137,7 @@ internal fun ChatExpandIndicator(expanded: Boolean) {
     )
     Icon(
         painterResource(R.drawable.ic_expand_more), contentDescription = null,
-        modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = rotation.value },
+        modifier = Modifier.size(Dimensions.CompactIcon).graphicsLayer { rotationZ = rotation.value },
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -200,7 +202,7 @@ internal fun ChatExecutionProcess(
                     val inset = 8.dp.toPx()
                     val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset
                     drawLine(guide, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
-                }.padding(start = 20.dp, bottom = 4.dp),
+                }.padding(start = Spacing.ExtraLarge, bottom = Spacing.ExtraSmall),
             ) {
                 var offset = 0
                 while (offset < blocks.size) {
@@ -301,7 +303,7 @@ private fun ChatReasoningStep(
         ChatActivityDetails(expanded && hasText) {
             AssistantMarkdown(
                 block.text, streaming = active, secondary = true,
-                modifier = Modifier.padding(start = 24.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = Spacing.DoubleExtraLarge, bottom = Spacing.Small),
             )
         }
     }

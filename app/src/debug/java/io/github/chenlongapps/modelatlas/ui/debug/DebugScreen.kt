@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -45,7 +44,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 internal data class DebugDeviceInfo(
@@ -107,8 +108,8 @@ internal fun DebugScreen(
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
@@ -122,8 +123,8 @@ internal fun DebugScreen(
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag("debug-content"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = Layout.SubpageContentPadding,
+                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 item(key = "app") {
                     DebugSection(stringResource(R.string.debug_app_info)) { InfoRows(appRows) }
@@ -140,7 +141,7 @@ internal fun DebugScreen(
                         }
                         if (uiState.isReading) StatusText(stringResource(R.string.debug_statistics_reading))
                         if (uiState.statisticsError) StatusText(stringResource(R.string.debug_statistics_failed), error = true)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                             OutlinedButton(onClick = onReadStatistics, enabled = !uiState.busy) {
                                 Text(stringResource(R.string.debug_read_statistics))
                             }
@@ -166,7 +167,7 @@ internal fun DebugScreen(
                 item(key = "refresh") {
                     DebugSection(stringResource(R.string.debug_data_tools)) {
                         Text(stringResource(R.string.debug_refresh_notice), style = MaterialTheme.typography.bodySmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                             Button(onClick = onRefresh, enabled = !uiState.busy, modifier = Modifier.testTag("debug-refresh")) {
                                 Text(stringResource(R.string.debug_refresh))
                             }
@@ -178,7 +179,7 @@ internal fun DebugScreen(
                     }
                 }
                 item(key = "copy") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                         Text(stringResource(R.string.debug_copy_notice), style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = {
                             scope.launch {
@@ -201,7 +202,7 @@ private fun DebugSection(title: String, content: @Composable ColumnScope.() -> U
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(Spacing.RoomyCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             content()
         }
