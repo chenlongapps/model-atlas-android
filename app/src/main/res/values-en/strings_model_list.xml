@@ -1,0 +1,6 @@
+<resources>
+    <string name="model_list_database_error_title">Local data error</string>
+    <string name="model_list_database_error_message">The app can’t read the local database. The database version may be incompatible. Try again. If the problem persists, clear the app’s data or reinstall the app.</string>
+    <string name="model_list_database_error_data_loss">Clearing app data or reinstalling the app may delete your local favorites, chat history, and settings.</string>
+    <string name="model_list_database_error_retry">Retry</string>
+</resources>

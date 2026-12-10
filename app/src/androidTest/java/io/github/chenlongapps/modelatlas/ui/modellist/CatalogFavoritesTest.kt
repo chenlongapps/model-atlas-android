@@ -1,17 +1,32 @@
 package io.github.chenlongapps.modelatlas.ui.modellist
 
-import androidx.compose.runtime.mutableStateOf
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.FavoriteIdentity
 import io.github.chenlongapps.modelatlas.data.model.FavoriteModel
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
@@ -20,6 +35,7 @@ import io.github.chenlongapps.modelatlas.ui.favorites.FavoriteRemovalTransition
 import io.github.chenlongapps.modelatlas.ui.favorites.LocalFavoriteRemovalTransition
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -97,6 +113,95 @@ class CatalogFavoritesTest {
         compose.onNodeWithTag("model:lab/a").assertExists()
     }
 
+    @Test fun sharedDatabaseFailureKeepsNavigationAndOffersOneRetryForBothReads() {
+        val catalog = mutableStateOf(databaseFailedCatalog)
+        val favorites = mutableStateOf(databaseFailedFavorites)
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelAtlasScaffold { padding, listState, open ->
+                    ModelListScreen(
+                        uiState = catalog.value,
+                        favoritesState = favorites.value,
+                        bottomOverlayPadding = padding,
+                        listState = listState,
+                        onModelClick = open,
+                        onRetry = { catalog.value = ModelListUiState(listOf(a, b), isLoading = false) },
+                        onRetryFavorites = { favorites.value = FavoritesUiState(false, listOf(saved)) },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("catalog-header").assertIsDisplayed()
+        compose.onNodeWithTag("nav-models").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.model_list_database_error_title)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.model_list_database_error_message)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.model_list_database_error_data_loss)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.favorites_read_error)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.model_list_storage_error)).assertDoesNotExist()
+        compose.onAllNodesWithText(text(R.string.model_list_database_error_retry)).assertCountEquals(1)
+        compose.onNodeWithText(text(R.string.model_list_database_error_retry)).performClick()
+
+        compose.onNodeWithText(text(R.string.model_list_database_error_title)).assertDoesNotExist()
+        compose.onNodeWithTag("model-favorite:lab/b", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun networkAndIndependentReadFailuresKeepTheirOwnMessages() {
+        val catalog = mutableStateOf(databaseFailedCatalog.copy(error = ModelListError.NETWORK, hasDatabaseError = false))
+        val favorites = mutableStateOf(databaseFailedFavorites)
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelListScreen(uiState = catalog.value, favoritesState = favorites.value)
+            }
+        }
+
+        compose.onNodeWithText(text(R.string.model_list_database_error_title)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.favorites_read_error)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.model_list_network_error)).assertIsDisplayed()
+
+        compose.runOnIdle {
+            catalog.value = databaseFailedCatalog
+            favorites.value = favorites.value.copy(hasDatabaseError = false)
+        }
+        compose.onNodeWithText(text(R.string.model_list_database_error_title)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.favorites_read_error)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.model_list_storage_error)).assertIsDisplayed()
+    }
+
+    @Test fun largeEnglishDatabaseErrorCanScrollToRetryOnAShortDarkScreen() {
+        var retries = 0
+        compose.setContent {
+            val context = LocalContext.current
+            val english = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+                setLocale(Locale.ENGLISH)
+            })
+            CompositionLocalProvider(
+                LocalContext provides english,
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
+            ) {
+                ModelAtlasTheme(darkTheme = true, dynamicColor = false) {
+                    ModelListScreen(
+                        uiState = databaseFailedCatalog,
+                        favoritesState = databaseFailedFavorites,
+                        modifier = Modifier.size(320.dp, 360.dp),
+                        windowInsets = WindowInsets(0),
+                        bottomOverlayPadding = 64.dp,
+                        onRetry = { retries++ },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("Local data error").assertExists()
+        val retry = compose.onNodeWithText("Retry")
+        retry.assertIsNotDisplayed()
+        compose.onNodeWithText("Clearing app data or reinstalling the app may delete your local favorites, chat history, and settings.")
+            .performScrollTo().assertIsDisplayed()
+        retry.performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("catalog-header").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, retries) }
+    }
+
     @Test fun detailReturnPinsSourceWhileFavoriteChangesThenReorders() {
         val favorites = mutableStateOf(FavoritesUiState(false))
         lateinit var transition: FavoriteRemovalTransition
@@ -127,4 +232,13 @@ class CatalogFavoritesTest {
         compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("model:lab/b"))
         compose.onNodeWithTag("model-favorite:lab/b", useUnmergedTree = true).assertExists()
     }
+
+    private fun text(id: Int): String = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
+
+    private val databaseFailedCatalog = ModelListUiState(
+        isLoading = false,
+        error = ModelListError.STORAGE,
+        hasDatabaseError = true,
+    )
+    private val databaseFailedFavorites = FavoritesUiState(isLoading = false, hasError = true, hasDatabaseError = true)
 }

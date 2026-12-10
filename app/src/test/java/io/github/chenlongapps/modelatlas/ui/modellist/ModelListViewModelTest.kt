@@ -161,14 +161,18 @@ class ModelListViewModelTest {
             advanceUntilIdle()
             assertEquals(expected, viewModel.uiState.value.error)
             assertFalse(viewModel.uiState.value.isLoading)
+            assertFalse(viewModel.uiState.value.hasDatabaseError)
         }
     }
 
     @Test fun cachedReadFailureCanBeRetriedWithoutPublishingAnEmptyList() = runTest {
-        val repository = cachedRepository().apply { observationFailure = IllegalStateException("read") }
+        val repository = cachedRepository().apply {
+            observationFailure = IllegalStateException("A migration from 2 to 3 was required but not found.")
+        }
         val viewModel = create(repository)
         advanceUntilIdle()
         assertEquals(ModelListError.STORAGE, viewModel.uiState.value.error)
+        assertTrue(viewModel.uiState.value.hasDatabaseError)
         repository.observationFailure = null
         viewModel.retry()
         advanceUntilIdle()

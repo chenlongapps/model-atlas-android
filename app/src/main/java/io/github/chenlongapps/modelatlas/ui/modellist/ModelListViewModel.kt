@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.data.repository.CatalogRateLimitException
 import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
+import io.github.chenlongapps.modelatlas.ui.model.isCatalogDatabaseFailure
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,7 @@ data class ModelListUiState(
     val message: ModelListMessage? = null,
     val refreshError: ModelListError? = null,
     val query: ModelListQuery = ModelListQuery(),
+    val hasDatabaseError: Boolean = false,
 ) {
     val visibleModels: List<ModelSummary> get() = filterModels(models, query)
 }
@@ -91,21 +93,25 @@ class ModelListViewModel @Inject constructor(
                 val models = modelRepository.observeModels().first()
                 hasDisplaySnapshot = true
                 _uiState.update {
-                    it.copy(models = models, isLoading = false, error = null, message = null, refreshError = null)
+                    it.copy(models = models, isLoading = false, error = null, message = null, refreshError = null,
+                        hasDatabaseError = false)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 _uiState.update {
                     if (hasDisplaySnapshot) it.copy(refreshError = ModelListError.STORAGE)
-                    else it.copy(isLoading = false, error = ModelListError.STORAGE)
+                    else it.copy(isLoading = false, error = ModelListError.STORAGE,
+                        hasDatabaseError = error.isCatalogDatabaseFailure())
                 }
             }
         }
     }
 
     private fun loadInitial() = launchLoad {
-        _uiState.update { it.copy(isLoading = true, error = null, message = null, refreshError = null) }
+        _uiState.update {
+            it.copy(isLoading = true, error = null, message = null, refreshError = null, hasDatabaseError = false)
+        }
         try {
             val hasLocalCatalog = modelRepository.hasLocalCatalog()
             if (!hasLocalCatalog) modelRepository.refresh()
@@ -120,7 +126,9 @@ class ModelListViewModel @Inject constructor(
         } catch (error: Exception) {
             // 首次尝试失败后允许其他页读取本地空结果或显示自己的重试。
             _canReadCatalog.value = true
-            _uiState.update { it.copy(isLoading = false, error = error.toListError()) }
+            _uiState.update {
+                it.copy(isLoading = false, error = error.toListError(), hasDatabaseError = error.isCatalogDatabaseFailure())
+            }
         }
     }
 

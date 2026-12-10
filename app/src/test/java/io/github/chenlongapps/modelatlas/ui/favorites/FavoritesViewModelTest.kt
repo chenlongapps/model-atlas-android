@@ -32,6 +32,7 @@ class FavoritesViewModelTest {
         advanceUntilIdle()
         assertTrue(vm.uiState.value.hasError)
         assertFalse(vm.uiState.value.isLoading)
+        assertFalse(vm.uiState.value.hasDatabaseError)
         repository.readFailure = false
         vm.retry()
         advanceUntilIdle()
@@ -41,6 +42,19 @@ class FavoritesViewModelTest {
         advanceUntilIdle()
         assertEquals("lab/a", vm.uiState.value.favorites.single().identity.id)
         assertEquals(0, repository.writes)
+    }
+
+    @Test fun databaseFailureIsIdentifiedAndClearedOnRetry() = runTest {
+        repository.databaseFailure = IllegalStateException("Room cannot verify the data integrity.")
+        val vm = FavoritesViewModel(repository).also { store.put("list", it) }
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasError)
+        assertTrue(vm.uiState.value.hasDatabaseError)
+
+        repository.databaseFailure = null
+        vm.retry()
+        advanceUntilIdle()
+        assertEquals(FavoritesUiState(isLoading = false), vm.uiState.value)
     }
 
     @Test fun addRemainsInDetailAndRemoveReturnsOnlyAfterSuccessfulPersistence() = runTest {
@@ -187,11 +201,13 @@ class FavoritesViewModelTest {
     private class FakeFavorites : FavoriteRepository {
         val items = MutableStateFlow<List<FavoriteModel>>(emptyList())
         var readFailure = false
+        var databaseFailure: Exception? = null
         var writeFailure = false
         var writes = 0
         var active = 0
         var gate: CompletableDeferred<Unit>? = null
         override fun observeFavorites() = flow {
+            databaseFailure?.let { throw it }
             if (readFailure) error("read")
             items.collect { emit(it) }
         }

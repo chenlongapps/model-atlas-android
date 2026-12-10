@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.chenlongapps.modelatlas.data.model.FavoriteModel
 import io.github.chenlongapps.modelatlas.data.repository.FavoriteRepository
+import io.github.chenlongapps.modelatlas.ui.model.isCatalogDatabaseFailure
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -16,6 +17,7 @@ data class FavoritesUiState(
     val isLoading: Boolean = true,
     val favorites: List<FavoriteModel> = emptyList(),
     val hasError: Boolean = false,
+    val hasDatabaseError: Boolean = false,
 )
 
 @HiltViewModel
@@ -34,8 +36,12 @@ class FavoritesViewModel @Inject constructor(private val repository: FavoriteRep
                 repository.observeFavorites().collect { _uiState.value = FavoritesUiState(false, it) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                _uiState.value = FavoritesUiState(isLoading = false, hasError = true)
+            } catch (error: Exception) {
+                _uiState.value = FavoritesUiState(
+                    isLoading = false,
+                    hasError = true,
+                    hasDatabaseError = error.isCatalogDatabaseFailure(),
+                )
             }
         }
     }

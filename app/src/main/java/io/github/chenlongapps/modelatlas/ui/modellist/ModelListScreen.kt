@@ -21,11 +21,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -130,6 +133,8 @@ internal fun ModelListScreen(
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val backgroundColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    val showDatabaseError = uiState.error == ModelListError.STORAGE && uiState.hasDatabaseError &&
+        favoritesState.hasError && favoritesState.hasDatabaseError
     val showSkeletons = uiState.isLoading && uiState.models.isEmpty()
     val shimmerProgress = rememberModelSkeletonShimmer(showSkeletons)
     var showFilters by rememberSaveable { mutableStateOf(false) }
@@ -240,6 +245,24 @@ internal fun ModelListScreen(
         containerColor = backgroundColor,
         contentWindowInsets = windowInsets,
     ) { innerPadding ->
+        if (showDatabaseError) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomOverlayPadding + 16.dp),
+            ) {
+                CatalogHeader(uiState, skeletonProgress = null)
+                CatalogDatabaseError(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    onRetry = {
+                        onRetry()
+                        onRetryFavorites()
+                    },
+                )
+            }
+            return@Scaffold
+        }
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = { if (!uiState.isLoading) onRefresh() },
@@ -409,6 +432,47 @@ private fun CatalogHeader(uiState: ModelListUiState, skeletonProgress: State<Flo
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun CatalogDatabaseError(modifier: Modifier, onRetry: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_database_error),
+                contentDescription = null,
+                tint = colors.error,
+                modifier = Modifier.size(48.dp),
+            )
+            Text(
+                text = stringResource(R.string.model_list_database_error_title),
+                style = typography.titleLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = stringResource(R.string.model_list_database_error_message),
+                style = typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                color = colors.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.model_list_database_error_data_loss),
+                style = typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                color = colors.onSurfaceVariant,
+            )
+            Button(onClick = onRetry) { Text(stringResource(R.string.model_list_database_error_retry)) }
         }
     }
 }
