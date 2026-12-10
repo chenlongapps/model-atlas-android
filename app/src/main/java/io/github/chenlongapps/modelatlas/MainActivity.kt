@@ -1,5 +1,7 @@
 package io.github.chenlongapps.modelatlas
 
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.ViewTreeObserver
 import android.widget.Toast
@@ -22,12 +24,16 @@ import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceScreen
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceViewModel
 
+private const val LARGE_SCREEN_SMALLEST_WIDTH_DP = 600
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val appearance: AppearanceViewModel by viewModels()
+    private var lastOrientationRequest: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updateRequestedOrientation(resources.configuration, isInMultiWindowMode)
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         // 平台启动画面保留到主题首次组合完成；偏好首读由 ViewModel 限时 1.5 秒。
@@ -83,6 +89,29 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateRequestedOrientation(newConfig, isInMultiWindowMode)
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        updateRequestedOrientation(newConfig, isInMultiWindowMode)
+    }
+
+    private fun updateRequestedOrientation(configuration: Configuration, inMultiWindow: Boolean) {
+        val smallestWidthDp = configuration.smallestScreenWidthDp
+        val orientation = if (!inMultiWindow && smallestWidthDp in 1 until LARGE_SCREEN_SMALLEST_WIDTH_DP) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        // 大屏上的系统返回值可能已忽略旧请求，仍需显式解除竖屏锁定。
+        if (lastOrientationRequest == orientation) return
+        requestedOrientation = orientation
+        lastOrientationRequest = orientation
     }
 
     override fun onPause() {
