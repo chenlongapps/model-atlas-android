@@ -1,23 +1,28 @@
 package io.github.chenlongapps.modelatlas.ui.modelcompare
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateInt
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -33,7 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -53,18 +64,17 @@ private val SlotGap = 12.dp
 private val StackedGap = 8.dp
 private val SlotPadding = 8.dp
 private val ContentGap = 4.dp
-private val ArrowSize = 20.dp
 private val ExpandedLogo = 40.dp
 private val CompactLogo = 32.dp
 private const val NameMaxLines = 2
 private const val CompactStart = 0.5f
 private const val LabFadeEnd = 0.25f
 private const val NameFadeRange = 0.1f
+private const val SelectionDurationMillis = 220
 
 internal data class CompareSelectionSlot(
     val state: CompareModelState,
     val name: String?,
-    val title: String,
     val lab: String?,
     val labName: String,
 )
@@ -76,8 +86,7 @@ internal fun compareSelectionSlots(state: ModelCompareUiState): List<CompareSele
         val name = slot.detail?.name ?: summary?.name
             ?: slot.modelId?.let { stringResource(R.string.compare_unknown_model, index + 1) }
         val lab = slot.detail?.lab ?: summary?.lab
-        CompareSelectionSlot(slot, name, name ?: stringResource(R.string.compare_select, index + 1),
-            lab, lab?.let(::labDisplayName) ?: stringResource(R.string.no_data))
+        CompareSelectionSlot(slot, name, lab, lab?.let(::labDisplayName) ?: stringResource(R.string.no_data))
     }
 
 internal data class CompareSelectionLayout(
@@ -86,6 +95,7 @@ internal data class CompareSelectionLayout(
     val compactTextWidth: Int,
     val nameHeight: Int,
     val labHeight: Int,
+    val placeholderHeight: Int,
     val expandedNameEllipsized: List<Boolean>,
     val compactNameEllipsized: List<Boolean>,
     val slotExpandedHeight: Int,
@@ -110,36 +120,37 @@ internal fun compareSelectionLayout(slots: List<CompareSelectionSlot>, width: Dp
     val expandedStyle = compareNameStyle(compact = false)
     val compactStyle = compareNameStyle(compact = true)
     val labStyle = MaterialTheme.typography.bodySmall.copy(textAlign = TextAlign.Center)
-    val emptyTitle = stringResource(R.string.compare_select, 1)
-    val emptyLab = stringResource(R.string.no_data)
+    val addLabel = stringResource(R.string.compare_add_model)
     return with(density) {
         val slotWidth = if (stacked) width.roundToPx() else (width.roundToPx() - SlotGap.roundToPx()) / 2
         val padding = SlotPadding.roundToPx()
         val gap = ContentGap.roundToPx()
         // 两侧使用同一个文本宽度，避免等权列相差 1 px 时预测结果与渲染不一致。
         val expandedTextWidth = (slotWidth - 2 * padding).coerceAtLeast(1)
-        val compactTextWidth = (expandedTextWidth - CompactLogo.roundToPx() - ArrowSize.roundToPx() - 2 * gap)
-            .coerceAtLeast(1)
-        fun measureNames(style: TextStyle, textWidth: Int) = slots.map {
-            measurer.measure(it.title, style, overflow = TextOverflow.Ellipsis, maxLines = NameMaxLines,
-                constraints = Constraints.fixedWidth(textWidth))
+        val compactTextWidth = (expandedTextWidth - CompactLogo.roundToPx() - gap).coerceAtLeast(1)
+        fun measureNames(style: TextStyle, textWidth: Int) = slots.map { slot ->
+            slot.name?.let {
+                measurer.measure(it, style, overflow = TextOverflow.Ellipsis, maxLines = NameMaxLines,
+                    constraints = Constraints.fixedWidth(textWidth))
+            }
         }
         val expandedNames = measureNames(expandedStyle, expandedTextWidth)
         val compactNames = measureNames(compactStyle, compactTextWidth)
-        // 保留空槽的单行字体回退基准，补选短名称时卡片位置保持稳定。
+        // 单行名称、机构是展开态的尺寸基准。只有已选槽位会增加这些区域的高度。
         val expandedConstraints = Constraints.fixedWidth(expandedTextWidth)
-        val emptyNameHeight = measurer.measure(emptyTitle, expandedStyle, overflow = TextOverflow.Ellipsis,
-            maxLines = 1, constraints = expandedConstraints).size.height
-        val nameHeight = maxOf(emptyNameHeight, expandedNames.maxOf { it.size.height })
-        val labHeight = (slots.map { it.labName } + emptyLab).maxOf {
-            measurer.measure(it, labStyle, constraints = expandedConstraints).size.height
+        val nameHeight = maxOf(expandedStyle.lineHeight.roundToPx(), expandedNames.maxOf { it?.size?.height ?: 0 })
+        val labHeight = slots.filter { it.name != null }.fold(labStyle.lineHeight.roundToPx()) { height, slot ->
+            maxOf(height, measurer.measure(slot.labName, labStyle, constraints = expandedConstraints).size.height)
         }
-        val slotExpandedHeight = 2 * padding + ExpandedLogo.roundToPx() + 2 * gap + nameHeight + labHeight
+        val logoSize = ExpandedLogo.roundToPx()
+        val addLabelHeight = measurer.measure(addLabel, labStyle, constraints = expandedConstraints).size.height
+        val placeholderHeight = logoSize + gap + addLabelHeight
+        val slotExpandedHeight = 2 * padding + maxOf(placeholderHeight, logoSize + 2 * gap + nameHeight + labHeight)
         val slotCompactHeight = maxOf(48.dp.roundToPx(),
-            2 * padding + maxOf(CompactLogo.roundToPx(), ArrowSize.roundToPx(), compactNames.maxOf { it.size.height }))
+            2 * padding + maxOf(CompactLogo.roundToPx(), compactNames.maxOf { it?.size?.height ?: 0 }))
         CompareSelectionLayout(
-            stacked, expandedTextWidth, compactTextWidth, nameHeight, labHeight,
-            expandedNames.map(TextLayoutResult::hasVisualOverflow), compactNames.map(TextLayoutResult::hasVisualOverflow),
+            stacked, expandedTextWidth, compactTextWidth, nameHeight, labHeight, placeholderHeight,
+            expandedNames.map { it?.hasVisualOverflow == true }, compactNames.map { it?.hasVisualOverflow == true },
             slotExpandedHeight, slotCompactHeight,
             if (stacked) slots.size * slotCompactHeight + StackedGap.roundToPx() else slotCompactHeight,
         )
@@ -147,9 +158,47 @@ internal fun compareSelectionLayout(slots: List<CompareSelectionSlot>, width: Dp
 }
 
 @Composable
+internal fun rememberCompareSelectionAnimation(
+    slots: List<CompareSelectionSlot>,
+    sizes: CompareSelectionLayout,
+): CompareSelectionAnimation {
+    val selection = updateTransition(slots.map { it.state.modelId != null }, label = "compareSelection")
+    val expandedHeight = selection.animateInt(
+        transitionSpec = { if (initialState == targetState) snap() else tween(SelectionDurationMillis) },
+        label = "compareSelectionHeight",
+    ) { sizes.slotExpandedHeight }
+    val slotAnimations = slots.mapIndexed { index, slot ->
+        val progress = selection.animateFloat(
+            transitionSpec = { tween(SelectionDurationMillis) },
+            label = "compareSlotSelection",
+        ) { if (it[index]) 1f else 0f }
+        val hasVisibleModel by remember(progress) { derivedStateOf { progress.value > 0f } }
+        var previousModel by remember { mutableStateOf<Pair<CompareSelectionSlot, CompareSelectionLayout>?>(null) }
+        val selected = slot.state.modelId != null
+        val outgoing = if (!selected && hasVisibleModel) previousModel else null
+        // 退出期间保留原有内容及排版，淡出结束后释放快照。
+        SideEffect { previousModel = if (selected) slot to sizes else outgoing }
+        CompareSlotAnimation(progress, if (selected) slot else outgoing?.first, outgoing?.second ?: sizes)
+    }
+    return CompareSelectionAnimation(expandedHeight, slotAnimations)
+}
+
+internal data class CompareSelectionAnimation(
+    val expandedHeight: State<Int>,
+    val slots: List<CompareSlotAnimation>,
+)
+
+internal data class CompareSlotAnimation(
+    val progress: State<Float>,
+    val model: CompareSelectionSlot?,
+    val modelSizes: CompareSelectionLayout,
+)
+
+@Composable
 internal fun CompareSelection(
     slots: List<CompareSelectionSlot>,
     sizes: CompareSelectionLayout,
+    animation: CompareSelectionAnimation,
     fraction: () -> Float,
     isScrolling: Boolean,
     onChoose: (Int) -> Unit,
@@ -172,7 +221,8 @@ internal fun CompareSelection(
     }
     Column {
         CompareSelectionGroup(sizes.stacked) { index, modifier ->
-            CompareSlot(slots[index], index, sizes, fraction, { restingNameAlpha },
+            CompareSlot(slots[index], index, sizes, animation.slots[index], { animation.expandedHeight.value },
+                fraction, { restingNameAlpha },
                 onChoose = { onChoose(index) }, isVisible = isVisible, modifier = modifier)
         }
         // 反馈放在整组选模槽位下方，避免加载和重试入口把另一侧（尤其是纵排时）挤走。
@@ -194,6 +244,8 @@ private fun CompareSlot(
     slot: CompareSelectionSlot,
     index: Int,
     sizes: CompareSelectionLayout,
+    animation: CompareSlotAnimation,
+    expandedHeight: () -> Int,
     fraction: () -> Float,
     restingNameAlpha: () -> Float,
     onChoose: () -> Unit,
@@ -201,16 +253,36 @@ private fun CompareSlot(
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.medium
     val selected = slot.state.modelId != null
-    val action = stringResource(if (selected) R.string.compare_replace_action else R.string.compare_choose_action)
+    val selectionProgress = animation.progress
+    val showPlaceholder by remember(selectionProgress) { derivedStateOf { selectionProgress.value < 1f } }
+    val displayedModel = animation.model
+    val modelSizes = animation.modelSizes
+    val action = stringResource(if (selected) R.string.compare_replace_action else R.string.compare_add_model)
     // 只在切换文本排版时重组；连续滚动仍只驱动测量和放置。
     val compact by remember(selected, fraction) { derivedStateOf { selected && fraction() >= CompactStart } }
     val ellipsized = if (compact) sizes.compactNameEllipsized[index] else sizes.expandedNameEllipsized[index]
     val showFullName = selected && ellipsized
-    var fullNameOpen by remember(slot.state.modelId, slot.title, isVisible) { mutableStateOf(false) }
+    var fullNameOpen by remember(slot.state.modelId, slot.name, isVisible) { mutableStateOf(false) }
     Layout(
-        modifier = modifier.testTag("compare-slot-$index").clip(MaterialTheme.shapes.medium)
-            .background(colors.surfaceContainerLow)
+        modifier = modifier.testTag("compare-slot-$index").clip(shape)
+            .drawWithCache {
+                val lineWidth = 1.dp.toPx()
+                val inset = lineWidth / 2
+                val outline = shape.createOutline(
+                    Size((size.width - lineWidth).coerceAtLeast(0f), (size.height - lineWidth).coerceAtLeast(0f)),
+                    layoutDirection, this,
+                )
+                val stroke = Stroke(lineWidth, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+                onDrawBehind {
+                    val progress = selectionProgress.value
+                    drawRect(colors.surfaceContainerLow, alpha = progress)
+                    if (progress < 1f) translate(inset, inset) {
+                        drawOutline(outline, colors.outlineVariant, alpha = 1f - progress, style = stroke)
+                    }
+                }
+            }
             .combinedClickable(
                 role = Role.Button,
                 onClickLabel = action,
@@ -218,31 +290,39 @@ private fun CompareSlot(
                 onLongClickLabel = if (showFullName) stringResource(R.string.compare_show_full_name) else null,
                 onLongClick = if (showFullName) ({ fullNameOpen = true }) else null,
             ),
-        content = {
-            Box(Modifier.testTag(if (selected) "compare-logo-$index" else "compare-add-$index"),
-                contentAlignment = Alignment.Center) {
-                if (selected) {
-                    LabLogo(slot.lab)
-                } else {
-                    Box(
-                        Modifier.fillMaxSize().clip(RoundedCornerShape(25))
-                            .background(colors.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_add), null, tint = colors.primary)
+        contents = listOf(
+            {
+                if (displayedModel != null) {
+                    val liveText = if (selected) Modifier else Modifier.clearAndSetSemantics {}
+                    Box(Modifier.testTag("compare-logo-$index"), contentAlignment = Alignment.Center) {
+                        LabLogo(displayedModel.lab)
+                    }
+                    Text(requireNotNull(displayedModel.name), Modifier.testTag("compare-name-$index").then(liveText),
+                        style = compareNameStyle(compact), color = colors.onSurface,
+                        maxLines = NameMaxLines, overflow = TextOverflow.Ellipsis)
+                    Text(displayedModel.labName, Modifier.testTag("compare-lab-$index").then(liveText),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                }
+            },
+            {
+                if (!selected || showPlaceholder) {
+                    val liveText = if (selected) Modifier.clearAndSetSemantics {} else Modifier
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ContentGap)) {
+                        Box(
+                            Modifier.testTag("compare-add-$index").size(ExpandedLogo)
+                                .background(colors.surfaceContainerHigh, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(painterResource(R.drawable.ic_add), null, tint = colors.primary)
+                        }
+                        Text(stringResource(R.string.compare_add_model),
+                            Modifier.fillMaxWidth().testTag("compare-add-label-$index").then(liveText),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
                 }
-            }
-            Text(slot.title, Modifier.testTag("compare-name-$index"), style = compareNameStyle(compact),
-                color = colors.onSurface, maxLines = NameMaxLines, overflow = TextOverflow.Ellipsis)
-            Icon(painterResource(R.drawable.ic_expand_more), null,
-                Modifier.testTag("compare-expand-$index").size(ArrowSize), tint = colors.onSurfaceVariant)
-            if (selected) {
-                Text(slot.labName, Modifier.testTag("compare-lab-$index"),
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
-            }
-        },
-    ) { children, constraints ->
+            },
+        ),
+    ) { (model, placeholder), constraints ->
         // 只在测量与绘制阶段读滚动进度；同一个名称、Logo 和点击节点从展开移动到吸顶。
         val progress = if (selected) fraction() else 0f
         val width = constraints.maxWidth
@@ -251,45 +331,48 @@ private fun CompareSlot(
         val expandedLogoSize = ExpandedLogo.roundToPx()
         val compactLogoSize = CompactLogo.roundToPx()
         val logoSize = lerp(expandedLogoSize, compactLogoSize, progress).coerceAtMost(width)
-        val logo = children[0].measure(Constraints.fixed(logoSize, logoSize))
-        val nameWidth = if (compact) sizes.compactTextWidth else sizes.expandedTextWidth
-        val name = children[1].measure(Constraints.fixedWidth(nameWidth))
-        val arrow = children[2].measure(Constraints(maxWidth = width))
-        val lab = children.getOrNull(3)?.measure(Constraints.fixedWidth(sizes.expandedTextWidth))
-        val nameTop = padding + logo.height + gap
-        val labTop = nameTop + sizes.nameHeight + gap
+        val nameWidth = if (compact) modelSizes.compactTextWidth else modelSizes.expandedTextWidth
+        val logo = model.getOrNull(0)?.measure(Constraints.fixed(logoSize, logoSize))
+        val name = model.getOrNull(1)?.measure(Constraints.fixedWidth(nameWidth))
+        val lab = model.getOrNull(2)?.measure(Constraints.fixedWidth(modelSizes.expandedTextWidth))
+        val add = placeholder.singleOrNull()?.measure(Constraints.fixedWidth(sizes.expandedTextWidth))
         val labSpace = gap + sizes.labHeight
         val startShift = (progress / CompactStart).coerceAtMost(1f)
         val centerShift = ((progress - CompactStart) / (1f - CompactStart)).coerceAtLeast(0f)
         val labCollapse = ((progress - LabFadeEnd) / (CompactStart - LabFadeEnd)).coerceIn(0f, 1f)
         val middleHeight = maxOf(sizes.slotCompactHeight,
             2 * padding + lerp(expandedLogoSize, compactLogoSize, CompactStart) + gap + sizes.nameHeight)
-        val height = if (progress < CompactStart) {
-            maxOf(sizes.slotCompactHeight, sizes.slotExpandedHeight - (expandedLogoSize - logoSize) -
-                lerp(0, labSpace, labCollapse))
-        } else {
-            lerp(middleHeight, sizes.slotCompactHeight, centerShift)
+        val height = when {
+            progress == 0f -> expandedHeight()
+            progress < CompactStart -> maxOf(sizes.slotCompactHeight,
+                expandedHeight() - (expandedLogoSize - logoSize) - lerp(0, labSpace, labCollapse))
+            else -> lerp(middleHeight, sizes.slotCompactHeight, centerShift)
         }
         layout(width, height) {
-            val logoX = lerp((width - logo.width) / 2, padding, startShift)
-            val logoY = lerp(padding, (height - logo.height) / 2, centerShift)
-            logo.placeRelative(logoX, logoY)
-            val arrowY = lerp(padding, (height - arrow.height) / 2, centerShift)
-            arrow.placeRelative(width - padding - arrow.width, arrowY)
+            val selectedAlpha = selectionProgress.value
+            val placeholderTop = (height - (add?.height ?: sizes.placeholderHeight)) / 2
+            add?.placeRelativeWithLayer((width - add.width) / 2, placeholderTop) { alpha = 1f - selectedAlpha }
+            if (logo != null && name != null && lab != null) {
+                val nameTop = padding + logo.height + gap
+                val labTop = nameTop + modelSizes.nameHeight + gap
+                val logoX = lerp((width - logo.width) / 2, padding, startShift)
+                val logoY = lerp(padding, (height - logo.height) / 2, centerShift)
+                logo.placeRelativeWithLayer(logoX, lerp(placeholderTop, logoY, selectedAlpha)) { alpha = selectedAlpha }
 
-            // 两种排版各用固定宽度，切换时短暂淡化；滚动停在过渡中段时恢复名称对比度。
-            val distanceFromSwitch = if (compact) progress - CompactStart else CompactStart - progress
-            val nameAlpha = (distanceFromSwitch / NameFadeRange).coerceIn(0f, 1f)
-            val nameX = if (compact) padding + logo.width + gap else (width - name.width) / 2
-            val nameY = if (compact) (height - name.height) / 2 else nameTop + (sizes.nameHeight - name.height) / 2
-            name.placeRelativeWithLayer(nameX, nameY) { alpha = maxOf(nameAlpha, restingNameAlpha()) }
-            if (lab != null && progress < LabFadeEnd) {
-                lab.placeRelativeWithLayer((width - lab.width) / 2, labTop) { alpha = 1f - progress / LabFadeEnd }
+                // 两种排版各用固定宽度，切换时短暂淡化；滚动停在过渡中段时恢复名称对比度。
+                val distanceFromSwitch = if (compact) progress - CompactStart else CompactStart - progress
+                val nameAlpha = (distanceFromSwitch / NameFadeRange).coerceIn(0f, 1f)
+                val nameX = if (compact) padding + logo.width + gap else (width - name.width) / 2
+                val nameY = if (compact) (height - name.height) / 2 else nameTop + (modelSizes.nameHeight - name.height) / 2
+                name.placeRelativeWithLayer(nameX, nameY) { alpha = selectedAlpha * maxOf(nameAlpha, restingNameAlpha()) }
+                if (progress < LabFadeEnd) {
+                    lab.placeRelativeWithLayer((width - lab.width) / 2, labTop) { alpha = selectedAlpha * (1f - progress / LabFadeEnd) }
+                }
             }
         }
     }
-    if (isVisible && fullNameOpen) {
-        CompareInfoDialog(R.string.compare_full_name, onDismiss = { fullNameOpen = false }) { Text(slot.title) }
+    if (isVisible && fullNameOpen && slot.name != null) {
+        CompareInfoDialog(R.string.compare_full_name, onDismiss = { fullNameOpen = false }) { Text(slot.name) }
     }
 }
 

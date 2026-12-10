@@ -317,15 +317,15 @@ class ModelCompareScreenTest {
                 })
             }
         }
-        compose.onNodeWithText("选择模型 1").assertIsDisplayed()
-        compose.onNodeWithText("选择模型 2").assertIsDisplayed()
+        assertEmptySelectionContent(0)
+        assertEmptySelectionContent(1)
         val index = compose.onNodeWithTag("compare-list").fetchSemanticsNode().config[SemanticsProperties.IndexForKey]
         assertEquals(-1, index("guidance"))
         compose.onNodeWithTag("compare-slot-0").performClick()
         compose.onNodeWithTag("compare-remove").assertDoesNotExist()
         compose.onNodeWithTag("compare-search").performTextInput("deepseek a")
         compose.onNodeWithTag("compare-option:deepseek/a").performClick()
-        compose.onNodeWithText("选择模型 2").assertIsDisplayed()
+        assertEmptySelectionContent(1)
         compose.onNodeWithText("评测分数").assertDoesNotExist()
         compose.onNodeWithTag("compare-slot-1").performClick()
         compose.onNodeWithTag("compare-option:deepseek/a").assertIsNotEnabled()
@@ -335,7 +335,7 @@ class ModelCompareScreenTest {
         compose.onNodeWithTag("compare-list").performScrollToNode(hasText("模型对比"))
         compose.onNodeWithTag("compare-slot-0").performClick()
         compose.onNodeWithTag("compare-remove").performClick()
-        compose.onNodeWithText("选择模型 1").assertIsDisplayed()
+        assertEmptySelectionContent(0)
         compose.onNodeWithTag("compare-slot-0").performClick()
         compose.onNodeWithTag("compare-option:openai/b").assertIsNotEnabled()
     }
@@ -348,7 +348,7 @@ class ModelCompareScreenTest {
         fun bounds(tag: String, index: Int) = compose.onNodeWithTag("compare-$tag-$index", useUnmergedTree = true)
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val slots = List(2) { bounds("slot", it) }
-        val marks = List(2) { bounds("add", it) }
+        repeat(2) { assertEmptySelectionContent(it) }
         assertEquals(slots[0].top, slots[1].top, 1f)
         assertEquals(slots[0].height, slots[1].height, 1f)
         assertEquals(slots[0].width, slots[1].width, 1f)
@@ -358,8 +358,10 @@ class ModelCompareScreenTest {
             val other = 1 - selected
             val partial = if (selected == 0) empty.copy(first = ready.first) else empty.copy(second = ready.second)
             compose.runOnIdle { state.value = partial }
-            assertEquals(marks[other], bounds("add", other))
-            assertEquals(marks[selected], bounds("logo", selected))
+            assertEmptySelectionContent(other)
+            compose.onNodeWithTag("compare-add-$selected", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("compare-expand-$selected", useUnmergedTree = true).assertDoesNotExist()
+            assertTrue(bounds("logo", selected).top < bounds("add", other).top)
             val selectedName = bounds("name", selected)
             val selectedLab = bounds("lab", selected)
             assertEquals(slots, List(2) { bounds("slot", it) })
@@ -384,7 +386,7 @@ class ModelCompareScreenTest {
             assertEquals(selectedLab, bounds("lab", selected))
 
             compose.runOnIdle { state.value = partial }
-            assertEquals(marks[other], bounds("add", other))
+            assertEmptySelectionContent(other)
             assertEquals(selectedName, bounds("name", selected))
             compose.onNodeWithText("关键规格").assertDoesNotExist()
             compose.runOnIdle { state.value = empty }
@@ -398,7 +400,9 @@ class ModelCompareScreenTest {
         val second = compose.onNodeWithTag("compare-slot-1").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(first.bottom < second.top)
         assertEquals(first.width, second.width, 1f)
-        selectionTextLayout("compare-name-1")
+        assertEquals(first.height, second.height, 1f)
+        assertEmptySelectionContent(1)
+        selectionTextLayout("compare-add-label-1")
         val error = "模型 1：无法读取本地模型详情，请重试。"
         scrollToText(error)
         val statusLayouts = mutableListOf<TextLayoutResult>()
@@ -408,6 +412,65 @@ class ModelCompareScreenTest {
         saveRegressionScreenshot("compare-selection-partial-narrow-dark-rtl")
         compose.onNodeWithTag("compare-slot-1").performClick()
         compose.onNodeWithTag("compare-search").assertIsDisplayed()
+    }
+
+    @Test fun selectionAndRemovalMoveLogoAndResizeBothCardsTogether() {
+        val empty = ready.copy(first = CompareModelState(), second = CompareModelState())
+        val detail = details[0].copy(name = "DeepSeek Long Context Reasoning Preview With Extended Name")
+        val partial = empty.copy(first = ready.first.copy(detail = detail))
+        val state = mutableStateOf(empty)
+        compose.setContent { ModelAtlasTheme(dynamicColor = true) { ModelCompareScreen(state.value) } }
+
+        val initial = selectionBounds("slot", 0)
+        val initialLogoTop = selectionBounds("add", 0).top
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { state.value = partial }
+        compose.mainClock.advanceTimeBy(96)
+        val entering = selectionBounds("slot", 0)
+        val enteringLogoTop = selectionBounds("logo", 0).top
+        assertTrue(entering.height > initial.height)
+        assertEquals(entering.height, selectionBounds("slot", 1).height, 1f)
+        assertEquals(initial.top, entering.top, 1f)
+
+        compose.mainClock.advanceTimeBy(250)
+        val expanded = selectionBounds("slot", 0)
+        val expandedLogoTop = selectionBounds("logo", 0).top
+        assertTrue(entering.height < expanded.height)
+        assertTrue(enteringLogoTop > expandedLogoTop)
+        assertTrue(enteringLogoTop < initialLogoTop)
+        assertEmptySelectionContent(1)
+
+        compose.runOnIdle { state.value = empty }
+        compose.mainClock.advanceTimeBy(96)
+        val exiting = selectionBounds("slot", 0)
+        val exitingLogoTop = selectionBounds("logo", 0).top
+        assertTrue(exiting.height in initial.height..expanded.height)
+        assertEquals(exiting.height, selectionBounds("slot", 1).height, 1f)
+        assertTrue(exitingLogoTop > expandedLogoTop)
+        assertTrue(exitingLogoTop < initialLogoTop)
+
+        compose.mainClock.advanceTimeBy(250)
+        assertEquals(initial, selectionBounds("slot", 0))
+        assertEmptySelectionContent(0)
+        compose.onNodeWithTag("compare-logo-0", useUnmergedTree = true).assertDoesNotExist()
+
+        compose.runOnIdle { state.value = partial }
+        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle { state.value = partial.copy(second = ready.second) }
+        compose.mainClock.advanceTimeBy(96)
+        val secondLogoTop = selectionBounds("logo", 1).top
+        assertTrue(secondLogoTop < selectionBounds("add", 1).top)
+        assertTrue(secondLogoTop > selectionBounds("logo", 0).top)
+        compose.mainClock.advanceTimeBy(250)
+        assertEquals(selectionBounds("logo", 0).top, selectionBounds("logo", 1).top, 1f)
+        compose.onNodeWithTag("compare-add-1", useUnmergedTree = true).assertDoesNotExist()
+
+        compose.runOnIdle { state.value = partial }
+        compose.mainClock.advanceTimeBy(96)
+        assertTrue(selectionBounds("logo", 1).top > selectionBounds("logo", 0).top)
+        compose.mainClock.advanceTimeBy(250)
+        assertEmptySelectionContent(1)
+        compose.onNodeWithTag("compare-logo-1", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun cancellingPickerDoesNotChangeSelectionAndNoResultsCanBeCleared() {
@@ -625,9 +688,8 @@ class ModelCompareScreenTest {
         assertTrue(selectionTextLayout("compare-name-1").lineCount > selectionTextLayout("compare-name-0").lineCount)
         compose.onNodeWithTag("compare-logo-0", useUnmergedTree = true).assertWidthIsEqualTo(40.dp)
         compose.onNodeWithText("更换", useUnmergedTree = true).assertDoesNotExist()
-        val arrow = selectionBounds("expand", 0)
-        assertEquals(selectionBounds("logo", 0).top, arrow.top, 1f)
-        assertTrue(arrow.left > selectionBounds("logo", 0).right)
+        compose.onNodeWithTag("compare-expand-0", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("compare-expand-1", useUnmergedTree = true).assertDoesNotExist()
         val selectionCards = hasAnyAncestor(hasTestTag("compare-slot-0") or hasTestTag("compare-slot-1"))
         compose.onNodeWithText("VS", ignoreCase = true, useUnmergedTree = true).assertDoesNotExist()
         compose.onNode(hasText("开放权重") and selectionCards, useUnmergedTree = true).assertDoesNotExist()
@@ -689,7 +751,8 @@ class ModelCompareScreenTest {
         val name = compose.onNodeWithTag("compare-name-0", useUnmergedTree = true)
         logo.assertWidthIsEqualTo(40.dp)
         assertTrue(initial.top > title.fetchSemanticsNode().boundsInRoot.bottom)
-        assertEquals(logo.fetchSemanticsNode().boundsInRoot.center.x, name.fetchSemanticsNode().boundsInRoot.center.x, 1f)
+        val expandedName = name.fetchSemanticsNode().boundsInRoot
+        assertEquals(logo.fetchSemanticsNode().boundsInRoot.center.x, expandedName.center.x, 1f)
         saveRegressionScreenshot("compare-selection-expanded")
         val initialGap = initial.top - list.fetchSemanticsNode().boundsInRoot.top
         fun scrollBy(pixels: Float) = list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, pixels) }
@@ -713,9 +776,10 @@ class ModelCompareScreenTest {
         assertTrue(pinned.height < midway.height)
         assertEquals(pinned.top, second.fetchSemanticsNode().boundsInRoot.top, 1f)
         logo.assertWidthIsEqualTo(32.dp)
-        val arrow = compose.onNodeWithTag("compare-expand-0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertTrue(logo.fetchSemanticsNode().boundsInRoot.right <= name.fetchSemanticsNode().boundsInRoot.left)
-        assertTrue(name.fetchSemanticsNode().boundsInRoot.right <= arrow.left)
+        val compactName = name.fetchSemanticsNode().boundsInRoot
+        assertTrue(logo.fetchSemanticsNode().boundsInRoot.right <= compactName.left)
+        assertEquals(initial.right - expandedName.right, pinned.right - compactName.right, 1f)
+        compose.onNodeWithTag("compare-expand-0", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("compare-lab-0", useUnmergedTree = true).assertIsNotDisplayed()
         compose.onNodeWithText("VS", ignoreCase = true, useUnmergedTree = true).assertDoesNotExist()
         // LazyColumn 的语义滚动位置是估算值，跨过较高的分区时不一定单调。
@@ -765,7 +829,7 @@ class ModelCompareScreenTest {
         compose.onNodeWithTag("compare-slot-1").performTouchInput { click() }
         compose.onNodeWithContentDescription("移除对比模型：Model B").performClick()
         compose.runOnIdle { assertEquals(1, removed) }
-        compose.onNodeWithText("选择模型 2").assertIsDisplayed()
+        assertEmptySelectionContent(1)
         compose.onNodeWithText("权重与许可").assertDoesNotExist()
         val expanded = first.fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag("compare-slot-1").performClick()
@@ -833,16 +897,15 @@ class ModelCompareScreenTest {
             repeat(2) { index ->
                 val name = selectionBounds("name", index)
                 val logo = selectionBounds("logo", index)
-                val arrow = selectionBounds("expand", index)
                 val card = selectionBounds("slot", index)
                 val layout = selectionTextLayout("compare-name-$index", ellipsized = true)
                 assertEquals(2, layout.lineCount)
                 assertEquals(layout.size.height.toFloat(), name.height, 1f)
                 assertTrue(name.top >= card.top && name.bottom <= card.bottom)
                 if (layout.layoutInput.style.textAlign == TextAlign.Center) {
-                    assertTrue(name.top >= logo.bottom && name.top >= arrow.bottom)
+                    assertTrue(name.top >= logo.bottom)
                 } else {
-                    assertTrue(name.left >= logo.right && name.right <= arrow.left)
+                    assertTrue(name.left >= logo.right && name.right < card.right)
                 }
             }
         }
@@ -855,7 +918,7 @@ class ModelCompareScreenTest {
         compose.onNodeWithText("完整模型名称").assertIsDisplayed()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         compose.onNodeWithText("完整模型名称").assertDoesNotExist()
-        compose.onNodeWithTag("compare-expand-1", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithTag("compare-slot-1").performTouchInput { click(Offset(width - 8f, center.y)) }
         compose.onNodeWithTag("compare-search").assertIsDisplayed()
     }
 
@@ -869,18 +932,18 @@ class ModelCompareScreenTest {
         val first = compose.onNodeWithTag("compare-slot-0").fetchSemanticsNode().boundsInRoot
         val secondCard = compose.onNodeWithTag("compare-slot-1")
         val other = secondCard.fetchSemanticsNode().boundsInRoot
+        val expandedPadding = selectionBounds("name", 1).left - other.left
         assertTrue(first.left > other.right)
         assertFalse(secondCard.fetchSemanticsNode().config.contains(SemanticsActions.OnLongClick))
 
         scrollToText("权重与许可")
         val logo = compose.onNodeWithTag("compare-logo-1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val name = compose.onNodeWithTag("compare-name-1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val arrow = compose.onNodeWithTag("compare-expand-1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue(logo.left >= name.right)
-        assertTrue(name.left >= arrow.right)
-        val compactName = selectionTextLayout("compare-name-1", ellipsized = true)
+        assertEquals(expandedPadding, name.left - secondCard.fetchSemanticsNode().boundsInRoot.left, 1f)
+        val compactName = selectionTextLayout("compare-name-1")
         assertEquals(TextAlign.Right, compactName.layoutInput.style.textAlign)
-        assertTrue(secondCard.fetchSemanticsNode().config.contains(SemanticsActions.OnLongClick))
+        assertFalse(secondCard.fetchSemanticsNode().config.contains(SemanticsActions.OnLongClick))
     }
 
     @Test fun wideLayoutKeepsAlignedFieldAndValueColumns() {
@@ -1078,6 +1141,20 @@ class ModelCompareScreenTest {
             assertEquals(selectionBounds("slot", it).center.x, selectionBounds("name", it).center.x, 1f)
             selectionTextLayout("compare-lab-$it")
         }
+    }
+
+    private fun assertEmptySelectionContent(index: Int) {
+        compose.onNodeWithTag("compare-add-label-$index", useUnmergedTree = true).assertTextEquals("添加模型")
+        compose.onNodeWithTag("compare-expand-$index", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("compare-name-$index", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("compare-lab-$index", useUnmergedTree = true).assertDoesNotExist()
+        val slot = selectionBounds("slot", index)
+        val icon = selectionBounds("add", index)
+        val label = selectionBounds("add-label", index)
+        assertEquals(slot.center.x, icon.center.x, 1f)
+        assertEquals(slot.center.x, label.center.x, 1f)
+        assertEquals(slot.center.y, (icon.top + label.bottom) / 2f, 1f)
+        assertTrue(icon.bottom < label.top)
     }
 
     private fun selectionBounds(field: String, index: Int): Rect =

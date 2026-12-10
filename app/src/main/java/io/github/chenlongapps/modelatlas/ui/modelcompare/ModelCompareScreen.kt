@@ -193,6 +193,8 @@ internal fun ModelCompareScreen(
                 (maxWidth.roundToPx() - start.roundToPx() - end.roundToPx()).coerceAtLeast(0).toDp()
             }
             val selectionLayout = if (canEditSelection) compareSelectionLayout(selectionSlots, cardWidth) else null
+            // 同一组选模卡片切换为吸顶条目时，继续使用当前的选择过渡。
+            val selectionAnimation = selectionLayout?.let { rememberCompareSelectionAnimation(selectionSlots, it) }
             val layout = when {
                 selectionLayout?.stacked == true -> CompareLayout.Stacked
                 cardWidth >= 600.dp * fontScale.coerceAtLeast(1f) -> CompareLayout.Table
@@ -222,7 +224,7 @@ internal fun ModelCompareScreen(
                     Text(stringResource(R.string.compare_title), style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp).semantics { heading() })
                 }
-                if (selectionLayout == null) {
+                if (selectionLayout == null || selectionAnimation == null) {
                     if (uiState.selectionStatus == CompareReadStatus.ERROR || showSelectionLoading) item("selection-restore", contentType = "message") {
                         if (uiState.selectionStatus == CompareReadStatus.ERROR) {
                             CompareMessage(stringResource(R.string.compare_selection_read_error), onRetrySelectionLoad)
@@ -237,7 +239,7 @@ internal fun ModelCompareScreen(
                         Modifier.fillMaxWidth().background(background)
                             .padding(bottom = if (pinSelection) PinnedBottomPadding else 0.dp),
                     ) {
-                        CompareSelection(selectionSlots, selectionLayout,
+                        CompareSelection(selectionSlots, selectionLayout, selectionAnimation,
                             fraction = { if (pinSelection) selectionCollapse.value else 0f },
                             isScrolling = pinSelection && contentState.isScrollInProgress,
                             onChoose = { pickerSlot = it }, onRetry = onRetry, isVisible = isVisible)
@@ -340,5 +342,25 @@ private fun ModelComparePreview() {
             first = CompareModelState(details[0].id, CompareReadStatus.CONTENT, details[0].copy(defaultPrice = previewPrice)),
             second = CompareModelState(details[1].id, CompareReadStatus.CONTENT, details[1].copy(defaultPrice = previewPrice)),
         ))
+    }
+}
+
+@Preview(name = "Empty selection · Light", widthDp = 420, heightDp = 300, showBackground = true)
+@Preview(name = "Empty selection · Dark", widthDp = 420, heightDp = 300, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ModelCompareEmptySelectionPreview() {
+    ModelAtlasTheme(dynamicColor = false) {
+        ModelCompareScreen(ModelCompareUiState())
+    }
+}
+
+@Preview(name = "Partial selection · Light", widthDp = 420, heightDp = 300, showBackground = true)
+@Preview(name = "Partial selection · Dark large font", widthDp = 320, heightDp = 500, fontScale = 2f,
+    showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ModelComparePartialSelectionPreview() {
+    val model = ModelDetail("deepseek/deepseek-v4.1-flash-1017", "DeepSeek V4.1 Flash 1017", fetchedAtEpochMillis = 0)
+    ModelAtlasTheme(dynamicColor = false) {
+        ModelCompareScreen(ModelCompareUiState(first = CompareModelState(model.id, CompareReadStatus.CONTENT, model)))
     }
 }
