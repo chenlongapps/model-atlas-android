@@ -3,29 +3,35 @@ package io.github.chenlongapps.modelatlas.ui.chat
 import android.content.res.Configuration
 import android.view.WindowInsets as PlatformWindowInsets
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +49,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +58,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -63,7 +71,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -169,7 +176,7 @@ internal fun ChatConfigSheet(
             // ModalBottomSheet 已处理 IME 和安全区；标题可随表单滚动，为短视口腾出空间。
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -209,6 +216,16 @@ internal fun ChatConfigSheet(
                     }
                     else -> {
                         failure?.let { ChatConfigFailure(it) }
+                        ConfigChoices(
+                            title = R.string.chat_protocol,
+                            current = draft.protocol,
+                            options = LlmProtocol.entries,
+                            enabled = !busy,
+                            tag = "chat-protocol",
+                            optionTag = "chat-protocol",
+                            label = { it.label() },
+                            onChange = onEditProtocol,
+                        )
                         // String TextField 不使用 rememberTextFieldState / Saver；密钥只由 VM 内存草稿持有。
                         TextField(
                             value = draft.baseUrl,
@@ -271,16 +288,15 @@ internal fun ChatConfigSheet(
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth().bringIntoViewRequester(modelField).testTag("chat-model-id"),
                         )
-                        ConfigMenu(
-                            R.string.chat_protocol, draft.protocol, LlmProtocol.entries, !busy,
-                            "chat-protocol", "chat-protocol", { requireNotNull(it).label() },
-                            { onEditProtocol(requireNotNull(it)) },
-                        )
-                        ConfigMenu(
-                            R.string.chat_reasoning_effort,
-                            draft.reasoningEffort, listOf(null) + LlmReasoningEffort.entries, !busy,
-                            "chat-reasoning-effort", "chat-effort", { it.label() }, onEditReasoningEffort,
-                            isOptionEnabled = draft.protocol::supportsReasoningEffort,
+                        ConfigChoices(
+                            title = R.string.chat_reasoning_effort,
+                            current = draft.reasoningEffort,
+                            options = listOf(null) + LlmReasoningEffort.entries.filter(draft.protocol::supportsReasoningEffort),
+                            enabled = !busy,
+                            tag = "chat-reasoning-effort",
+                            optionTag = "chat-effort",
+                            label = { it.label() },
+                            onChange = onEditReasoningEffort,
                         )
                         ChatConfigSwitch(
                             R.string.chat_catalog_tools, draft.catalogToolsEnabled, !busy, "chat-catalog-tools", onEditCatalogTools,
@@ -297,7 +313,7 @@ internal fun ChatConfigSheet(
                         submitCount++
                     },
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp).heightIn(min = 48.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).heightIn(min = 48.dp)
                         .testTag("chat-config-apply"),
                 ) {
                     Text(stringResource(when {
@@ -377,41 +393,70 @@ private fun ChatConfigSwitch(
 }
 
 @Composable
-private fun <T : Enum<T>> ConfigMenu(
+private fun <T : Enum<*>?> ConfigChoices(
     @StringRes title: Int,
-    current: T?,
-    values: List<T?>,
+    current: T,
+    options: List<T>,
     enabled: Boolean,
     tag: String,
     optionTag: String,
-    label: (T?) -> Int,
-    onChange: (T?) -> Unit,
-    isOptionEnabled: (T?) -> Boolean = { true },
+    label: (T) -> Int,
+    onChange: (T) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        TextButton(
-            onClick = { expanded = true },
-            enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(tag),
+    Column(Modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            stringResource(title),
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+        )
+        FlowRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(stringResource(title, stringResource(label(current))))
-        }
-        DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
-            values.forEach { value ->
-                val available = isOptionEnabled(value)
-                DropdownMenuItem(
-                    text = {
-                        val name = stringResource(label(value))
-                        Text(if (available) name else stringResource(R.string.chat_effort_unavailable, name))
-                    },
-                    onClick = { expanded = false; onChange(value) },
-                    enabled = available,
-                    modifier = Modifier.semantics { selected = value == current }
-                        .testTag("$optionTag-${value?.name ?: "DEFAULT"}"),
-                )
+            options.forEach { option ->
+                key(option) {
+                    ConfigChoice(
+                        label = stringResource(label(option)),
+                        selected = option == current,
+                        enabled = enabled,
+                        onClick = { onChange(option) },
+                        modifier = Modifier.testTag("$optionTag-${option?.name ?: "DEFAULT"}"),
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ConfigChoice(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+        animationSpec = tween(durationMillis = 150),
+        label = "Config choice container",
+    )
+    val labelColor by animateColorAsState(
+        if (selected) colors.onPrimaryContainer else colors.onSurface,
+        animationSpec = tween(durationMillis = 150),
+        label = "Config choice label",
+    )
+    Box(
+        modifier.clip(CircleShape)
+            .background(containerColor)
+            .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = labelColor, style = MaterialTheme.typography.labelLarge)
     }
 }
 

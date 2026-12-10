@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -41,6 +42,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -547,7 +550,7 @@ class ChatScreenTest {
             compose.onNodeWithTag(field).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
         }
         val urlError = compose.onNodeWithText("请输入有效的 HTTPS API 根路径", substring = true)
-        urlError.assertIsDisplayed()
+        urlError.performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("chat-base-url").performTextInput("https://example.test/custom/api")
         urlError.assertDoesNotExist()
         compose.onNodeWithTag("chat-api-key").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
@@ -572,10 +575,13 @@ class ChatScreenTest {
             val window = (sheet.parent as DialogWindowProvider).window
             assertTrue(window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
         }
-        val formOrder = listOf("chat-base-url", "chat-api-key", "chat-model-id", "chat-config-apply").map {
-            compose.onNodeWithTag(it).assertIsDisplayed().fetchSemanticsNode().boundsInWindow
-        }
-        assertTrue(formOrder.zipWithNext().all { (above, below) -> above.bottom < below.top })
+        val formOrder = listOf(
+            "chat-protocol", "chat-base-url", "chat-api-key", "chat-model-id",
+            "chat-reasoning-effort", "chat-catalog-tools", "chat-config-apply",
+        ).map { compose.onNodeWithTag(it).fetchSemanticsNode() }
+        assertTrue(formOrder.zipWithNext().all { (above, below) ->
+            above.positionInRoot.y + above.size.height <= below.positionInRoot.y
+        })
         val hint = compose.onNodeWithText("填写完整的 HTTPS API 根路径", substring = true)
         hint.assertDoesNotExist()
         compose.onNodeWithContentDescription("显示 API Base URL 填写说明").performClick()
@@ -600,11 +606,17 @@ class ChatScreenTest {
     @Test fun responsesSettingsAreOptInAndPersistOnlyWhenApplied() {
         show()
         openChatConfig()
-        compose.onNodeWithTag("chat-reasoning-effort").assertExists()
-        compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
-        compose.onNodeWithTag("chat-protocol-OPENAI_RESPONSES").performClick()
-        compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
-        compose.onNodeWithTag("chat-effort-HIGH").performClick()
+        LlmProtocol.entries.forEach { protocol ->
+            compose.onNodeWithTag("chat-protocol-${protocol.name}").performScrollTo().assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        }
+        val completions = compose.onNodeWithTag("chat-protocol-CHAT_COMPLETIONS").assertIsSelected()
+        compose.onNodeWithTag("chat-protocol-OPENAI_RESPONSES")
+            .performScrollTo().performClick().assertIsSelected()
+        completions.assertIsNotSelected()
+        compose.onNodeWithTag("chat-effort-DEFAULT").assertIsSelected()
+        compose.onNodeWithTag("chat-effort-HIGH").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("chat-effort-DEFAULT").assertIsNotSelected()
         compose.runOnIdle { assertEquals(LlmProtocol.CHAT_COMPLETIONS, configs.config?.protocol) }
         compose.onNodeWithTag("chat-config-apply").performClick()
         compose.runOnIdle {
@@ -613,24 +625,21 @@ class ChatScreenTest {
             assertEquals("test-key", configs.config?.apiKey)
         }
         openChatConfig()
-        compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
-        compose.onNodeWithTag("chat-effort-HIGH").assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.Selected, true),
-        )
+        compose.onNodeWithTag("chat-effort-HIGH").assertIsSelected()
         assertEquals(0, fake.calls.get())
     }
 
-    @Test fun anthropicConfigurationUsesTheSharedEffortMenu() {
+    @Test fun anthropicConfigurationOffersEveryEffort() {
         show()
         openChatConfig()
-        compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
-        compose.onNodeWithTag("chat-protocol-ANTHROPIC_MESSAGES").performClick()
-        compose.onNodeWithTag("chat-reasoning-effort").assertExists()
+        compose.onNodeWithTag("chat-protocol-ANTHROPIC_MESSAGES").performScrollTo().performClick()
         compose.onNodeWithTag("chat-thinking-budget").assertDoesNotExist()
         compose.onNodeWithTag("chat-model-id").performScrollTo().performTextReplacement("provider/private-alias")
         compose.onNodeWithTag("chat-thinking-mode").assertDoesNotExist()
-        compose.onNodeWithTag("chat-reasoning-effort").performScrollTo().performClick()
-        compose.onNodeWithTag("chat-effort-NONE").assertIsEnabled().performClick()
+        LlmReasoningEffort.entries.forEach { effort ->
+            compose.onNodeWithTag("chat-effort-${effort.name}").assertIsEnabled()
+        }
+        compose.onNodeWithTag("chat-effort-NONE").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithTag("chat-config-apply").performClick()
         compose.runOnIdle {
             assertEquals(LlmProtocol.ANTHROPIC_MESSAGES, configs.config?.protocol)
@@ -639,26 +648,24 @@ class ChatScreenTest {
         assertEquals(0, fake.calls.get())
     }
 
-    @Test fun geminiDisablesUnavailableEffortsAndKeepsCompatibleEffortAcrossModelEdits() {
+    @Test fun geminiHidesUnsupportedEffortsAndKeepsCompatibleSelection() {
         show()
         openChatConfig()
-        val effort = compose.onNodeWithTag("chat-reasoning-effort")
-        effort.performScrollTo().performClick()
-        compose.onNodeWithTag("chat-effort-MAX").performClick()
-        compose.onNodeWithTag("chat-protocol").performScrollTo().performClick()
-        compose.onNodeWithTag("chat-protocol-GEMINI_GENERATE_CONTENT").performClick()
-        effort.assert(hasText("思考程度 · 默认"))
+        compose.onNodeWithTag("chat-effort-MAX").performScrollTo().performClick().assertIsSelected()
+        val gemini = compose.onNodeWithTag("chat-protocol-GEMINI_GENERATE_CONTENT")
+        gemini.performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("chat-effort-DEFAULT").assertIsSelected()
+        compose.onNodeWithTag("chat-effort-NONE").assertDoesNotExist()
+        compose.onNodeWithTag("chat-effort-MAX").assertDoesNotExist()
+        val high = compose.onNodeWithTag("chat-effort-HIGH")
+        high.performScrollTo().performClick().assertIsSelected()
         val model = compose.onNodeWithTag("chat-model-id")
-        model.performScrollTo().performTextReplacement("provider/private-alias")
-        effort.performScrollTo().performClick()
-        compose.onNodeWithTag("chat-effort-NONE").assertIsNotEnabled().assert(hasText("关闭（不可用）"))
-        compose.onNodeWithTag("chat-effort-MAX").assertIsNotEnabled().assert(hasText("最大（不可用）"))
-        compose.onNodeWithTag("chat-effort-MINIMAL").assertDoesNotExist()
-        compose.onNodeWithTag("chat-effort-HIGH").performClick()
         model.performScrollTo().performTextReplacement("models/provider/new-alias")
-        effort.performScrollTo().performClick()
-        compose.onNodeWithTag("chat-effort-HIGH").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-            .performClick()
+        high.assertIsSelected()
+        compose.onNodeWithTag("chat-protocol-OPENAI_RESPONSES").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-effort-MAX").assertIsEnabled()
+        gemini.performScrollTo().performClick()
+        high.assertIsSelected()
         compose.onNodeWithTag("chat-thinking-budget").assertDoesNotExist()
         compose.onNodeWithTag("chat-config-apply").performClick()
         compose.runOnIdle {
@@ -708,6 +715,8 @@ class ChatScreenTest {
         val apply = compose.onNodeWithTag("chat-config-apply").assertIsDisplayed().fetchSemanticsNode().boundsInWindow
         val imeTop = sheet.rootView.height - ViewCompat.getRootWindowInsets(sheet)!!.getInsets(WindowInsetsCompat.Type.ime()).bottom
         assertTrue("应用按钮应完整位于键盘上方", apply.bottom <= imeTop + 1f)
+        compose.onNodeWithTag("chat-effort-MAX").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("chat-catalog-tools").performScrollTo().assertIsDisplayed()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         compose.waitUntil(5_000) { ViewCompat.getRootWindowInsets(sheet)?.isVisible(WindowInsetsCompat.Type.ime()) != true }
         compose.onNodeWithTag("chat-config-apply").assertIsDisplayed()
@@ -1208,7 +1217,7 @@ class ChatScreenTest {
         (compose.onNodeWithTag("chat-config-sheet").fetchSemanticsNode().root as ViewRootForTest).view
 
     private fun assertConfigFormHidden() {
-        for (tag in listOf("chat-base-url", "chat-api-key", "chat-model-id", "chat-config-apply")) {
+        for (tag in listOf("chat-protocol", "chat-base-url", "chat-api-key", "chat-model-id", "chat-reasoning-effort", "chat-config-apply")) {
             compose.onNodeWithTag(tag).assertDoesNotExist()
         }
     }

@@ -73,13 +73,13 @@
     <string name="chat_api_key_show">显示 API Key</string>
     <string name="chat_api_key_hide">隐藏 API Key</string>
     <string name="chat_model_id">Model ID</string>
-    <string name="chat_protocol">协议 · %1$s</string>
+    <string name="chat_protocol">API 协议</string>
     <string name="chat_protocol_completions">Chat Completions</string>
     <string name="chat_protocol_responses">OpenAI Responses</string>
     <string name="chat_protocol_anthropic">Anthropic Messages</string>
     <string name="chat_protocol_gemini">Gemini GenerateContent</string>
     <string name="chat_error_unsupported_continuation">服务需要当前应用尚未支持的续传或输出方式。</string>
-    <string name="chat_reasoning_effort">思考程度 · %1$s</string>
+    <string name="chat_reasoning_effort">思考程度</string>
     <string name="chat_effort_default">默认</string>
     <string name="chat_effort_none">关闭</string>
     <string name="chat_effort_low">低</string>
@@ -87,7 +87,6 @@
     <string name="chat_effort_high">高</string>
     <string name="chat_effort_xhigh">极高</string>
     <string name="chat_effort_max">最大</string>
-    <string name="chat_effort_unavailable">%1$s（不可用）</string>
     <string name="chat_base_url_invalid">请输入有效的 HTTPS API 根路径，不含账号、密码、查询参数或片段。</string>
     <string name="chat_api_key_invalid">请输入 API Key，仅使用可见的 ASCII 字符，不含空格。</string>
     <string name="chat_model_id_invalid">请输入 Model ID。</string>

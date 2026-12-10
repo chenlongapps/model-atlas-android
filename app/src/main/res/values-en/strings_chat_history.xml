@@ -5,13 +5,13 @@
     <string name="chat_new_confirm">Start new chat</string>
     <string name="chat_config_title">Chat settings</string>
     <string name="chat_base_url_hint">Enter the full HTTPS API base URL, for example https://api.openai.com/v1/.</string>
-    <string name="chat_protocol">Protocol · %1$s</string>
+    <string name="chat_protocol">API protocol</string>
     <string name="chat_protocol_completions">Chat Completions</string>
     <string name="chat_protocol_responses">OpenAI Responses</string>
     <string name="chat_protocol_anthropic">Anthropic Messages</string>
     <string name="chat_protocol_gemini">Gemini GenerateContent</string>
     <string name="chat_error_unsupported_continuation">The service requires a continuation or output mode this app does not support.</string>
-    <string name="chat_reasoning_effort">Reasoning effort · %1$s</string>
+    <string name="chat_reasoning_effort">Reasoning effort</string>
     <string name="chat_effort_default">Default</string>
     <string name="chat_effort_none">Off</string>
     <string name="chat_effort_low">Low</string>
@@ -19,7 +19,6 @@
     <string name="chat_effort_high">High</string>
     <string name="chat_effort_xhigh">Extra high</string>
     <string name="chat_effort_max">Maximum</string>
-    <string name="chat_effort_unavailable">%1$s (unavailable)</string>
     <string name="chat_config_cancel">Cancel</string>
     <string name="chat_history_title">Chat history</string>
     <string name="chat_history_search">Search chat titles</string>
