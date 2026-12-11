@@ -2,9 +2,7 @@ package io.github.chenlongapps.modelatlas.ui.navigation
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,18 +11,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,10 +28,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -50,8 +46,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,8 +98,6 @@ internal fun NavigationCapsuleContent(
     val haptics = LocalHapticFeedback.current
     val tick by rememberUpdatedState { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     val navigate by rememberUpdatedState(onNavigate)
-    val press = animateFloatAsState(if (motion.held) 1f else 0f, spring(1f, 700f), label = "Lens optics")
-    val lift = animateFloatAsState(if (motion.held) 1f else 0f, spring(0.65f, 250f), label = "Lens lift")
     val spacing = if (items.size >= 5) 2.dp else 4.dp
     val spacingPx = with(density) { spacing.roundToPx().toFloat() }
     val geometry = remember(spacingPx, items.size, isRtl) {
@@ -128,20 +122,26 @@ internal fun NavigationCapsuleContent(
             ((with(density) { tabs.itemWidth.toDp() } - Dimensions.MinTouchTarget) / 2).coerceAtLeast(0.dp),
         )
         val selected = pagerState.currentPage
+        // 无玻璃时文字颜色跟随透镜预览；有玻璃时由透镜覆盖区自然着色，不额外翻转。
+        val fallbackSelected = if (lensBackdrop == null) motion.visualSelected else selected
+        val contentColor: (Int) -> Color = { index ->
+            if (lensBackdrop == null && index == fallbackSelected) colors.onSecondaryContainer else colors.onSurface
+        }
         val indicator: @Composable () -> Unit = {
             Box(Modifier.matchParentSize().then(opticsInset)) {
-                Box(
-                    Modifier.align(Alignment.CenterStart)
-                        .offset { IntOffset((motion.position * tabs.step).roundToInt(), 0) }
-                        .fillMaxHeight()
-                        .width(with(density) { tabs.itemWidth.toDp() })
-                        .testTag("nav-indicator")
-                        .navigationLens(lensBackdrop, motion, press, lift, colors.onSurface, colors.secondaryContainer),
+                NavigationLensIndicator(
+                    tabs = tabs,
+                    motion = motion,
+                    backdrop = lensBackdrop,
+                    direction = tabs.direction,
+                    surfaceInk = colors.onSurface,
+                    fallbackColor = colors.secondaryContainer,
+                    modifier = Modifier.testTag("nav-indicator"),
                 )
             }
         }
         if (lensBackdrop == null) indicator()
-        else Box(Modifier.matchParentSize().then(opticsInset).navigationPressLight(tabs, motion, press))
+        else Box(Modifier.matchParentSize().then(opticsInset).navigationPressLight(tabs, motion))
 
         NavigationTabs(
             items, selected, spacing, minHeight, labelPadding,
@@ -149,9 +149,10 @@ internal fun NavigationCapsuleContent(
                 if (enabled) Modifier.dragNavigationLens(motion, geometry, { tick() }) { motion.release(navigate) }
                 else Modifier,
             ),
-            color = { index ->
-                if (lensBackdrop == null && index == selected) colors.onSecondaryContainer else colors.onSurface
-            },
+            color = contentColor,
+            iconTint = contentColor,
+            filledIconTint = contentColor,
+            motion = motion,
             enabled = enabled,
             onModelsDoubleClick = onModelsDoubleClick,
             onSelect = { index ->
@@ -167,8 +168,72 @@ internal fun NavigationCapsuleContent(
                     .graphicsLayer { alpha = 0f }
                     .layerBackdrop(inkBackdrop),
                 color = { colors.primary },
+                iconTint = { colors.primary },
+                filledIconTint = { colors.primary },
+                motion = motion,
             )
             indicator()
+        }
+    }
+}
+
+/**
+ * 透镜本体：外层参与 Box 测量，内部按弹簧几何放置一个可变宽高的玻璃节点。
+ * 测试标签挂在真正的透镜节点上，因此拖动中间帧读取到的就是透镜实际边界。
+ */
+@Composable
+private fun NavigationLensIndicator(
+    tabs: NavigationTabGeometry,
+    motion: NavigationLensMotion,
+    backdrop: Backdrop?,
+    direction: Float,
+    surfaceInk: Color,
+    fallbackColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            Box(
+                modifier
+                    .fillMaxSize()
+                    .navigationLens(backdrop, motion, direction, surfaceInk, fallbackColor),
+            )
+        },
+    ) { measurables, constraints ->
+        val lens = motion.geometry(tabs, constraints.maxHeight.toFloat())
+        val width = lens.width.roundToInt().coerceAtLeast(1)
+        val height = lens.height.roundToInt().coerceAtLeast(1)
+        val placeable = measurables.first().measure(Constraints.fixed(width, height))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeable.place(
+                lens.left.roundToInt(),
+                ((constraints.maxHeight - height) / 2f).roundToInt(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavigationIcon(
+    @DrawableRes outline: Int,
+    @DrawableRes filled: Int,
+    tint: Color,
+    filledTint: Color,
+    fill: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val outlinePainter = painterResource(outline)
+    val filledPainter = painterResource(filled)
+    val outlineFilter = remember(tint) { ColorFilter.tint(tint) }
+    val filledFilter = remember(filledTint) { ColorFilter.tint(filledTint) }
+    Canvas(modifier) {
+        val progress = fill().coerceIn(0f, 1f)
+        if (progress < 1f) {
+            with(outlinePainter) { draw(size, alpha = 1f - progress, colorFilter = outlineFilter) }
+        }
+        if (progress > 0f) {
+            with(filledPainter) { draw(size, alpha = progress, colorFilter = filledFilter) }
         }
     }
 }
@@ -182,6 +247,9 @@ private fun NavigationTabs(
     labelPadding: Dp,
     modifier: Modifier,
     color: (Int) -> Color,
+    iconTint: (Int) -> Color,
+    filledIconTint: (Int) -> Color,
+    motion: NavigationLensMotion,
     enabled: Boolean = false,
     onModelsDoubleClick: () -> Unit = {},
     onSelect: ((Int) -> Unit)? = null,
@@ -220,13 +288,14 @@ private fun NavigationTabs(
                     .heightIn(min = minHeight)
                     .padding(horizontal = labelPadding),
             ) { iconModifier ->
-                Crossfade(targetState = isSelected, modifier = iconModifier, label = "Navigation icon") { filled ->
-                    Icon(
-                        painterResource(if (filled) item.selectedIcon else item.icon),
-                        contentDescription = null,
-                        tint = contentColor,
-                    )
-                }
+                NavigationIcon(
+                    outline = item.icon,
+                    filled = item.selectedIcon,
+                    tint = iconTint(index),
+                    filledTint = filledIconTint(index),
+                    fill = { motion.fill(index) },
+                    modifier = iconModifier,
+                )
             }
         }
     }

@@ -54,10 +54,17 @@ internal fun Modifier.glassSurface(
     tint: Color = MaterialTheme.colorScheme.background,
     fallbackColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     tintAnimationSpec: AnimationSpec<Color>? = null,
+    /** 按压 0..1；读取应发生在绘制阶段，例如直接引用动效状态。 */
+    surfaceLift: () -> Float = { 0f },
 ): Modifier {
+    val currentSurfaceLift = rememberUpdatedState(surfaceLift)
     if (backdrop == null || !glassEffectsAvailable()) {
         val fallback by glassTint(fallbackColor.copy(alpha = 1f), tintAnimationSpec)
-        return clip(shape).drawBehind { drawRect(fallback) }
+        return clip(shape).drawBehind {
+            drawRect(fallback)
+            val lift = currentSurfaceLift.value().coerceIn(0f, 1f)
+            if (lift > 0f) drawRect(Color.White, alpha = 0.08f * lift)
+        }
     }
     // 着色在绘制阶段更新；切换底栏模式或发送状态不必重新配置折射和模糊。
     val overlay by glassTint(tint.copy(alpha = style.tintAlpha), tintAnimationSpec)
@@ -81,7 +88,11 @@ internal fun Modifier.glassSurface(
                     )
                 }
             },
-            onDrawSurface = { drawRect(overlay) },
+            onDrawSurface = {
+                drawRect(overlay)
+                val lift = currentSurfaceLift.value().coerceIn(0f, 1f)
+                if (lift > 0f) drawRect(Color.White, alpha = 0.08f * lift)
+            },
         )
     })
 }

@@ -105,6 +105,64 @@ class GlassNavigationBarTest {
         compose.runOnIdle { assertEquals(listOf(2), requests) }
     }
 
+    @Test fun tapStretchesTheLensAndKeepsGeometryWhenReversingMidFlight() {
+        compose.setContent { ModelAtlasTheme(dynamicColor = false) { ReleaseBar() } }
+        val indicator = compose.onNodeWithTag("nav-indicator")
+        val restWidth = indicator.fetchSemanticsNode().boundsInRoot.width
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("nav-settings").performClick()
+        compose.mainClock.advanceTimeBy(48)
+        saveRegressionScreenshot("navigation-lens-tap-early")
+        compose.mainClock.advanceTimeBy(48)
+        val moving = indicator.fetchSemanticsNode().boundsInRoot
+        assertTrue("点击后透镜应先于目标拉伸", moving.width > restWidth + 1f)
+        saveRegressionScreenshot("navigation-lens-tap-midflight")
+
+        compose.onNodeWithTag("nav-benchmarks").performClick()
+        val before = indicator.fetchSemanticsNode().boundsInRoot.center.x
+        compose.mainClock.advanceTimeByFrame()
+        val reversed = indicator.fetchSemanticsNode().boundsInRoot.center.x
+        assertTrue("反向切换不能跳变", Math.abs(reversed - before) < 24f)
+
+        compose.mainClock.autoAdvance = true
+        val target = compose.onNodeWithTag("nav-benchmarks").assertIsSelected().fetchSemanticsNode().boundsInRoot
+        val settled = indicator.fetchSemanticsNode().boundsInRoot
+        assertEquals(target.center.x, settled.center.x, 1f)
+        assertTrue("落位后应恢复标签宽度", Math.abs(settled.width - restWidth) < 2f)
+    }
+
+    @Test fun fallbackLensKeepsTheSameMotionWithoutGlass() {
+        compose.setContent { ModelAtlasTheme(dynamicColor = false) { ReleaseBar(sampleBackdrop = false) } }
+        val indicator = compose.onNodeWithTag("nav-indicator").assertIsDisplayed()
+        compose.onNodeWithTag("nav-compare").performClick().assertIsSelected()
+        val target = compose.onNodeWithTag("nav-compare").fetchSemanticsNode().boundsInRoot
+        val lens = indicator.fetchSemanticsNode().boundsInRoot
+        assertEquals(target.center.x, lens.center.x, 1f)
+        assertTrue(lens.width > 1f)
+    }
+
+    @Test fun holdingTheLensLiftsItAndReleasingRestoresTheRestingHeight() {
+        compose.setContent { ModelAtlasTheme(dynamicColor = false) { ReleaseBar() } }
+        val models = compose.onNodeWithTag("nav-models")
+        val indicator = compose.onNodeWithTag("nav-indicator")
+        val capsule = compose.onNodeWithTag("glass-navigation-capsule")
+        val restHeight = indicator.fetchSemanticsNode().boundsInRoot.height
+        val restCapsule = capsule.fetchSemanticsNode().boundsInRoot
+        models.performTouchInput {
+            down(center)
+            advanceEventTime(160)
+        }
+        val held = indicator.fetchSemanticsNode().boundsInRoot
+        assertTrue("按住透镜应轻微膨胀", held.height > restHeight + 0.5f)
+        val heldCapsule = capsule.fetchSemanticsNode().boundsInRoot
+        assertTrue("按住时整条底栏应放大", heldCapsule.width > restCapsule.width + 1f)
+        assertTrue("按住时整条底栏应放大", heldCapsule.height > restCapsule.height + 1f)
+        saveRegressionScreenshot("navigation-bar-press")
+        models.performTouchInput { up() }
+        val released = indicator.fetchSemanticsNode().boundsInRoot
+        assertTrue("松手后应恢复静止高度", Math.abs(released.height - restHeight) < 1f)
+    }
+
     @Test fun latestTapWinsDuringPagerAnimation() {
         compose.setContent { ModelAtlasTheme(dynamicColor = false) { ReleaseBar() } }
         compose.onNodeWithTag("nav-models").assertIsSelected()
@@ -186,6 +244,46 @@ class GlassNavigationBarTest {
         val blue = capsule.captureToImage().toPixelMap()
         assertTrue("同一透镜应即时采到页面颜色变化", green[x, y].green - blue[x, y].green > 0.10f)
         assertTrue(blue[x, y].blue - green[x, y].blue > 0.10f)
+    }
+
+    @Test fun darkBarLiftsAndBrightensUnderPress() {
+        compose.setContent {
+            ModelAtlasTheme(darkTheme = true, dynamicColor = false) { ReleaseBar() }
+        }
+        val capsule = compose.onNodeWithTag("glass-navigation-capsule")
+        val models = compose.onNodeWithTag("nav-models")
+        val restBounds = capsule.fetchSemanticsNode().boundsInRoot
+        val restImage = capsule.captureToImage().toPixelMap()
+        val restLuminance = averageLuminance(restImage)
+        saveRegressionScreenshot("navigation-bar-rest-dark")
+        models.performTouchInput {
+            down(center)
+            advanceEventTime(160)
+        }
+        val pressedBounds = capsule.fetchSemanticsNode().boundsInRoot
+        assertTrue("深色底栏按压后应放大", pressedBounds.width > restBounds.width + 1f)
+        val pressedImage = capsule.captureToImage().toPixelMap()
+        val pressedLuminance = averageLuminance(pressedImage)
+        assertTrue(
+            "深色底栏按压后应整体变亮 rest=$restLuminance pressed=$pressedLuminance",
+            pressedLuminance > restLuminance + 0.004f,
+        )
+        saveRegressionScreenshot("navigation-bar-press-dark")
+        models.performTouchInput { up() }
+    }
+
+    private fun averageLuminance(pixels: androidx.compose.ui.graphics.PixelMap): Float {
+        var sum = 0f
+        var count = 0
+        for (y in 0 until pixels.height) {
+            for (x in 0 until pixels.width) {
+                val color = pixels[x, y]
+                if (color.alpha < 0.5f) continue
+                sum += 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+                count++
+            }
+        }
+        return if (count == 0) 0f else sum / count
     }
 
     private fun assertReleaseNavigation(largeRtl: Boolean, width: Dp = 320.dp) {

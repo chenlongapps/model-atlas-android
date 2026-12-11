@@ -40,9 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -83,6 +85,7 @@ private val composerGlassStyle = GlassStyle.BottomBar.copy(tintAlpha = 0.7f)
 private val actionGlassStyle = GlassStyle.BottomBar.copy(tintAlpha = 0.9f)
 private val darkNavigationGlassStyle = GlassStyle.BottomBar.copy(tintAlpha = 0.68f)
 private const val AssistantActionDurationMillis = 180
+private const val BarPressScale = 0.03f
 private val ExpandedSendDiameter = 36.dp
 private val capsuleTintAnimation = tween<Color>(220)
 private val actionTintAnimation = tween<Color>(AssistantActionDurationMillis)
@@ -111,14 +114,16 @@ internal fun MorphingBottomBar(
     navigationEnabled: Boolean = true,
     onActionAnchor: ((AssistantRevealAnchor) -> Unit)? = null,
     onNavigationHeight: ((Dp) -> Unit)? = null,
+    lensSpec: NavigationLensSpec = NavigationLensSpec(),
 ) {
     require(items.isNotEmpty())
     val spacing = if (items.size >= 5) 2.dp else 4.dp
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = layoutDirection == LayoutDirection.Rtl
     val scope = rememberCoroutineScope()
-    val lensMotion = remember(pagerState, scope) { NavigationLensMotion(pagerState, scope) }
+    val lensMotion = remember(pagerState, scope, lensSpec) { NavigationLensMotion(pagerState, scope, lensSpec) }
     LaunchedEffect(lensMotion) { lensMotion.followPagerGestures() }
+    LaunchedEffect(lensMotion) { lensMotion.run() }
     val modelsDoubleClick by rememberUpdatedState {
         lensMotion.select(0, onNavigate)
         onModelsDoubleClick()
@@ -137,7 +142,32 @@ internal fun MorphingBottomBar(
     // 记住导航内容的实测高度，让输入胶囊在默认字号下与导航胶囊完全同高。
     var navigationContentHeight by rememberSaveable { mutableFloatStateOf(0f) }
 
-    BoxWithConstraints(modifier.testTag("glass-navigation")) {
+    BoxWithConstraints(
+        modifier.testTag("glass-navigation")
+            .graphicsLayer {
+                val scale = 1f + BarPressScale * lensMotion.barLift
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
+            .pointerInput(mode, enabled, lensMotion) {
+                if (mode != BottomBarMode.Navigation || !enabled) return@pointerInput
+                var pressed = false
+                try {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val nowPressed = event.changes.any { it.pressed }
+                            if (nowPressed && !pressed) lensMotion.barPress()
+                            if (!nowPressed && pressed) lensMotion.barRelease()
+                            pressed = nowPressed
+                        }
+                    }
+                } finally {
+                    if (pressed) lensMotion.barRelease()
+                }
+            },
+    ) {
         val gap = Spacing.ComponentGap
         val capsuleMinWidth = (Dimensions.MinTouchTarget + spacing) * items.size -
             spacing + NavigationCapsuleInset * 2
@@ -177,6 +207,7 @@ internal fun MorphingBottomBar(
                             tint = if (chatOpen) capsuleSurface else colors.surface,
                             fallbackColor = capsuleSurface,
                             tintAnimationSpec = capsuleTintAnimation,
+                            surfaceLift = { lensMotion.barLift },
                         ),
                 )
                 transition.AnimatedContent(
@@ -233,6 +264,7 @@ internal fun MorphingBottomBar(
                         slotSize = aiSize,
                         morph = morph,
                         backdrop = glassBackdrop,
+                        barLift = { lensMotion.barLift },
                         enabled = enabled,
                         onToggleChat = onToggleChat,
                         onSend = onSend,
@@ -283,6 +315,7 @@ private fun AssistantActionButton(
     slotSize: Dp,
     morph: State<Float>,
     backdrop: Backdrop?,
+    barLift: () -> Float,
     enabled: Boolean,
     onToggleChat: () -> Unit,
     onSend: () -> Unit,
@@ -377,6 +410,7 @@ private fun AssistantActionButton(
                     tint = if (chatOpen) actionSurface else colors.surface,
                     fallbackColor = actionSurface,
                     tintAnimationSpec = actionTintAnimation,
+                    surfaceLift = barLift,
                 ),
         ) {
             AnimatedContent(

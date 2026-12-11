@@ -25,7 +25,7 @@
 | 目录、搜索和刷新 | `ModelListQueryTest`、`ModelListViewModelTest`、`ModelRepositoryTest`；设备用 `ModelCatalogControlsTest`、`CatalogAutoRefreshTest` 检查启动刷新、原位更新与交互状态 |
 | 详情、收藏和对比 | `ModelDetailMapperTest`、`ModelDetailScreenTest`、`ModelDetailNavigationTest`；按范围选 `FavoritesViewModelTest`、`FavoriteDatabaseTest`、`ModelCompareViewModelTest`、`CompareBenchmarkGroupsTest`、`ModelCompareScreenTest` |
 | 评测、榜单和 Logo | `BenchmarkPresentationTest`、`BenchmarkBoardMapperTest`、`BenchmarkChartTest`、`BenchmarkLogoTest`；设备用 `ModelBenchmarkCardTest`、`BenchmarkScreenTest`、`BenchmarkRefreshTest`、`BenchmarkReentryTest` |
-| 外观、底栏和导航 | `AppearanceViewModelTest`、`SettingsRepositoryTest`、`NavigationGeometryTest`、`NavigationScrollBehaviorTest`；设备用 `AppearanceNavigationTest`、`NavigationScrollTest`、`GlassSurfaceTest`、`GlassNavigationBarTest`、`ModelAtlasAppTest`。底栏检查拖动中间帧、Pager 同步、松手提交、实时取样与主题着色；显隐专项需开启默认关闭的偏好 |
+| 外观、底栏和导航 | `AppearanceViewModelTest`、`SettingsRepositoryTest`、`NavigationGeometryTest`、`NavigationLensMotionTest`、`NavigationScrollBehaviorTest`；设备用 `AppearanceNavigationTest`、`NavigationScrollTest`、`GlassSurfaceTest`、`GlassNavigationBarTest`、`ModelAtlasAppTest`。底栏检查拖动中间帧、Pager 同步、松手提交、实时取样与主题着色；`GlassNavigationBarTest` 另检查点击拉伸、动画中途反向不跳变、整栏按压放大与深色变亮、落位宽度恢复；显隐专项需开启默认关闭的偏好 |
 | 应用语言 | `TranslationResourcesTest` 检查中英文资源与占位符，`AtlasDescriptionTest` 检查描述回退。设备用 `LanguageNavigationTest`、`AppearanceNavigationTest`、`SettingsScreenTest` 检查系统偏好、Activity 重建、在途请求和英文换行 |
 | 共享转场 | `ModelSharedTransitionTest`、`BenchmarkSharedTransitionTest` 及各自零动画用例；检查中间帧、暂停、取消、确认和来源移除 |
 | 数据源和 Room | `AtlasReleaseLoaderTest`、`AtlasCatalogMapperTest`、`ModelsDevApiTest`、`ModelsDevParserTest`、`ModelPriceMapperTest`；事务用 `AtlasCatalogIntegrationTest`、`CatalogDatabaseTest`、`BenchmarkRankingDatabaseTest` |

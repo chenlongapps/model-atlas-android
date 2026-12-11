@@ -1,17 +1,17 @@
 package io.github.chenlongapps.modelatlas.ui.navigation
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -22,11 +22,10 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.abs
 
-/** The capsule catches a soft pool of light centered on the moving lens. */
+/** 胶囊接住一片跟随透镜的光；按住时在透镜中心扩散。 */
 internal fun Modifier.navigationPressLight(
     tabs: NavigationTabGeometry,
     motion: NavigationLensMotion,
-    press: State<Float>,
 ): Modifier = clip(CircleShape).drawWithCache {
     val radius = size.height * 1.5f
     val brush = Brush.radialGradient(
@@ -37,7 +36,7 @@ internal fun Modifier.navigationPressLight(
         radius = radius,
     )
     onDrawBehind {
-        val progress = press.value.coerceIn(0f, 1f)
+        val progress = motion.press.coerceIn(0f, 1f)
         if (progress > 0f) {
             val x = tabs.logicalX(tabs.center(motion.position))
             drawRect(Color.White, alpha = 0.08f * progress, blendMode = BlendMode.Plus)
@@ -48,43 +47,56 @@ internal fun Modifier.navigationPressLight(
     }
 }
 
-/** Layer order and optical values are based on the AndroidLiquidGlass catalog and AM++ demo. */
+/**
+ * 透镜只负责前景与光学；位置、宽度和高度由 [NavigationLensMotion] 在布局阶段给出。
+ * 形状每帧按前后边缘差轻微改变后沿圆角，前沿保持完整胶囊，拖尾因此不是刚性平移。
+ */
 @Composable
 internal fun Modifier.navigationLens(
     backdrop: Backdrop?,
     motion: NavigationLensMotion,
-    press: State<Float>,
-    lift: State<Float>,
+    direction: Float,
     surfaceInk: Color,
     fallbackColor: Color,
 ): Modifier = if (backdrop == null) {
-    clip(CircleShape).background(fallbackColor)
+    drawBehind {
+        val outline = motion.lensShape(direction).createOutline(size, layoutDirection, this)
+        drawOutline(outline, fallbackColor)
+    }
 } else {
-    then(remember(backdrop, motion, press, lift, surfaceInk) {
+    then(remember(backdrop, motion, direction, surfaceInk) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
-            shape = { CircleShape },
+            shape = { motion.lensShape(direction) },
             effects = {
-                val progress = press.value.coerceIn(0f, 1f)
+                val progress = motion.press.coerceIn(0f, 1f)
+                val speed = (abs(motion.velocity) / 3.5f).coerceIn(0f, 1f)
                 lens(
-                    (5f + 5f * progress).dp.toPx().coerceAtMost(size.minDimension * 0.45f),
-                    (8f + 6f * progress).dp.toPx(),
+                    (5f + 5f * progress + 0.6f * speed).dp.toPx()
+                        .coerceAtMost(size.minDimension * 0.45f),
+                    (8f + 6f * progress + 1.4f * speed).dp.toPx(),
                     chromaticAberration = true,
                 )
             },
-            highlight = { Highlight.Default.copy(alpha = 0.45f + 0.55f * press.value.coerceIn(0f, 1f)) },
-            shadow = { Shadow(radius = 12.dp, alpha = 0.2f + 0.8f * press.value.coerceIn(0f, 1f)) },
-            innerShadow = { InnerShadow(radius = 8.dp, alpha = press.value.coerceIn(0f, 1f)) },
-            layerBlock = {
-                val expansion = lift.value.coerceAtLeast(0f)
-                val stretch = (abs(motion.velocity) / 10f * press.value).coerceIn(0f, 0.2f)
-                // Preserve the center and let Backdrop compensate the source for this transform.
-                scaleX = (1f + 0.24f * expansion) / (1f - 0.75f * stretch)
-                scaleY = (1f + 0.22f * expansion) * (1f - 0.5f * stretch)
+            highlight = {
+                val speed = (abs(motion.velocity) / 4f).coerceIn(0f, 1f)
+                Highlight.Default.copy(
+                    alpha = (0.45f + 0.55f * motion.press.coerceIn(0f, 1f) + 0.08f * speed)
+                        .coerceIn(0f, 1f),
+                )
+            },
+            shadow = {
+                Shadow(radius = 12.dp, alpha = 0.2f + 0.5f * motion.press.coerceIn(0f, 1f))
+            },
+            innerShadow = {
+                // 按压时保留一点边缘深度，但不要变成黑色实心圆。
+                InnerShadow(radius = 8.dp, alpha = 0.35f * motion.press.coerceIn(0f, 1f))
             },
             onDrawSurface = {
-                val progress = press.value.coerceIn(0f, 1f)
+                val progress = motion.press.coerceIn(0f, 1f)
+                val speed = (abs(motion.velocity) / 4f).coerceIn(0f, 1f)
                 drawRect(surfaceInk, alpha = 0.10f * (1f - progress) + 0.03f * progress)
+                drawRect(Color.White, alpha = 0.10f * progress + 0.03f * speed)
             },
         )
     })
