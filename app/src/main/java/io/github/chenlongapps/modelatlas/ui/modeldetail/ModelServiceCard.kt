@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.modeldetail
 
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -21,15 +20,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
-import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
 import io.github.chenlongapps.modelatlas.data.model.ModelDetailOffering
-import io.github.chenlongapps.modelatlas.data.model.ModelDetailPrice
 import io.github.chenlongapps.modelatlas.ui.modellist.formatTokenCount
 import io.github.chenlongapps.modelatlas.ui.modellist.formatUsdPerMillionTokens
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 /** 单个显式关联服务；紧凑排版不改变服务限制、基础报价或精度。 */
@@ -105,26 +100,6 @@ private fun ServiceMetrics(offering: ModelDetailOffering) {
                     }
                 }
             }
-        }
-    }
-}
-
-@Preview(name = "Service card · Light", showBackground = true, widthDp = 400)
-@Preview(name = "Service card · Dark", showBackground = true, widthDp = 400, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Service card · Narrow", showBackground = true, widthDp = 320)
-@Preview(name = "Service card · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun ModelServiceCardPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-            Text(stringResource(R.string.model_list_price_unit), Modifier.padding(horizontal = Spacing.ExtraLarge),
-                style = MaterialTheme.typography.labelSmall)
-            ModelServiceCard(ModelDetailOffering(
-                id = "example-chat-v1", name = "Preview service",
-                metadata = ModelDetailMetadata(contextLimitTokens = 1_000_000, outputLimitTokens = 384_000),
-                status = null, price = ModelDetailPrice(input = 0.15, output = 0.30), modes = null,
-                source = "models.dev", fetchedAtEpochMillis = 0, reasoningOptions = null, interleaved = null,
-            ), "google", "Google Cloud")
         }
     }
 }

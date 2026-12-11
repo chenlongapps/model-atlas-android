@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.modellist
 
-import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -33,7 +32,6 @@ import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -61,13 +59,15 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasPreviewTheme
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasScreenPreview
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasSheetPreviewFrame
+import io.github.chenlongapps.modelatlas.ui.preview.ModelPreviewData
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.data.model.toModalityCategory
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
@@ -417,81 +417,30 @@ private fun weightLabel(weights: WeightFilter): String = stringResource(when (we
 
 private fun Set<String>.toggle(value: String): Set<String> = if (value in this) this - value else this + value
 
-@Preview(name = "Controls · Light", showBackground = true, widthDp = 360)
-@Preview(name = "Controls · Dark", showBackground = true, widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun ModelCatalogControlsPreview() {
-    ModelAtlasTheme {
-        Surface {
-            Column(modifier = Modifier.padding(Spacing.Large)) {
-                var query by remember { mutableStateOf(ModelListQuery()) }
-                ModelCatalogControls(query = query, models = emptyList(), onQueryChange = { query = it }, onShowFilters = {})
-            }
-        }
-    }
-}
-
-@Preview(name = "Active filters · Light", showBackground = true, widthDp = 360)
-@Preview(name = "Active filters · Dark", showBackground = true, widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Active filters · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun ModelCatalogActiveFiltersPreview() {
-    ModelAtlasTheme {
-        Surface {
-            Column(modifier = Modifier.padding(Spacing.Large)) {
-                var query by remember { mutableStateOf(filterPreviewQuery()) }
-                ModelCatalogControls(query = query, models = emptyList(), onQueryChange = { query = it }, onShowFilters = {})
-            }
-        }
-    }
-}
-
-@Preview(name = "Filter sheet · Light", widthDp = 360, heightDp = 800)
-@Preview(name = "Filter sheet · Dark", widthDp = 360, heightDp = 800, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Filter sheet · Large font", widthDp = 320, heightDp = 800, fontScale = 2f)
-@Composable
-private fun ModelFilterSheetPreview() {
-    var draft by remember { mutableStateOf(filterPreviewQuery()) }
-    var labsExpanded by remember { mutableStateOf(false) }
-    ModelAtlasTheme {
-        Surface(shape = filterSheetShape()) {
-            ModelFilterSheetContent(
-                models = listOf(
-                    ModelSummary(
-                        id = "example/atlas-vision", name = "Atlas Vision",
-                        contextLimitTokens = 128_000, outputLimitTokens = 32_000,
-                        inputModalities = listOf("text", "image"), outputModalities = listOf("text"),
-                        openWeights = true,
-                    ),
-                    ModelSummary(
-                        id = "sample/atlas-audio", name = "Atlas Audio",
-                        contextLimitTokens = 32_000, outputLimitTokens = 4_000,
-                        inputModalities = listOf("text", "audio"), outputModalities = listOf("text", "audio"),
-                        openWeights = false,
-                    ),
-                ),
-                query = filterPreviewQuery(),
-                draft = draft,
-                onDraftChange = { draft = it },
-                labsExpanded = labsExpanded,
-                onLabsExpandedChange = { labsExpanded = it },
-                onQueryChange = {},
-                onDismiss = {},
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}
-
 @Composable
 private fun filterSheetShape() = MaterialTheme.shapes.extraLarge.copy(
     bottomStart = CornerSize(0.dp),
     bottomEnd = CornerSize(0.dp),
 )
 
-private fun filterPreviewQuery() = ModelListQuery(
-    search = "Atlas",
-    labs = setOf("example"),
-    weights = WeightFilter.OPEN,
-    inputModalities = setOf("image"),
-)
+@OptIn(ExperimentalMaterial3Api::class)
+@AtlasScreenPreview
+@Composable
+private fun ModelFilterSheetPreview() = AtlasPreviewTheme {
+    AtlasSheetPreviewFrame(shape = filterSheetShape()) {
+        Column {
+            BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
+            ModelFilterSheetContent(
+                models = ModelPreviewData.catalog,
+                query = filterPreviewQuery,
+                draft = filterPreviewQuery,
+                onDraftChange = {},
+                labsExpanded = false,
+                onLabsExpandedChange = {},
+                onQueryChange = {},
+                onDismiss = {},
+                modifier = Modifier.fillMaxHeight(0.75f),
+            )
+        }
+    }
+}

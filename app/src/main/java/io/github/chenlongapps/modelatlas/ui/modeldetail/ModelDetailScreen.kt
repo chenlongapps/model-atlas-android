@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.modeldetail
 
-import android.content.res.Configuration
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -66,16 +65,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
-import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoriteActionState
@@ -388,29 +384,5 @@ private fun DetailSection(title: String, content: @Composable ColumnScope.() -> 
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             content()
         }
-    }
-}
-
-@Preview(name = "Model detail · Light", showBackground = true, widthDp = 400)
-@Preview(name = "Model detail · Dark", showBackground = true, widthDp = 400, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Model detail · Narrow", showBackground = true, widthDp = 320)
-@Preview(name = "Model detail · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Preview(name = "Model detail · Dark large font", showBackground = true, widthDp = 320, fontScale = 2f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun ModelDetailPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        ModelDetailScreen(
-            ModelDetailUiState("deepseek/example", ModelDetailStatus.CONTENT, ModelDetail(
-                id = "deepseek/example", name = "DeepSeek V4.1 Flash 1017", fetchedAtEpochMillis = 0,
-                metadata = ModelDetailMetadata(
-                    description = "用于预览的模型描述，展示文本与图片输入、长模型名称及完整参数的排版。",
-                    releaseDate = "2026-10-17", contextLimitTokens = 1_000_000, outputLimitTokens = 384_000,
-                    inputModalities = listOf("text", "image"), outputModalities = listOf("text"),
-                    openWeights = true, reasoning = true, toolCall = true,
-                ),
-                license = "MIT",
-            )), onBack = {},
-        )
     }
 }

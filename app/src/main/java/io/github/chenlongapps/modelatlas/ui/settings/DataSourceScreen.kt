@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.settings
 
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,12 +30,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListViewModel
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
@@ -144,12 +141,4 @@ private fun DataSourceSection(
             }
         }
     }
-}
-
-@Preview(name = "Data source · Light", showBackground = true)
-@Preview(name = "Data source · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Data source · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun DataSourceScreenPreview() {
-    ModelAtlasTheme(dynamicColor = false) { DataSourceScreen(onBack = {}, catalogCount = 42) }
 }

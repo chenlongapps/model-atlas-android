@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.favorites
 
-import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -48,19 +47,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.FavoriteIdentity
-import io.github.chenlongapps.modelatlas.data.model.FavoriteModel
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelCard
 import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
@@ -198,15 +194,5 @@ internal fun FavoriteHistoricalIdentity(identity: FavoriteIdentity, showModelId:
 private fun FavoriteStateCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(Spacing.DoubleExtraLarge), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), content = content)
-    }
-}
-
-@Preview(name = "Favorites · Light", showBackground = true)
-@Preview(name = "Favorites · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Favorites · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun FavoritesPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        FavoritesScreen(FavoritesUiState(false, listOf(FavoriteModel(FavoriteIdentity("lab/model", "历史模型", "lab"), 0, null))), {})
     }
 }

@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.model
 
-import android.content.res.Configuration
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,7 +30,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
@@ -44,7 +42,6 @@ import io.github.chenlongapps.modelatlas.ui.modellist.modalityIcon
 import io.github.chenlongapps.modelatlas.ui.modellist.shortLicenseLabel
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 /** 列表与详情共用身份结构；身份共享过渡与外层整卡展开同时进行。 */
@@ -294,97 +291,5 @@ private fun CompactMetric(metric: CoreMetric) {
         Icon(painterResource(metric.icon), metric.label, Modifier.size(Dimensions.CompactIcon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(metric.compactValue, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Preview(name = "Model presentation · List", showBackground = true, widthDp = 400)
-@Preview(name = "Model presentation · List dark", showBackground = true, widthDp = 400,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Model presentation · List narrow", showBackground = true, widthDp = 320)
-@Preview(name = "Model presentation · List large font", showBackground = true, widthDp = 360, fontScale = 2f)
-@Composable
-private fun ModelPresentationListPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Column(
-                Modifier.fillMaxWidth().padding(Spacing.Large),
-                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
-            ) {
-                ModelIdentity(
-                    name = "DeepSeek V4.1 Flash",
-                    lab = "deepseek",
-                    openWeights = true,
-                    license = "MIT",
-                )
-                ModelCoreMetrics(
-                    releaseDate = "2025-06-17",
-                    contextLimitTokens = 128_000,
-                    outputLimitTokens = 16_384,
-                )
-                ModelModalities(input = listOf("text", "image"), output = listOf("text"))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
-                    ModelWeightsBadge(openWeights = true, license = "MIT")
-                    ModelWeightsBadge(openWeights = false, license = null)
-                    ModelWeightsBadge(openWeights = null, license = null)
-                }
-            }
-        }
-    }
-}
-
-@Preview(name = "Model presentation · Detail", showBackground = true, widthDp = 400)
-@Preview(name = "Model presentation · Detail dark", showBackground = true, widthDp = 400,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Model presentation · Detail narrow", showBackground = true, widthDp = 320)
-@Preview(name = "Model presentation · Detail large font", showBackground = true, widthDp = 360, fontScale = 2f)
-@Composable
-private fun ModelPresentationDetailPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Column(
-                Modifier.fillMaxWidth().padding(vertical = Spacing.Large),
-                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
-            ) {
-                ModelIdentity(
-                    name = "DeepSeek V4.1 Flash",
-                    lab = "deepseek",
-                    openWeights = true,
-                    license = "MIT",
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.DoubleExtraLarge),
-                    nameStyle = MaterialTheme.typography.headlineMedium,
-                    centered = true,
-                )
-                ModelModalities(
-                    input = listOf("text", "image", "audio"),
-                    output = listOf("text"),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.Large),
-                    showText = true,
-                    centered = true,
-                )
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = Spacing.Large),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
-                ) {
-                    ModelInfoBadge(stringResource(R.string.detail_reasoning))
-                    ModelInfoBadge(stringResource(R.string.detail_tool_call))
-                    ModelInfoBadge(stringResource(R.string.detail_structured_output))
-                }
-                Surface(
-                    Modifier.fillMaxWidth().padding(horizontal = Spacing.Large),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 2.dp,
-                ) {
-                    ModelCoreMetrics(
-                        releaseDate = "2025-06-17",
-                        contextLimitTokens = 128_000,
-                        outputLimitTokens = 16_384,
-                        modifier = Modifier.padding(Spacing.Large),
-                        prominent = true,
-                    )
-                }
-            }
-        }
     }
 }

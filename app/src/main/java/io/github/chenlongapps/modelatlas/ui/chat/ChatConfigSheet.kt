@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.chat
 
-import android.content.res.Configuration
 import android.view.WindowInsets as PlatformWindowInsets
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
@@ -29,7 +28,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,7 +73,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -89,8 +85,8 @@ import io.github.chenlongapps.modelatlas.ai.LlmProtocol
 import io.github.chenlongapps.modelatlas.ai.LlmReasoningEffort
 import io.github.chenlongapps.modelatlas.ai.config.ConfigFailure
 import io.github.chenlongapps.modelatlas.ai.supportsReasoningEffort
+import io.github.chenlongapps.modelatlas.ui.preview.PreviewableAlertDialog
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
@@ -117,7 +113,7 @@ internal fun ChatConfigSheet(
 ) {
     val busy = loading || saving
     if (loadFailed && confirmClear) {
-        AlertDialog(
+        PreviewableAlertDialog(
             onDismissRequest = onCancelClear,
             properties = DialogProperties(
                 securePolicy = SecureFlagPolicy.SecureOn, dismissOnBackPress = !busy, dismissOnClickOutside = !busy,
@@ -497,16 +493,4 @@ internal fun ChatConfigFailure(failure: ConfigFailure) {
         color = MaterialTheme.colorScheme.error,
         style = MaterialTheme.typography.bodyMedium,
     )
-}
-
-@Preview(name = "Chat configuration · light", showBackground = true)
-@Preview(name = "Chat configuration · dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Chat configuration · large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun ChatConfigPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            ChatConfigSheet(ChatConfigDraft(), { _, _, _ -> }, {}, {})
-        }
-    }
 }

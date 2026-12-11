@@ -27,6 +27,7 @@ import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListScreen
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListUiState
+import io.github.chenlongapps.modelatlas.ui.preview.BenchmarkPreviewData
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -48,7 +49,7 @@ class BenchmarkReentryTest {
     private val refreshes = AtomicInteger()
     private var refreshGate: CompletableDeferred<Unit>? = null
     private val pending = ConcurrentLinkedQueue<CompletableDeferred<List<BenchmarkBoard>>>()
-    private val boards = List(12) { benchmarkPreviewBoard().copy(id = "board-$it", name = "评测 $it") }
+    private val boards = List(12) { BenchmarkPreviewData.board.copy(id = "board-$it", name = "评测 $it") }
     private lateinit var lifecycle: LifecycleRegistry
     private lateinit var viewModel: BenchmarkViewModel
 

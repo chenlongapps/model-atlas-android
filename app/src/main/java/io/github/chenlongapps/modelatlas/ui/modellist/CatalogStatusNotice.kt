@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.modellist
 
-import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -32,10 +31,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal fun ModelListUiState.hasCatalogNotice(): Boolean =
@@ -152,43 +149,5 @@ internal fun CatalogStatusNotice(
                 }
             }
         }
-    }
-}
-
-@Preview(name = "Catalog notice · Success", showBackground = true)
-@Composable
-private fun CatalogSuccessNoticePreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        CatalogStatusNotice(
-            notice = CatalogNotice(message = ModelListMessage.UP_TO_DATE),
-            onRefresh = {},
-            onDismiss = {},
-        )
-    }
-}
-
-@Preview(name = "Catalog notice · Light", showBackground = true)
-@Preview(name = "Catalog notice · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Catalog notice · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun CatalogStatusNoticePreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        CatalogStatusNotice(
-            notice = CatalogNotice(message = ModelListMessage.UPDATED),
-            onRefresh = {},
-            onDismiss = {},
-        )
-    }
-}
-
-@Preview(name = "Catalog notice · Failure", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun CatalogFailureNoticePreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        CatalogStatusNotice(
-            notice = CatalogNotice(refreshError = ModelListError.NETWORK),
-            onRefresh = {},
-            onDismiss = {},
-        )
     }
 }

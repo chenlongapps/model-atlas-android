@@ -1,7 +1,6 @@
 package io.github.chenlongapps.modelatlas.ui.debug
 
 import android.content.ClipData
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -41,11 +40,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
@@ -237,18 +234,4 @@ private fun DebugRefreshResult.messageResource(): Int = when (this) {
     DebugRefreshResult.INVALID_DATA -> R.string.debug_invalid_data
     DebugRefreshResult.RATE_LIMITED -> R.string.debug_rate_limited
     DebugRefreshResult.STORAGE_ERROR -> R.string.debug_storage_error
-}
-
-@Preview(name = "Debug · Light", showBackground = true)
-@Preview(name = "Debug · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Debug · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun DebugScreenPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        DebugScreen(
-            DebugUiState(statistics = DebugCatalogStatistics(1200, 60, 3200)),
-            DebugDeviceInfo("1.0-debug", 1, "io.github.chenlongapps.modelatlas.debug", true, "Google", "Pixel", "17", 37),
-            onReadStatistics = {}, onRefresh = {}, onBack = {},
-        )
-    }
 }

@@ -57,6 +57,7 @@ import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingScoreRecord
 import io.github.chenlongapps.modelatlas.data.local.entity.BenchmarkDefinitionEntity
 import io.github.chenlongapps.modelatlas.data.local.entity.BenchmarkScoreEntity
 import io.github.chenlongapps.modelatlas.data.mapper.toBenchmarkBoards
+import io.github.chenlongapps.modelatlas.ui.preview.BenchmarkPreviewData
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.testing.saveRegressionScreenshot
 import kotlin.math.roundToInt
@@ -66,7 +67,7 @@ import org.junit.Test
 
 class BenchmarkScreenTest {
     @get:Rule val compose = createComposeRule()
-    private val board = benchmarkPreviewBoard()
+    private val board = BenchmarkPreviewData.board
     private val ready = BenchmarkUiState(isLoading = false, boards = listOf(board))
 
     @Test fun overviewUsesPopularityOrderRatherThanAlphabeticalOrderAndOpensCorrectBoard() {

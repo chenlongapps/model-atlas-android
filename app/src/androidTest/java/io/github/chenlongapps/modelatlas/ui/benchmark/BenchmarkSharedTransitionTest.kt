@@ -43,6 +43,7 @@ import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
 import io.github.chenlongapps.modelatlas.ui.modeldetail.ModelBackTestInput
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListScreen
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListUiState
+import io.github.chenlongapps.modelatlas.ui.preview.BenchmarkPreviewData
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.testing.saveRegressionScreenshot
 import org.junit.Assert.*
@@ -51,8 +52,8 @@ import org.junit.Test
 
 class BenchmarkSharedTransitionTest {
     @get:Rule val compose = createComposeRule()
-    private val board = benchmarkPreviewBoard().copy(description = "评测说明", rankings = List(24) { index ->
-        benchmarkPreviewBoard().rankings[index % 3].copy(scoreId = "score-$index", modelId = "model-$index", rank = index + 1)
+    private val board = BenchmarkPreviewData.board.copy(description = "评测说明", rankings = List(24) { index ->
+        BenchmarkPreviewData.board.rankings[index % 3].copy(scoreId = "score-$index", modelId = "model-$index", rank = index + 1)
     })
     private val state = mutableStateOf(BenchmarkUiState(isLoading = false, boards = listOf(board)))
     private val input = ModelBackTestInput()
@@ -615,7 +616,7 @@ class BenchmarkSharedTransitionReducedMotionTest {
 
     @Test fun disabledAnimationsSettleAndPredictiveCancellationDoesNotLoseThePage() {
         val input = ModelBackTestInput()
-        val board = benchmarkPreviewBoard()
+        val board = BenchmarkPreviewData.board
         val state = BenchmarkUiState(isLoading = false, boards = listOf(board))
         compose.setContent {
             val dispatcher = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher

@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.benchmark
 
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,7 +56,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -67,11 +64,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasComponentPreview
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasPreviewTheme
+import io.github.chenlongapps.modelatlas.ui.preview.BenchmarkPreviewData
+import io.github.chenlongapps.modelatlas.ui.preview.PreviewableAlertDialog
 import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
-import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.modellist.AnimatedCatalogStatusNotice
 import io.github.chenlongapps.modelatlas.ui.modellist.CatalogNotice
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
@@ -294,18 +293,30 @@ internal fun BenchmarkLeaderboardScreen(
         }
     }
     if (showDescription && board != null && description != null && !uiState.isLoading && !uiState.hasError) {
-        AlertDialog(
-            onDismissRequest = { showDescription = false },
-            title = { Text(board.name) },
-            text = {
-                Text(description, style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.verticalScroll(rememberScrollState()).testTag("benchmark-description"))
-            },
-            confirmButton = {
-                TextButton(onClick = { showDescription = false }) { Text(stringResource(R.string.benchmark_close_description)) }
-            },
-        )
+        BenchmarkDescriptionDialog(board.name, description) { showDescription = false }
     }
+}
+
+@Composable
+private fun BenchmarkDescriptionDialog(name: String, description: String, onDismiss: () -> Unit) {
+    PreviewableAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(name) },
+        text = {
+            Text(description, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.verticalScroll(rememberScrollState()).testTag("benchmark-description"))
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.benchmark_close_description)) }
+        },
+    )
+}
+
+@AtlasComponentPreview
+@Composable
+private fun BenchmarkDescriptionDialogPreview() = AtlasPreviewTheme {
+    val board = BenchmarkPreviewData.leaderboard
+    BenchmarkDescriptionDialog(board.name, board.description.orEmpty(), onDismiss = {})
 }
 
 @Composable
@@ -316,51 +327,5 @@ private fun BenchmarkMessage(text: String = stringResource(R.string.benchmark_lo
             Text(text, style = MaterialTheme.typography.bodyMedium)
             if (onRetry != null) TextButton(onClick = onRetry) { Text(stringResource(R.string.benchmark_retry)) }
         }
-    }
-}
-
-// 合成成绩只用于设计预览，运行时仅使用本地发布包。
-internal fun benchmarkPreviewBoard() = BenchmarkBoard(
-    id = "preview", benchmarkId = "terminal-bench-v4", name = "Terminal-Bench", version = "4.0.0",
-    metric = "task resolution rate", unit = "percent", category = "coding", description = null,
-    higherIsBetter = true, minScore = null, maxScore = null,
-    rankings = listOf(
-        BenchmarkBoardEntry("a", "deepseek/a", "模型 A", "deepseek", 72.4, null, rank = 1),
-        BenchmarkBoardEntry("b", "anthropic/b", "模型 B", "anthropic", 65.1, null, rank = 2),
-        BenchmarkBoardEntry("c", "google/c", "模型 C", "google", 58.7, null, rank = 3),
-    ),
-)
-
-private fun benchmarkPreviewLeaderboardBoard() = benchmarkPreviewBoard().copy(
-    description = "模型在终端环境中完成真实软件工程任务的能力，按任务解决率排名。",
-    rankings = listOf(
-        BenchmarkBoardEntry("a", "deepseek/a", "模型 A", "deepseek", 72.4, null, rank = 1,
-            reasoningEffort = "high", toolsEnabled = true),
-        BenchmarkBoardEntry("b", "anthropic/b", "模型 B", "anthropic", 65.1, null, rank = 2,
-            variant = "thinking", harness = "terminal-bench"),
-        BenchmarkBoardEntry("c", "google/c", "模型 C", "google", 58.7, null, rank = 3,
-            dataset = "v4-public", toolsEnabled = false),
-    ),
-)
-
-@Preview(name = "Benchmarks · Light", showBackground = true)
-@Preview(name = "Benchmarks · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Benchmarks · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun BenchmarkPreview() {
-    ModelAtlasTheme(dynamicColor = false) { BenchmarkScreen(BenchmarkUiState(isLoading = false, boards = listOf(benchmarkPreviewBoard())), {}) }
-}
-
-@Preview(name = "Leaderboard · Light", showBackground = true)
-@Preview(name = "Leaderboard · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Leaderboard · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun BenchmarkLeaderboardPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        BenchmarkLeaderboardScreen(
-            uiState = BenchmarkUiState(isLoading = false, boards = listOf(benchmarkPreviewLeaderboardBoard())),
-            boardId = "preview",
-            onBack = {},
-        )
     }
 }

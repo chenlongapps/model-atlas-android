@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.debug
 
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -34,14 +33,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantComponentType
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.ui.chat.AssistantDataRenderer
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
@@ -156,14 +153,4 @@ private fun AssistantComponentType.sourceTool(): String = when (this) {
     AssistantComponentType.BENCHMARK_RANKING -> "get_benchmark_ranking"
     AssistantComponentType.BENCHMARK_SCORES -> "get_model_benchmarks"
     AssistantComponentType.API_PRICE_COMPARISON -> "get_model_prices"
-}
-
-@Preview(name = "Native components · Light", showBackground = true)
-@Preview(name = "Native components · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Native components · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun DebugComponentsScreenPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        DebugComponentsScreen(DebugComponentsUiState.Loaded(emptyMap()), onBack = {}, onRetry = {})
-    }
 }

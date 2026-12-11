@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.modellist
 
-import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -71,19 +70,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
-import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
-import io.github.chenlongapps.modelatlas.data.model.ModelPriceTierSummary
-import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.ui.debug.DebugFeature
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoriteHistoricalIdentity
@@ -527,123 +521,5 @@ private fun CatalogStateCard(
                 Button(onClick = onClearQuery) { Text(stringResource(R.string.model_query_reset)) }
             }
         }
-    }
-}
-
-@Preview(name = "Light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)
-@Preview(name = "Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Large font", showBackground = true, widthDp = 360, fontScale = 2f)
-@Composable
-private fun ModelListScreenPreview() {
-    ModelAtlasTheme {
-        ModelListScreen(
-            uiState = ModelListUiState(
-                models = listOf(
-                    ModelSummary(
-                        id = "deepseek/deepseek-v4.1-flash-1017",
-                        name = "DeepSeek V4.1 Flash 1017",
-                        releaseDate = "2026-10-17",
-                        contextLimitTokens = 1_000_000,
-                        outputLimitTokens = 384_000,
-                        inputModalities = listOf("text", "image"),
-                        outputModalities = listOf("text"),
-                        openWeights = true,
-                        license = "MIT",
-                        price = ModelPriceSummary(
-                            providerId = "deepseek",
-                            providerName = "DeepSeek",
-                            isOfficial = true,
-                            input = 0.60,
-                            output = 0.15,
-                            cacheRead = 0.003,
-                            tiers = listOf(
-                                ModelPriceTierSummary(
-                                    conditionType = "context",
-                                    conditionSizeTokens = 272_000,
-                                    input = 0.3,
-                                    output = 1.2,
-                                ),
-                            ),
-                        ),
-                    ),
-                    ModelSummary(
-                        id = "meta/muse-spark-open",
-                        name = "Muse Spark Open",
-                        releaseDate = "2026-10-15",
-                        contextLimitTokens = 1_048_576,
-                        outputLimitTokens = 131_072,
-                        inputModalities = listOf("text", "image", "video", "audio"),
-                        outputModalities = listOf("text"),
-                        openWeights = true,
-                        license = "Apache-2.0",
-                        price = ModelPriceSummary(
-                            providerId = "openrouter",
-                            providerName = "OpenRouter",
-                            isOfficial = false,
-                            input = 0.1,
-                            output = 0.2,
-                        ),
-                    ),
-                    ModelSummary(
-                        id = "nvidia/nemotron-3.5-super-vl-120b-a12b",
-                        name = "Nemotron 3.5 Super VL 120B A12B",
-                        releaseDate = "2026-10-15",
-                        contextLimitTokens = 1_048_576,
-                        outputLimitTokens = 8_192,
-                        inputModalities = listOf("text", "image", "video"),
-                        outputModalities = listOf("text"),
-                        openWeights = false,
-                    ),
-                    // 没有随包 logo 素材的 LAB 显示兜底图。
-                    ModelSummary(
-                        id = "acme/atlas-mini",
-                        name = "Atlas Mini",
-                        releaseDate = "2026-10-01",
-                        contextLimitTokens = 128_000,
-                        outputLimitTokens = 4_096,
-                        inputModalities = listOf("text"),
-                        outputModalities = listOf("text"),
-                        openWeights = true,
-                        license = "Apache-2.0",
-                    ),
-                ),
-                isLoading = false,
-            ),
-        )
-    }
-}
-
-@Preview(name = "Loading · Light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)
-@Preview(name = "Loading · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Loading · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun ModelListLoadingPreview() {
-    ModelAtlasTheme { ModelListScreen(ModelListUiState()) }
-}
-
-@Preview(name = "Error", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun ModelListErrorPreview() {
-    ModelAtlasTheme {
-        ModelListScreen(ModelListUiState(isLoading = false, error = ModelListError.NETWORK))
-    }
-}
-
-@Preview(name = "Empty", showBackground = true)
-@Composable
-private fun ModelListEmptyPreview() {
-    ModelAtlasTheme { ModelListScreen(ModelListUiState(isLoading = false)) }
-}
-
-@Preview(name = "No results · Light", showBackground = true)
-@Preview(name = "No results · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun ModelListNoResultsPreview() {
-    ModelAtlasTheme {
-        ModelListScreen(ModelListUiState(
-            models = listOf(ModelSummary("lab/atlas", "Atlas")),
-            isLoading = false,
-            query = ModelListQuery(search = "vision"),
-        ))
     }
 }

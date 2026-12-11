@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -214,6 +215,10 @@ private data class MarkdownSnapshot(val text: String, val streaming: Boolean)
 
 @Composable
 private fun rememberAssistantMarkdown(text: String, isStreaming: Boolean): androidx.compose.runtime.State<State> {
+    // 静态预览的首帧直接显示已解析的正文，避免截到后台解析的占位。
+    if (LocalInspectionMode.current) {
+        return remember(text) { mutableStateOf(parseMarkdown(text, flavour = AssistantMarkdownFlavour)) }
+    }
     val latest by rememberUpdatedState(MarkdownSnapshot(text, isStreaming))
     var reset by remember { mutableIntStateOf(0) }
     val streaming = key(reset) { rememberStreamingMarkdownState(flavour = AssistantMarkdownFlavour) }

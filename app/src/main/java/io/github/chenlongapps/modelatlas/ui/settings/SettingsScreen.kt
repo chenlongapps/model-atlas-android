@@ -36,13 +36,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal data class SettingsActionEntry(
@@ -186,13 +183,5 @@ private fun SettingsActionRow(
             }
             Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null)
         }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun SettingsScreenPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        SettingsScreen(bottomOverlayPadding = 96.dp, onShowDataSource = {})
     }
 }

@@ -1,13 +1,11 @@
 package io.github.chenlongapps.modelatlas.ui.benchmark
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +23,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -45,7 +42,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import io.github.chenlongapps.modelatlas.R
@@ -56,7 +52,6 @@ import io.github.chenlongapps.modelatlas.ui.modeldetail.BenchmarkLogo
 import io.github.chenlongapps.modelatlas.ui.modeldetail.benchmarkLogoResource
 import io.github.chenlongapps.modelatlas.ui.modeldetail.benchmarkLogoWidth
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -335,47 +330,3 @@ private fun benchmarkCategory(category: String?): String = stringResource(when (
     "science" -> R.string.benchmark_category_science
     else -> R.string.benchmark_category_other
 })
-
-// 合成成绩复用 BenchmarkScreen.kt 的 benchmarkPreviewBoard()，仅用于设计预览。
-@Preview(name = "Benchmark card · Light", showBackground = true, widthDp = 400)
-@Preview(name = "Benchmark card · Dark", showBackground = true, widthDp = 400,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Benchmark card · Narrow", showBackground = true, widthDp = 320)
-@Preview(name = "Benchmark card · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun BenchmarkCardPreview() {
-    val board = benchmarkPreviewBoard()
-    ModelAtlasTheme(dynamicColor = false) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-            Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap)) {
-                BenchmarkCard(board, onClick = {})
-                BenchmarkCard(board, onClick = {}, showVersion = true)
-                BenchmarkCard(board.copy(rankings = emptyList()), onClick = {})
-            }
-        }
-    }
-}
-
-@Preview(name = "Benchmark leaderboard rows · Light", showBackground = true, widthDp = 400)
-@Preview(name = "Benchmark leaderboard rows · Dark", showBackground = true, widthDp = 400,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Benchmark leaderboard rows · Narrow", showBackground = true, widthDp = 320)
-@Preview(name = "Benchmark leaderboard rows · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun BenchmarkLeaderboardRowsPreview() {
-    val board = benchmarkPreviewBoard()
-    val range = benchmarkChartRange(board.rankings.mapNotNull { it.score }, board.minScore, board.maxScore)
-    ModelAtlasTheme(dynamicColor = false) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-            Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap)) {
-                BenchmarkIdentity(board, onInfo = {})
-                BenchmarkScale(range, board.unit)
-                board.rankings.forEach { entry ->
-                    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-                        BenchmarkResultRow(entry, board.unit, range, Modifier.padding(Spacing.CardPadding))
-                    }
-                }
-            }
-        }
-    }
-}

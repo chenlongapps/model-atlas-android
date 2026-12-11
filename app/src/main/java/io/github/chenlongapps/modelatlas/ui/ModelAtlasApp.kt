@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui
 
-import android.content.res.Configuration
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateFloat
@@ -48,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
@@ -60,7 +58,6 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -76,8 +73,6 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.chenlongapps.modelatlas.ui.modellist.LocalModelListVisible
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListRoute
-import io.github.chenlongapps.modelatlas.ui.modellist.ModelListScreen
-import io.github.chenlongapps.modelatlas.ui.modellist.ModelListUiState
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListViewModel
 import io.github.chenlongapps.modelatlas.ui.navigation.AssistantNavigation
 import io.github.chenlongapps.modelatlas.ui.navigation.AssistantRevealAnchor
@@ -108,7 +103,6 @@ import io.github.chenlongapps.modelatlas.ui.transition.SharedPageTransitionDurat
 import io.github.chenlongapps.modelatlas.ui.benchmark.LocalBenchmarkSharedTransition
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkSharedTransition
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkLeaderboardContainer
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkViewModel
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkRoute
 import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkScreen
@@ -694,22 +688,5 @@ private fun RetainedPage(
                 while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
             }
         })
-    }
-}
-
-@Preview(name = "Glass navigation · Light", showBackground = true)
-@Preview(name = "Glass navigation · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Glass navigation · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun ModelAtlasAppPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        ModelAtlasScaffold { bottomPadding, listState, onModelClick ->
-            ModelListScreen(
-                ModelListUiState(isLoading = false),
-                bottomOverlayPadding = bottomPadding,
-                listState = listState,
-                onModelClick = onModelClick,
-            )
-        }
     }
 }

@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.settings
 
-import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,7 +62,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -72,9 +70,10 @@ import io.github.chenlongapps.modelatlas.data.model.AppearanceSettings
 import io.github.chenlongapps.modelatlas.data.model.ThemeColorSource
 import io.github.chenlongapps.modelatlas.data.model.ThemeMode
 import io.github.chenlongapps.modelatlas.data.model.ThemePreset
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasComponentPreview
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasPreviewTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import io.github.chenlongapps.modelatlas.ui.theme.appearanceColorScheme
 import io.github.chenlongapps.modelatlas.ui.theme.hueColor
@@ -304,47 +303,50 @@ private fun AppearancePreviewCard() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HuePickerDialog(hue: Float, onHue: (Float) -> Unit, onFlush: () -> Unit, onDismiss: () -> Unit) {
+    // 配置变化或页面销毁也提交最新预览；不会取消已经开始的写入。
+    DisposableEffect(Unit) { onDispose { onFlush() } }
+    Dialog(onDismissRequest = onDismiss) {
+        HuePickerContent(hue, onHue, onFlush, onDismiss)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HuePickerContent(hue: Float, onHue: (Float) -> Unit, onFlush: () -> Unit, onDismiss: () -> Unit) {
     val description = stringResource(R.string.appearance_hue)
     val rainbow = (0..6).map { Color.hsv(it * 60f, 1f, 1f) }.let {
         if (LocalLayoutDirection.current == LayoutDirection.Rtl) it.reversed() else it
     }
-    // 配置变化或页面销毁也提交最新预览；不会取消已经开始的写入。
-    DisposableEffect(Unit) { onDispose { onFlush() } }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.widthIn(max = Dimensions.PanelMaxWidth).fillMaxWidth().testTag("hue-picker")) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(Spacing.DoubleExtraLarge), verticalArrangement = Arrangement.spacedBy(Spacing.DoubleExtraLarge)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.appearance_picker_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
-                }
-                Slider(
-                    value = hue,
-                    onValueChange = onHue,
-                    onValueChangeFinished = onFlush,
-                    valueRange = 0f..360f,
-                    modifier = Modifier.fillMaxWidth().testTag("hue-slider").semantics { contentDescription = description },
-                    thumb = {
-                        Box(Modifier.size(36.dp).shadow(3.dp, CircleShape).background(hueColor(hue), CircleShape).border(3.dp, Color.White, CircleShape))
-                    },
-                    track = {
-                        Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(Brush.horizontalGradient(rainbow)))
-                    },
-                )
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.widthIn(max = Dimensions.PanelMaxWidth).fillMaxWidth().testTag("hue-picker")) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(Spacing.DoubleExtraLarge), verticalArrangement = Arrangement.spacedBy(Spacing.DoubleExtraLarge)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.appearance_picker_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
             }
+            Slider(
+                value = hue,
+                onValueChange = onHue,
+                onValueChangeFinished = onFlush,
+                valueRange = 0f..360f,
+                modifier = Modifier.fillMaxWidth().testTag("hue-slider").semantics { contentDescription = description },
+                thumb = {
+                    Box(Modifier.size(36.dp).shadow(3.dp, CircleShape).background(hueColor(hue), CircleShape).border(3.dp, Color.White, CircleShape))
+                },
+                track = {
+                    Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(Brush.horizontalGradient(rainbow)))
+                },
+            )
         }
     }
 }
 
-@Preview(name = "Appearance · Light", showBackground = true)
-@Preview(name = "Appearance · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Appearance · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
+@AtlasComponentPreview
 @Composable
-private fun AppearanceScreenPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        AppearanceScreen(AppearanceUiState(isLoading = false, startupComplete = true), onBack = {})
+private fun HuePickerDialogPreview() = AtlasPreviewTheme {
+    Box(Modifier.padding(horizontal = Spacing.DoubleExtraLarge)) {
+        HuePickerContent(hue = 205f, onHue = {}, onFlush = {}, onDismiss = {})
     }
 }

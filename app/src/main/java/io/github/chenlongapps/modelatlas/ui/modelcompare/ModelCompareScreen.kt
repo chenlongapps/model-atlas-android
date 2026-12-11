@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.modelcompare
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +48,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -58,13 +56,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
-import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
-import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
-import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
 import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 private enum class CompareInfo { Prices, Benchmarks }
@@ -313,56 +307,5 @@ internal fun CompareMessage(text: String, onRetry: (() -> Unit)? = null, loading
             Text(text, style = MaterialTheme.typography.bodyMedium)
             if (onRetry != null) TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
         }
-    }
-}
-
-@Preview(name = "Comparison · Light", widthDp = 420, heightDp = 1600, showBackground = true)
-@Preview(name = "Comparison · Dark", widthDp = 420, heightDp = 1600, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Comparison · Phone long names", widthDp = 400, heightDp = 1300, showBackground = true)
-@Preview(name = "Comparison · Wide", widthDp = 840, heightDp = 1200, showBackground = true)
-@Preview(name = "Comparison · Narrow large font", widthDp = 320, heightDp = 1000, fontScale = 2f, showBackground = true)
-@Composable
-private fun ModelComparePreview() {
-    val previewPrice = ModelPriceSummary("example", "Example provider", false, input = 0.003, output = 2.0)
-    val details = listOf(
-        ModelDetail("deepseek/deepseek-v4.1-flash-1017", "DeepSeek V4.1 Flash 1017", ModelDetailMetadata(releaseDate = "2026-10", contextLimitTokens = 1_000_000,
-            outputLimitTokens = 131_072, inputModalities = listOf("text", "image"), outputModalities = listOf("text"),
-            reasoning = true, toolCall = true, openWeights = true), license = "MIT", fetchedAtEpochMillis = 0,
-            benchmarks = listOf(ModelBenchmark("SWE-bench Pro", 78.4, metric = "pass@1", version = "2", unit = "%",
-                reasoningEffort = "High", benchmarkId = "swe-bench-pro-v2",
-                dataset = "public", harness = "runner", source = "https://example.org/results"))),
-        ModelDetail("moonshotai/kimi-k3.1-pro", "Kimi K3.1 Pro", ModelDetailMetadata(releaseDate = "2026", contextLimitTokens = 400_000,
-            outputLimitTokens = 128_000, inputModalities = listOf("text", "image", "audio"), outputModalities = listOf("text"),
-            reasoning = true, structuredOutput = true, openWeights = false), fetchedAtEpochMillis = 0,
-            benchmarks = listOf(ModelBenchmark("SWE-bench Pro", null, scoreText = "74.5 ± 1.3", metric = "pass@1",
-                version = "2", unit = "%", reasoningEffort = "Max", benchmarkId = "swe-bench-pro-v2",
-                dataset = "public", harness = "runner", source = "https://example.org/results"))),
-    )
-    ModelAtlasTheme(dynamicColor = false) {
-        ModelCompareScreen(ModelCompareUiState(
-            catalogStatus = CompareReadStatus.CONTENT,
-            first = CompareModelState(details[0].id, CompareReadStatus.CONTENT, details[0].copy(defaultPrice = previewPrice)),
-            second = CompareModelState(details[1].id, CompareReadStatus.CONTENT, details[1].copy(defaultPrice = previewPrice)),
-        ))
-    }
-}
-
-@Preview(name = "Empty selection · Light", widthDp = 420, heightDp = 300, showBackground = true)
-@Preview(name = "Empty selection · Dark", widthDp = 420, heightDp = 300, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun ModelCompareEmptySelectionPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        ModelCompareScreen(ModelCompareUiState())
-    }
-}
-
-@Preview(name = "Partial selection · Light", widthDp = 420, heightDp = 300, showBackground = true)
-@Preview(name = "Partial selection · Dark large font", widthDp = 320, heightDp = 500, fontScale = 2f,
-    showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun ModelComparePartialSelectionPreview() {
-    val model = ModelDetail("deepseek/deepseek-v4.1-flash-1017", "DeepSeek V4.1 Flash 1017", fetchedAtEpochMillis = 0)
-    ModelAtlasTheme(dynamicColor = false) {
-        ModelCompareScreen(ModelCompareUiState(first = CompareModelState(model.id, CompareReadStatus.CONTENT, model)))
     }
 }

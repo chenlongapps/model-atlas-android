@@ -2,7 +2,6 @@ package io.github.chenlongapps.modelatlas.ui.chat
 
 import android.content.ClipData
 import android.content.ClipDescription
-import android.content.res.Configuration
 import android.os.PersistableBundle
 import android.view.WindowInsets as PlatformWindowInsets
 import androidx.annotation.StringRes
@@ -93,7 +92,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,7 +116,6 @@ import io.github.chenlongapps.modelatlas.ui.components.glass.captureGlassBackdro
 import io.github.chenlongapps.modelatlas.ui.components.glass.glassSurface
 import io.github.chenlongapps.modelatlas.ui.components.glass.rememberGlassBackdrop
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
@@ -804,13 +801,4 @@ internal fun CopyCodeButton(text: String, modifier: Modifier = Modifier) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-@Preview(name = "Chat · Light", showBackground = true)
-@Preview(name = "Chat · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Chat · Large font", widthDp = 320, fontScale = 2f)
-@Preview(name = "Chat · Landscape", widthDp = 740, heightDp = 360)
-@Composable
-private fun ChatPreview() {
-    ModelAtlasTheme(dynamicColor = false) { ChatScreen(ChatUiState(), bottomOverlayPadding = 96.dp, onBack = {}) }
 }

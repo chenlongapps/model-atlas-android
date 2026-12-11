@@ -9,6 +9,7 @@ import io.github.chenlongapps.modelatlas.data.repository.ModelRepository
 import io.github.chenlongapps.modelatlas.data.repository.CatalogRateLimitException
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListError
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListMessage
+import io.github.chenlongapps.modelatlas.ui.preview.BenchmarkPreviewData
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import io.github.chenlongapps.modelatlas.testing.MainDispatcherRule
@@ -66,7 +67,7 @@ class BenchmarkViewModelTest {
     @After fun close() = store.clear()
 
     @Test fun firstVisibleReadJoinsPreloadAndDoesNotStartNetwork() = runTest {
-        boards.value = listOf(benchmarkPreviewBoard())
+        boards.value = listOf(BenchmarkPreviewData.board)
         val gate = CompletableDeferred<Unit>().also { readGate = it }
         val vm = create()
         vm.preload()
@@ -112,7 +113,7 @@ class BenchmarkViewModelTest {
         vm.setActive(false)
         advanceUntilIdle()
         assertEquals(0, active)
-        boards.value = listOf(benchmarkPreviewBoard())
+        boards.value = listOf(BenchmarkPreviewData.board)
         vm.setActive(true)
         advanceUntilIdle()
         assertEquals("preview", vm.uiState.value.boards.single().id)
@@ -124,7 +125,7 @@ class BenchmarkViewModelTest {
 
     @Test fun failuresClearOldDataAndRetryIsLocalAndOnlyRunsWhenVisible() = runTest {
         val vm = create()
-        boards.value = listOf(benchmarkPreviewBoard())
+        boards.value = listOf(BenchmarkPreviewData.board)
         vm.setActive(true)
         advanceUntilIdle()
         vm.setActive(false)
@@ -161,7 +162,7 @@ class BenchmarkViewModelTest {
     }
 
     @Test fun reentryKeepsContentUntilNewLocalResultsArrive() = runTest {
-        val original = benchmarkPreviewBoard()
+        val original = BenchmarkPreviewData.board
         boards.value = listOf(original)
         val vm = create()
         vm.setActive(true)
@@ -195,7 +196,7 @@ class BenchmarkViewModelTest {
     }
 
     @Test fun failedReentryClearsRetainedContentAndRetryShowsLoading() = runTest {
-        boards.value = listOf(benchmarkPreviewBoard())
+        boards.value = listOf(BenchmarkPreviewData.board)
         val vm = create()
         vm.setActive(true)
         advanceUntilIdle()
@@ -223,7 +224,7 @@ class BenchmarkViewModelTest {
     }
 
     @Test fun rapidReentryCancelsPendingReadsWithoutClearingContentOrDuplicatingObservers() = runTest {
-        boards.value = listOf(benchmarkPreviewBoard())
+        boards.value = listOf(BenchmarkPreviewData.board)
         val vm = create()
         vm.setActive(true)
         advanceUntilIdle()
@@ -274,7 +275,7 @@ class BenchmarkViewModelTest {
     }
 
     @Test fun refreshPreservesContentAndWaitsForCommittedLocalReadBeforeEndingIndicator() = runTest {
-        val original = benchmarkPreviewBoard()
+        val original = BenchmarkPreviewData.board
         boards.value = listOf(original)
         remoteBoards = listOf(original.copy(name = "新榜单"))
         val vm = create()
@@ -318,7 +319,7 @@ class BenchmarkViewModelTest {
     }
 
     @Test fun networkFailureKeepsRankingsCanBeDismissedAndRefreshRetryClearsOldFeedback() = runTest {
-        val original = benchmarkPreviewBoard()
+        val original = BenchmarkPreviewData.board
         boards.value = listOf(original)
         remoteBoards = listOf(original)
         val vm = create()
@@ -347,7 +348,7 @@ class BenchmarkViewModelTest {
     }
 
     @Test fun postRefreshReadFailureIsNonBlockingAndCanBeRetried() = runTest {
-        val original = benchmarkPreviewBoard()
+        val original = BenchmarkPreviewData.board
         boards.value = listOf(original)
         remoteBoards = listOf(original)
         val vm = create()
@@ -373,7 +374,7 @@ class BenchmarkViewModelTest {
         advanceUntilIdle()
         assertTrue(vm.uiState.value.hasError)
         fail = false
-        remoteBoards = listOf(benchmarkPreviewBoard())
+        remoteBoards = listOf(BenchmarkPreviewData.board)
         vm.refresh()
         advanceUntilIdle()
         assertFalse(vm.uiState.value.hasError)
@@ -390,7 +391,7 @@ class BenchmarkViewModelTest {
         vm.setActive(true)
         advanceUntilIdle()
         refreshGate = CompletableDeferred()
-        remoteBoards = listOf(benchmarkPreviewBoard())
+        remoteBoards = listOf(BenchmarkPreviewData.board)
         vm.refresh()
         advanceUntilIdle()
         vm.setActive(false)

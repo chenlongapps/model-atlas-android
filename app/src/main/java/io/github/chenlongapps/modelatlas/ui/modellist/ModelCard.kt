@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.modellist
 
-import android.content.res.Configuration
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -25,7 +24,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
@@ -35,7 +33,6 @@ import io.github.chenlongapps.modelatlas.ui.model.ModelModalities
 import io.github.chenlongapps.modelatlas.ui.model.modelCardContainerModifier
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -188,40 +185,4 @@ internal fun modalityIcon(modality: String?): Int = when (modality) {
     "text" -> R.drawable.ic_text
     "pdf" -> R.drawable.ic_document
     else -> R.drawable.ic_modality
-}
-
-@Preview(name = "Light", showBackground = true, widthDp = 400)
-@Preview(name = "Dark", showBackground = true, widthDp = 400, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Narrow", showBackground = true, widthDp = 320)
-@Preview(name = "Large font", showBackground = true, widthDp = 360, fontScale = 2f)
-@Composable
-private fun ModelCardPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        ModelCard(
-            model = ModelSummary(
-                id = "deepseek/deepseek-v4.1-flash-1017",
-                name = "DeepSeek V4.1 Flash 1017",
-                releaseDate = "2026-10-17",
-                contextLimitTokens = 1_000_000,
-                outputLimitTokens = 384_000,
-                inputModalities = listOf("text", "image", "audio", "video", "pdf"),
-                outputModalities = listOf("text", "image", "audio"),
-                openWeights = true,
-                license = "MIT",
-                price = ModelPriceSummary(
-                    providerId = "deepseek",
-                    providerName = "DeepSeek",
-                    isOfficial = true,
-                    input = 0.15,
-                    output = 0.60,
-                    cacheRead = 0.003,
-                    cacheWrite = 0.001,
-                    reasoning = 0.12,
-                    inputAudio = 0.80,
-                    outputAudio = 1.20,
-                ),
-            ),
-            modifier = Modifier.padding(Spacing.Large),
-        )
-    }
 }

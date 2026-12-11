@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.modeldetail
 
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,19 +32,16 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
-import io.github.chenlongapps.modelatlas.data.model.ModelDetailMetadata
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentity
 import io.github.chenlongapps.modelatlas.ui.model.ModelInfoBadge
 import io.github.chenlongapps.modelatlas.ui.model.ModelModalities
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 /** 居中身份、描述、模态与已支持能力；精确参数仅放在概览。 */
@@ -158,39 +153,5 @@ internal fun DetailHeaderBar(
             )
         }
         action()
-    }
-}
-
-@Preview(name = "Detail header · Light", showBackground = true, widthDp = 400)
-@Preview(name = "Detail header · Dark", showBackground = true, widthDp = 400,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Detail header · Narrow", showBackground = true, widthDp = 320)
-@Preview(name = "Detail header · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun ModelDetailHeaderPreview() {
-    val model = ModelDetail(
-        id = "deepseek/example",
-        name = "DeepSeek V4.1 Flash",
-        fetchedAtEpochMillis = 0,
-        metadata = ModelDetailMetadata(
-            description = "用于预览的模型描述，展示文本与图片输入、长上下文及能力标签的排版。",
-            releaseDate = "2025-06-17",
-            contextLimitTokens = 1_000_000,
-            outputLimitTokens = 384_000,
-            inputModalities = listOf("text", "image"),
-            outputModalities = listOf("text"),
-            openWeights = true,
-            reasoning = true,
-            toolCall = true,
-            structuredOutput = true,
-            attachment = true,
-            temperature = true,
-        ),
-        license = "MIT",
-    )
-    ModelAtlasTheme(dynamicColor = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            ModelDetailHeader(model = model, collapseProgress = { 0f }, onNameBoundsChanged = {})
-        }
     }
 }

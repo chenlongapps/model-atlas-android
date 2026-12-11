@@ -1,6 +1,5 @@
 package io.github.chenlongapps.modelatlas.ui.modeldetail
 
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,13 +23,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
-import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal fun LazyListScope.benchmarkItems(model: ModelDetail) {
@@ -138,22 +135,6 @@ private fun BenchmarkConditions(benchmark: ModelBenchmark) {
                 Text(value, Modifier.semantics { contentDescription = description },
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-    }
-}
-
-@Preview(name = "Benchmark · Light", showBackground = true, widthDp = 400)
-@Preview(name = "Benchmark · Dark", showBackground = true, widthDp = 400, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Benchmark · Narrow", showBackground = true, widthDp = 320)
-@Preview(name = "Benchmark · Large font", showBackground = true, widthDp = 320, fontScale = 2f)
-@Composable
-private fun ModelBenchmarkPreview() {
-    ModelAtlasTheme(dynamicColor = false) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap)) {
-            ModelBenchmarkCard(ModelBenchmark("GDPval-AA", null, version = "2.1", reasoningEffort = "Adaptive/Max",
-                variant = "without tools", description = "虚构预览：衡量专业知识工作中的任务表现。", scoreText = "899 ± 18",
-                benchmarkId = "gdpval-aa-v2.1", unit = "Elo points"))
-            ModelBenchmarkCard(ModelBenchmark("SWE-bench Pro", 0.0, benchmarkId = "swe-bench-pro-v2"))
         }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -85,6 +87,10 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.history.ChatSessionSummary
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasPreviewTheme
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasScreenPreview
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasSheetPreviewFrame
+import io.github.chenlongapps.modelatlas.ui.preview.ChatPreviewData
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import java.time.Instant
@@ -136,6 +142,120 @@ internal fun ChatHistorySheet(
             afterClose = action
             closing = true
         }
+    }
+    val content: @Composable () -> Unit = {
+        val focus = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag("chat-history-list"),
+            contentPadding = PaddingValues(start = Spacing.SheetGutter, end = Spacing.SheetGutter, bottom = Spacing.Medium),
+        ) {
+            item(key = "handle") {
+                val isExpanded = sheet.currentValue == SheetValue.Expanded
+                val label = if (isExpanded) dismiss else stringResource(R.string.chat_history_expand)
+                Box(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget)
+                        .clickable(enabled = !closing, role = Role.Button) {
+                            if (isExpanded) beginClosing(null)
+                            else scope.launch { sheet.expand() }
+                        }
+                        .semantics { contentDescription = label }
+                        .testTag("chat-history-handle"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BottomSheetDefaults.DragHandle()
+                }
+            }
+            item(key = "title") {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
+                ) {
+                    Text(
+                        title,
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    IconButton(
+                        onClick = { beginClosing(onOpenConfig) },
+                        enabled = !closing && !uiState.isGenerating && !uiState.configLoading && !uiState.configSaving,
+                        modifier = Modifier.testTag("chat-config"),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.chat_config_title))
+                    }
+                }
+            }
+            item(key = "search") {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.ExtraSmall, bottom = Spacing.Medium)
+                        .testTag("chat-history-search"),
+                    label = { Text(stringResource(R.string.chat_history_search)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                    shape = MaterialTheme.shapes.medium,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        focus.clearFocus()
+                        keyboard?.hide()
+                    }),
+                )
+            }
+            if (uiState.historyError) item(key = "error") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
+                    Text(
+                        stringResource(R.string.chat_history_error), Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_history_retry)) }
+                }
+            }
+            when {
+                uiState.historyLoading && groups.isEmpty() -> item(key = "loading") {
+                    Box(Modifier.fillMaxWidth().padding(Spacing.Large), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                !uiState.historyError && groups.isEmpty() -> item(key = "empty") {
+                    Text(
+                        stringResource(if (query.isBlank()) R.string.chat_history_empty else R.string.chat_history_no_matches),
+                        Modifier.padding(vertical = Spacing.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            for (group in HistoryGroup.entries) {
+                val sessions = groups[group] ?: continue
+                item(key = group.name, contentType = "history-group") {
+                    Text(
+                        stringResource(group.label),
+                        Modifier.padding(start = Spacing.Medium, top = Spacing.Medium, bottom = Spacing.ExtraSmall).semantics { heading() },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(sessions, key = { it.id }, contentType = { "history-session" }) { session ->
+                    ChatHistoryRow(
+                        session = session,
+                        selected = session.id == uiState.conversationId,
+                        enabled = !closing && !uiState.historyLoading,
+                        onSelect = {
+                            beginClosing(null)
+                            onSelect(session.id)
+                        },
+                        onRename = { editTarget = session },
+                        onPin = { onPin(session.id, !session.pinned) },
+                        onDelete = { deleteTarget = session },
+                    )
+                }
+            }
+        }
+    }
+    if (LocalInspectionMode.current) {
+        AtlasSheetPreviewFrame(Modifier.fillMaxHeight(0.8f), content = content)
+        return
     }
     Dialog(
         onDismissRequest = { beginClosing(null) },
@@ -225,112 +345,7 @@ internal fun ChatHistorySheet(
                             }
                             .windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
                     ) {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize().testTag("chat-history-list"),
-                            contentPadding = PaddingValues(start = Spacing.SheetGutter, end = Spacing.SheetGutter, bottom = Spacing.Medium),
-                        ) {
-                            item(key = "handle") {
-                                val isExpanded = sheet.currentValue == SheetValue.Expanded
-                                val label = if (isExpanded) dismiss else stringResource(R.string.chat_history_expand)
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget)
-                                        .clickable(enabled = !closing, role = Role.Button) {
-                                            if (isExpanded) beginClosing(null)
-                                            else scope.launch { sheet.expand() }
-                                        }
-                                        .semantics { contentDescription = label }
-                                        .testTag("chat-history-handle"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    BottomSheetDefaults.DragHandle()
-                                }
-                            }
-                            item(key = "title") {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
-                                ) {
-                                    Text(
-                                        title,
-                                        Modifier.weight(1f).semantics { heading() },
-                                        style = MaterialTheme.typography.titleLarge,
-                                    )
-                                    IconButton(
-                                        onClick = { beginClosing(onOpenConfig) },
-                                        enabled = !closing && !uiState.isGenerating && !uiState.configLoading && !uiState.configSaving,
-                                        modifier = Modifier.testTag("chat-config"),
-                                    ) {
-                                        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.chat_config_title))
-                                    }
-                                }
-                            }
-                            item(key = "search") {
-                                OutlinedTextField(
-                                    value = query,
-                                    onValueChange = { query = it },
-                                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.ExtraSmall, bottom = Spacing.Medium)
-                                        .testTag("chat-history-search"),
-                                    label = { Text(stringResource(R.string.chat_history_search)) },
-                                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-                                    shape = MaterialTheme.shapes.medium,
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                    keyboardActions = KeyboardActions(onSearch = {
-                                        focus.clearFocus()
-                                        keyboard?.hide()
-                                    }),
-                                )
-                            }
-                            if (uiState.historyError) item(key = "error") {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
-                                    Text(
-                                        stringResource(R.string.chat_history_error), Modifier.weight(1f),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                    TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_history_retry)) }
-                                }
-                            }
-                            when {
-                                uiState.historyLoading && groups.isEmpty() -> item(key = "loading") {
-                                    Box(Modifier.fillMaxWidth().padding(Spacing.Large), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator()
-                                    }
-                                }
-                                !uiState.historyError && groups.isEmpty() -> item(key = "empty") {
-                                    Text(
-                                        stringResource(if (query.isBlank()) R.string.chat_history_empty else R.string.chat_history_no_matches),
-                                        Modifier.padding(vertical = Spacing.Medium),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            for (group in HistoryGroup.entries) {
-                                val sessions = groups[group] ?: continue
-                                item(key = group.name, contentType = "history-group") {
-                                    Text(
-                                        stringResource(group.label),
-                                        Modifier.padding(start = Spacing.Medium, top = Spacing.Medium, bottom = Spacing.ExtraSmall).semantics { heading() },
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                items(sessions, key = { it.id }, contentType = { "history-session" }) { session ->
-                                    ChatHistoryRow(
-                                        session = session,
-                                        selected = session.id == uiState.conversationId,
-                                        enabled = !closing && !uiState.historyLoading,
-                                        onSelect = {
-                                            beginClosing(null)
-                                            onSelect(session.id)
-                                        },
-                                        onRename = { editTarget = session },
-                                        onPin = { onPin(session.id, !session.pinned) },
-                                        onDelete = { deleteTarget = session },
-                                    )
-                                }
-                            }
-                        }
+                        content()
                     }
                 },
             ) {
@@ -383,6 +398,21 @@ internal fun ChatHistorySheet(
             },
         )
     }
+}
+
+@AtlasScreenPreview
+@Composable
+private fun ChatHistorySheetPreview() = AtlasPreviewTheme {
+    ChatHistorySheet(
+        uiState = ChatPreviewData.history,
+        onDismiss = {},
+        onSelect = {},
+        onRename = { _, _ -> },
+        onPin = { _, _ -> },
+        onDelete = {},
+        onRetry = {},
+        onOpenConfig = {},
+    )
 }
 
 @Composable

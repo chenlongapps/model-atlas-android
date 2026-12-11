@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListError
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListMessage
+import io.github.chenlongapps.modelatlas.ui.preview.BenchmarkPreviewData
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -22,7 +23,7 @@ import org.junit.Test
 
 class BenchmarkRefreshTest {
     @get:Rule val compose = createComposeRule()
-    private val ready = BenchmarkUiState(isLoading = false, boards = listOf(benchmarkPreviewBoard()))
+    private val ready = BenchmarkUiState(isLoading = false, boards = listOf(BenchmarkPreviewData.board))
 
     @Test fun pullRefreshWorksForContentEmptyAndReadErrorWithoutReplacingContentWithLoading() {
         val state = mutableStateOf(ready)
@@ -114,7 +115,7 @@ class BenchmarkRefreshTest {
     }
 
     @Test fun refreshAndFeedbackDoNotResetReadingPositionOrLeaderboardNavigation() {
-        val boards = List(12) { benchmarkPreviewBoard().copy(id = "board-$it", name = "评测 $it") }
+        val boards = List(12) { BenchmarkPreviewData.board.copy(id = "board-$it", name = "评测 $it") }
         val initial = ready.copy(boards = boards)
         val state = mutableStateOf(initial)
         var opened: String? = null
