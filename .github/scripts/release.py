@@ -1,6 +1,7 @@
 """Run from the repository root. Only the build command needs signing secrets."""
 import base64
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -89,6 +90,19 @@ def verify(apk, name, code, fingerprint):
                     and not re.search(rb"modelatlas/ui/debug/(?!DebugFeature(\$\$ExternalSyntheticLambda\d+)?;)", data),
                     "Debug or test markers found in APK")
 
+    return apk_metadata(badging)
+
+
+def apk_metadata(badging):
+    package, code, name = re.search(
+        r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging
+    ).groups()
+    minimum = re.search(r"^(?:minSdkVersion|sdkVersion):'(\d+)'", badging, re.M)
+    native = re.search(r"^native-code: (.+)$", badging, re.M)
+    require(minimum and "maxSdkVersion:" not in badging, "Unsupported APK SDK constraints")
+    return dict(packageName=package, versionCode=int(code), versionName=name,
+                minSdk=int(minimum[1]), abis=re.findall(r"'([^']+)'", native[1]) if native else [])
+
 
 def main():
     tag = os.environ["GITHUB_REF_NAME"]
@@ -98,12 +112,14 @@ def main():
     require(sys.argv[1:] == ["build"], "Expected check or build")
     with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as directory:
         fingerprint = sign(directory)
-    verify(APK, name, code, fingerprint)
+    metadata = verify(APK, name, code, fingerprint)
     output = Path("dist")
     output.mkdir()
     target = output / f"ModelAtlas-{tag}.apk"
     shutil.copyfile(APK, target)
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    metadata.update(size=target.stat().st_size, sha256=digest, apk=target.name)
+    (output / "update.json").write_text(json.dumps(metadata, sort_keys=True) + "\n")
     (output / "SHA256SUMS.txt").write_text(f"{digest}  {target.name}\n")
 
 

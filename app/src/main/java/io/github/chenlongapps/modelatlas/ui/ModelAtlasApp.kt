@@ -85,6 +85,8 @@ import io.github.chenlongapps.modelatlas.ui.navigation.rememberTouchExplorationE
 import io.github.chenlongapps.modelatlas.ui.settings.DataSourceRoute
 import io.github.chenlongapps.modelatlas.ui.settings.DataSourceScreen
 import io.github.chenlongapps.modelatlas.ui.settings.SettingsScreen
+import io.github.chenlongapps.modelatlas.ui.update.UpdateHost
+import io.github.chenlongapps.modelatlas.ui.update.LocalUpdate
 import io.github.chenlongapps.modelatlas.ui.settings.LanguageScreen
 import io.github.chenlongapps.modelatlas.ui.settings.rememberAppLanguagePreference
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceScreen
@@ -171,54 +173,56 @@ fun ModelAtlasApp(
             }
         }
     }
-    ModelAtlasScaffold(
-        modifier = modifier.drawWithContent {
-            drawContent()
-            if (!firstDraw.value) firstDraw.value = true
-        },
-        navigationAutoHideEnabled = navigationAutoHideEnabled,
-        onNavigationAutoHideChange = onNavigationAutoHideChange,
-        settingsEditable = settingsEditable,
-        settingsReadError = settingsReadError,
-        onRetrySettings = onRetrySettings,
-        appearanceContent = appearanceContent,
-        dataSourceContent = { onBack -> DataSourceRoute(modelListViewModel, onBack) },
-        chatUiState = chatState,
-        onChatInput = chatViewModel::setInput,
-        onChatSend = chatViewModel::send,
-        onChatStop = chatViewModel::stop,
-        chatContent = { padding, visible, onBack, onOpenModel ->
-            ChatRoute(bottomOverlayPadding = padding, isVisible = visible, onBack = onBack,
-                onOpenModel = onOpenModel, viewModel = chatViewModel)
-        },
-        assistantDetailContent = { id, onBack ->
-            ModelDetailRoute(id, onBack,
-                viewModel = hiltViewModel(key = "assistant-model-detail"),
-                favoriteViewModel = hiltViewModel(key = "assistant-model-favorite"),
+    UpdateHost(firstDraw) {
+        ModelAtlasScaffold(
+            modifier = modifier.drawWithContent {
+                drawContent()
+                if (!firstDraw.value) firstDraw.value = true
+            },
+            navigationAutoHideEnabled = navigationAutoHideEnabled,
+            onNavigationAutoHideChange = onNavigationAutoHideChange,
+            settingsEditable = settingsEditable,
+            settingsReadError = settingsReadError,
+            onRetrySettings = onRetrySettings,
+            appearanceContent = appearanceContent,
+            dataSourceContent = { onBack -> DataSourceRoute(modelListViewModel, onBack) },
+            chatUiState = chatState,
+            onChatInput = chatViewModel::setInput,
+            onChatSend = chatViewModel::send,
+            onChatStop = chatViewModel::stop,
+            chatContent = { padding, visible, onBack, onOpenModel ->
+                ChatRoute(bottomOverlayPadding = padding, isVisible = visible, onBack = onBack,
+                    onOpenModel = onOpenModel, viewModel = chatViewModel)
+            },
+            assistantDetailContent = { id, onBack ->
+                ModelDetailRoute(id, onBack,
+                    viewModel = hiltViewModel(key = "assistant-model-detail"),
+                    favoriteViewModel = hiltViewModel(key = "assistant-model-favorite"),
+                )
+            },
+            onChatClosed = chatViewModel::leaveAssistant,
+            debugContent = { isVisible, onBack, onOpenDatabase, onOpenComponents ->
+                DebugFeature.Content(isVisible, onBack, onOpenDatabase, onOpenComponents)
+            },
+            databaseContent = { onClose -> DebugFeature.DatabaseContent(onClose) },
+            componentsContent = { onClose -> DebugFeature.ComponentsContent(onClose) },
+            compareContent = { bottomPadding, isVisible ->
+                ModelCompareRoute(bottomPadding, isVisible, pageViewModels[ModelCompareViewModel::class],
+                    canReadCatalog = canReadCatalog.value)
+            },
+            benchmarkContent = { bottomPadding, isVisible, onOpen ->
+                BenchmarkRoute(bottomPadding, isVisible, onOpen, pageViewModels[BenchmarkViewModel::class],
+                    canReadCatalog = canReadCatalog.value)
+            },
+            leaderboardContent = { id, onBack -> BenchmarkLeaderboardRoute(id, onBack, pageViewModels[BenchmarkViewModel::class]) },
+        ) { bottomOverlayPadding, listState, onModelClick ->
+            ModelListRoute(
+                bottomOverlayPadding = bottomOverlayPadding,
+                viewModel = modelListViewModel,
+                listState = listState,
+                onModelClick = onModelClick,
             )
-        },
-        onChatClosed = chatViewModel::leaveAssistant,
-        debugContent = { isVisible, onBack, onOpenDatabase, onOpenComponents ->
-            DebugFeature.Content(isVisible, onBack, onOpenDatabase, onOpenComponents)
-        },
-        databaseContent = { onClose -> DebugFeature.DatabaseContent(onClose) },
-        componentsContent = { onClose -> DebugFeature.ComponentsContent(onClose) },
-        compareContent = { bottomPadding, isVisible ->
-            ModelCompareRoute(bottomPadding, isVisible, pageViewModels[ModelCompareViewModel::class],
-                canReadCatalog = canReadCatalog.value)
-        },
-        benchmarkContent = { bottomPadding, isVisible, onOpen ->
-            BenchmarkRoute(bottomPadding, isVisible, onOpen, pageViewModels[BenchmarkViewModel::class],
-                canReadCatalog = canReadCatalog.value)
-        },
-        leaderboardContent = { id, onBack -> BenchmarkLeaderboardRoute(id, onBack, pageViewModels[BenchmarkViewModel::class]) },
-    ) { bottomOverlayPadding, listState, onModelClick ->
-        ModelListRoute(
-            bottomOverlayPadding = bottomOverlayPadding,
-            viewModel = modelListViewModel,
-            listState = listState,
-            onModelClick = onModelClick,
-        )
+        }
     }
 }
 
@@ -586,6 +590,8 @@ private fun MainAtlasScaffold(
                                 }
                             }
                             GlassNavigationItem.Settings -> SettingsScreen(
+                                update = LocalUpdate.current?.state?.value,
+                                onShowUpdate = LocalUpdate.current?.open ?: {},
                                 bottomOverlayPadding = bottomOverlayPadding,
                                 onShowDataSource = { showDataSource = true },
                                 onShowAppearance = { showAppearance = true },

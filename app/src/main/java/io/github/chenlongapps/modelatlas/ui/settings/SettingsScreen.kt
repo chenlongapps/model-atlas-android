@@ -1,5 +1,8 @@
 package io.github.chenlongapps.modelatlas.ui.settings
 
+import io.github.chenlongapps.modelatlas.ui.update.label
+import io.github.chenlongapps.modelatlas.ui.update.updateBadge
+import io.github.chenlongapps.modelatlas.update.AppUpdateState
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +64,8 @@ internal fun SettingsScreen(
     canEdit: Boolean = true,
     hasReadError: Boolean = false,
     onRetry: () -> Unit = {},
+    update: AppUpdateState? = null,
+    onShowUpdate: () -> Unit = {},
     debugEntry: SettingsActionEntry? = null,
     onShowDebug: () -> Unit = {},
 ) {
@@ -141,6 +146,15 @@ internal fun SettingsScreen(
             item {
                 SettingsActionRow(R.string.data_source_action, R.drawable.ic_info, onShowDataSource)
             }
+            if (update != null) item {
+                SettingsActionRow(
+                    R.string.update_title, R.drawable.ic_catalog_sync, onShowUpdate,
+                    modifier = Modifier.testTag("settings-update"),
+                    summary = update.stage.label,
+                    version = update.current,
+                    badge = update.badge,
+                )
+            }
             if (debugEntry != null) item {
                 SettingsActionRow(
                     debugEntry.label, debugEntry.icon, onShowDebug,
@@ -158,6 +172,8 @@ private fun SettingsActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     @StringRes summary: Int? = null,
+    version: String = "",
+    badge: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
@@ -170,8 +186,13 @@ private fun SettingsActionRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(icon), contentDescription = null)
-            Text(stringResource(label), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.updateBadge(badge))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+                if (version.isNotBlank()) {
+                    Text(version, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (summary != null) {
                 Text(
                     stringResource(summary),

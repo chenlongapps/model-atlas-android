@@ -19,6 +19,12 @@ DTO、本地 Entity／JSON 和应用模型独立。Repository 不触发导航；
 
 [`StartupMotion`](../app/src/main/java/io/github/chenlongapps/modelatlas/ui/startup/StartupMotion.kt) 集中定义时间、曲线和位移。目录按交接时可见的卡片槽位交错入场，首读尚未产生条目时预留首屏槽位，骨架换成模型时接续同一进度。底栏在包含留白的外层整体浮入，内部采样、透镜和手势沿用原实现。动画不参与目录加载或预读调度。
 
+## 应用更新
+
+Release 的 `UpdateHost` 在首帧后延迟启动，不参与开屏和目录加载条件。Debug 同名入口透传内容，未声明安装权限和文件提供程序。Activity 的 ViewModel 引用进程单例 `AppUpdateManager`，由 StateFlow 发布检查、下载、校验与待安装状态。自动检查按尝试时间间隔 24 小时，失败静默保留缓存。手动操作复用在途任务。检查时间、发现的版本和稍后提醒时间按独立键写入现有偏好 DataStore。
+
+`AppUpdateRepository` 通过 `UpdateProvider` 访问 [GitHub 发布清单](release.md#应用内更新)。下载只写私有缓存，校验摘要、包名、签名集合、版本、SDK、ABI 和必需特性后移入只读分享子目录。进程结束会中断下载，下次启动清理临时与过期文件，并重新校验保留的完整包。用户点击安装后检查来源授权，授权返回后重新查询。只给系统安装器临时授予对应 URI 读取权。
+
 ## 屏幕方向与窗口模式
 
 `MainActivity` 在创建、配置变化和多窗口模式切换时重新判断方向。全屏时，`smallestScreenWidthDp` 小于 600 dp 的手机与折叠屏外屏固定竖屏，达到 600 dp 的屏幕沿用系统旋转行为。分屏和自由窗口的方向由系统管理。折叠、展开和旋转沿用系统的配置重建流程，页面按可用窗口空间布局。

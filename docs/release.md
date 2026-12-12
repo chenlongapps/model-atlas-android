@@ -37,8 +37,8 @@
    git push origin refs/tags/v0.1.0
    ```
 
-3. 在 Actions → Android Release 查看结果。构建作业仅有读取权限，核对 APK 签名与指定别名证书、安装身份、版本、Startup authority 和可调试状态，并检查资源、R8 映射、DEX 与 Debug 预填标记。仅传递签名 APK 和校验文件，Actions 中间产物保留一天。
-4. 仅 `publish` 作业有 `contents: write`。它生成说明、创建或续传草稿，复查远端 Tag 和两份附件的 SHA-256，通过后自动公开正式版。已有草稿的说明会保留。
+3. 在 Actions → Android Release 查看结果。构建作业仅有读取权限，核对 APK 签名与指定别名证书、安装身份、版本、Startup authority 和可调试状态，并检查资源、R8 映射、DEX 与 Debug 预填标记。仅传递签名 APK、校验文件和更新清单，Actions 中间产物保留一天。
+4. 仅 `publish` 作业有 `contents: write`。它生成说明、创建或续传草稿，复查远端 Tag 和三份附件的 SHA-256，通过后自动公开正式版。已有草稿的说明会保留。
 5. 只读的 `pgyer` 作业下载已公开的 `ModelAtlas-vX.Y.Z.apk` 和 `SHA256SUMS.txt`，对照校验文件和 GitHub 附件摘要。它通过[应用列表](https://www.pgyer.com/doc/view/api_app)和[版本历史](https://www.pgyer.com/doc/view/api_version)检查 Android 包名与 versionName，已有同版时跳过。否则用[官方 Action](https://github.com/PGYER/pgyer-upload-app-action/tree/0a4203d98890749163ae0fb710f4378dbbfd6334)原样上传 APK，将该 Release 正文作为更新日志，沿用蒲公英安装设置。
 6. 在 Job Summary 查看版本、状态、版本下载页和源 APK 摘要。从该页下载对应版本，按 [README](../README.zh-CN.md#安装) 对照 GitHub 的 SHA-256，用 `apksigner verify --print-certs` 核对离线保存的证书指纹。Action 未提供独立的下载文件 SHA-256，需实测下载确认。安装并检查启动、核心功能及调试入口隔离。
 
@@ -55,3 +55,11 @@
 同一 Tag 串行处理。在 Actions 原运行中选择 **Re-run failed jobs**。若仅 GitHub 发布作业失败，可复用未过期的原签名产物。产物过期时选择 **Re-run all jobs**。重建的 APK 字节可能不同。
 
 同 Tag 唯一草稿已有的同名附件必须已上传完成且摘要一致。相同文件跳过，只补传缺失文件，保留手改说明。摘要缺失、冲突、多个匹配版本或已公开时均停止。检查失败原因和草稿内容后，若确需替换，先备份草稿说明，人工移除冲突的草稿附件并核对配套校验文件，再重试。不要移动 Tag 或删除已公开版本。
+
+## 应用内更新
+
+自包含更新清单的版本起，验包脚本对签名 APK 执行 `aapt2 dump badging`，从结果读取包名、versionCode、versionName、minSdk 与 ABI。和实际文件名、字节数、SHA-256 一起写入 `update.json`。GitHub 草稿必须同时包含它、`ModelAtlas-vX.Y.Z.apk`、`SHA256SUMS.txt`，三者各自通过附件摘要检查后才能公开。更新日志和发布时间取自 GitHub 正式版正文和 `published_at`，发布前检查正文是否适合在应用中直接阅读。
+
+正式版匿名请求本仓库 `releases/latest`，只接受正式 Tag 与同一版本的已上传附件。清单和 GitHub APK 摘要、大小、下载地址必须相符。缺清单的历史版本无法用于客户端检查。版本比较只用 versionCode。当前支持单个通用 APK，限制为 512 MiB 以内。分包、变更签名证书或改变 GitHub 下载域名时需要先审查更新路径。
+
+发布前用两个不同 versionCode、同一正式证书的受控构建验证授权拒绝、授权后续装、系统安装器取消和覆盖安装。确认收藏、设置和本地会话保留。不要卸载旧版。蒲公英仍独立分发。

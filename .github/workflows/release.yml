@@ -88,6 +88,7 @@ jobs:
           path: |
             dist/ModelAtlas-*.apk
             dist/SHA256SUMS.txt
+            dist/update.json
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
@@ -128,7 +129,7 @@ jobs:
           matches=$(jq -c --arg tag "$tag" '[.[][] | select(.tag_name == $tag)]' <<< "$releases")
           if [[ $matches == '[]' ]]; then
             gh release create "$tag" --verify-tag --draft --generate-notes \
-              --title "ModelAtlas $tag" "$apk" SHA256SUMS.txt
+              --title "ModelAtlas $tag" "$apk" SHA256SUMS.txt update.json
             exit 0
           fi
           jq -e 'length == 1 and .[0].draft == true and .[0].prerelease == false' <<< "$matches" >/dev/null || {
@@ -136,7 +137,7 @@ jobs:
             exit 1
           }
           missing=()
-          for file in "$apk" SHA256SUMS.txt; do
+          for file in "$apk" SHA256SUMS.txt update.json; do
             asset=$(jq -c --arg f "$file" '.[0].assets[] | select(.name == $f)' <<< "$matches")
             if [[ -z $asset ]]; then
               missing+=("$file")
@@ -168,7 +169,7 @@ jobs:
             jq -ce --arg tag "$RELEASE_TAG" '
               [.[][] | select(.tag_name == $tag)] | select(length == 1) |
               .[0] | select(.draft and .prerelease == false)')
-          for file in "$apk" SHA256SUMS.txt; do
+          for file in "$apk" SHA256SUMS.txt update.json; do
             hash=$(sha256sum "$file")
             jq -e --arg name "$file" --arg digest "sha256:${hash%% *}" '
               [.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest)]

@@ -1,5 +1,7 @@
 package io.github.chenlongapps.modelatlas.ui.navigation
 
+import io.github.chenlongapps.modelatlas.ui.update.LocalUpdate
+import io.github.chenlongapps.modelatlas.ui.update.updateBadge
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -300,7 +302,7 @@ private fun NavigationTabs(
                     tint = iconTint(index),
                     filledTint = filledIconTint(index),
                     fill = { motion.fill(index) },
-                    modifier = iconModifier,
+                    modifier = iconModifier.updateBadge(item == GlassNavigationItem.Settings && LocalUpdate.current?.badge?.value == true),
                 )
             }
         }
