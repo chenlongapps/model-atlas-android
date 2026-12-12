@@ -31,18 +31,27 @@ def query(endpoint, **params):
 
 def find_version(key, version):
     page = 1
+    seen = set()
     while True:
         history = query("builds", appKey=key, page=page)
         pages = int(history["pageCount"])
-        require(int(history["currentPage"]) == page <= pages and history["list"],
+        require(page_number(history, page) == page <= pages and history["list"],
                 "Incomplete PGYER version history")
         for build in history["list"]:
+            require(build["buildKey"] and build["buildKey"] not in seen,
+                    "Missing or repeated PGYER build key")
+            seen.add(build["buildKey"])
             if build["buildVersion"] == version:
-                require(build["buildKey"], "Missing PGYER build key")
                 return build["buildKey"]
         if page == pages:
             return None
         page += 1
+
+
+def page_number(data, requested):
+    # Some responses include pageCount but omit the current page. Both loops
+    # also reject repeated keys so a repeated page cannot hide an older build.
+    return int(data.get("currentPage", data.get("page", requested)))
 
 
 def app_page(data, page):
@@ -51,10 +60,10 @@ def app_page(data, page):
         return data, not data
     if isinstance(data, dict) and isinstance(data.get("list"), list):
         apps = data["list"]
-        if "currentPage" in data or "pageCount" in data:
-            current = int(data["currentPage"])
+        require(page_number(data, page) == page, "Unexpected PGYER app page")
+        if "pageCount" in data:
             pages = int(data["pageCount"])
-            require(current == page and (page <= pages if apps else page == 1 and pages in (0, 1)),
+            require(page <= pages if apps else page == 1 and pages in (0, 1),
                     "Incomplete PGYER app pagination")
             return apps, page >= pages
         return apps, not apps
