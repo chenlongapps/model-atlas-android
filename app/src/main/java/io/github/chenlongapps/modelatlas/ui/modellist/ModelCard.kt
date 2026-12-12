@@ -1,5 +1,12 @@
 package io.github.chenlongapps.modelatlas.ui.modellist
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.key
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -48,6 +55,8 @@ internal fun ModelCard(
     showCatalogExtras: Boolean = true,
     reveal: CatalogCardReveal? = null,
     update: CatalogUpdate? = null,
+    animateFavorite: Boolean = false,
+    contentModifier: Modifier = Modifier,
 ) {
     CatalogCardSurface(
         modifier = modifier.fillMaxWidth().then(modelCardContainerModifier(model.id)).testTag("model:${model.id}").then(
@@ -59,7 +68,7 @@ internal fun ModelCard(
         ),
     ) {
         val content = @Composable {
-            ModelCardContent(model, isFavorite, showCatalogExtras, reveal, update)
+            ModelCardContent(model, isFavorite, showCatalogExtras, reveal, update, animateFavorite, contentModifier)
         }
         if (reveal == null) content() else reveal.Content(content)
     }
@@ -81,11 +90,13 @@ private fun ModelCardContent(
     showCatalogExtras: Boolean,
     reveal: CatalogCardReveal?,
     update: CatalogUpdate?,
+    animateFavorite: Boolean,
+    contentModifier: Modifier,
 ) {
     val old = update?.previous(model.id) ?: model
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier.padding(Layout.CatalogCardPadding),
+        modifier = contentModifier.padding(Layout.CatalogCardPadding),
         verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap),
     ) {
         Row(
@@ -93,42 +104,31 @@ private fun ModelCardContent(
             horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
             verticalAlignment = Alignment.Top,
         ) {
-            update.CrossfadeField(
-                old.name != model.name || old.openWeights != model.openWeights ||
-                    (model.openWeights == true && old.license != model.license &&
-                        shortLicenseLabel(old.license) != shortLicenseLabel(model.license)),
-                Modifier.weight(1f),
-            ) { previous ->
-                val identity = if (previous) old else model
-                ModelIdentity(identity.name, identity.lab, identity.openWeights, identity.license,
-                    modelId = model.id, sharedElementsEnabled = !previous, showClosedWeights = false)
-            }
-            if (isFavorite) {
+            ModelIdentity(model.name, model.lab, model.openWeights, model.license,
+                modifier = Modifier.weight(1f), modelId = model.id, showClosedWeights = false,
+                update = update)
+            val marker = @Composable {
                 Icon(painterResource(R.drawable.ic_favorite_filled), contentDescription = stringResource(R.string.favorite_saved),
                     modifier = Modifier.size(Dimensions.SmallIcon).testTag("model-favorite:${model.id}"), tint = colors.primary)
             }
+            if (animateFavorite) {
+                AnimatedVisibility(
+                    visible = isFavorite,
+                    enter = fadeIn(tween(CatalogMotion.FadeIn)) + scaleIn(CatalogMotion.favorite, initialScale = .85f),
+                    exit = fadeOut(tween(CatalogMotion.Fast)) + scaleOut(tween(CatalogMotion.Fast), targetScale = .9f),
+                ) { marker() }
+            } else if (isFavorite) marker()
         }
         val details = @Composable {
-            update.CrossfadeField(
-                old.releaseDate != model.releaseDate || old.contextLimitTokens != model.contextLimitTokens ||
-                    old.outputLimitTokens != model.outputLimitTokens,
-            ) { previous ->
-                val metrics = if (previous) old else model
-                ModelCoreMetrics(metrics.releaseDate, metrics.contextLimitTokens, metrics.outputLimitTokens,
-                    showReleaseDate = showCatalogExtras)
-            }
-            update.CrossfadeField(old.inputModalities != model.inputModalities || old.outputModalities != model.outputModalities) { previous ->
-                val modalities = if (previous) old else model
-                ModelModalities(modalities.inputModalities, modalities.outputModalities)
-            }
+            ModelCoreMetrics(model.releaseDate, model.contextLimitTokens, model.outputLimitTokens,
+                showReleaseDate = showCatalogExtras, previous = old, update = update)
+            ModelModalities(model.inputModalities, model.outputModalities, previous = old, update = update)
             if (showCatalogExtras) {
                 HorizontalDivider(
                     modifier = Modifier.testTag("model-price-divider"),
                     color = colors.outlineVariant.copy(alpha = 0.5f),
                 )
-                update.CrossfadeField(!old.price.sameDisplayedPrices(model.price)) { previous ->
-                    PriceSection(if (previous) old.price else model.price)
-                }
+                PriceSection(model.price, old.price, update)
             }
         }
         if (reveal == null) details() else Column(
@@ -147,9 +147,7 @@ internal fun ModelPriceSummary?.sameDisplayedPrices(other: ModelPriceSummary?): 
 
 private data class PriceMetric(@StringRes val label: Int, val amount: Double?, val tag: String)
 
-@Composable
-private fun PriceSection(price: ModelPriceSummary?) {
-    val metrics = if (price == null) emptyList() else listOfNotNull(
+private fun priceMetrics(price: ModelPriceSummary?) = if (price == null) emptyList() else listOfNotNull(
         PriceMetric(R.string.model_list_input_label, price.input, "price-input"),
         PriceMetric(R.string.model_list_output_label, price.output, "price-output"),
         price.cacheRead?.let { PriceMetric(R.string.model_list_price_cache_read_label, it, "price-cache-read") },
@@ -158,6 +156,12 @@ private fun PriceSection(price: ModelPriceSummary?) {
         price.inputAudio?.let { PriceMetric(R.string.model_list_price_input_audio, it, "price-input-audio") },
         price.outputAudio?.let { PriceMetric(R.string.model_list_price_output_audio, it, "price-output-audio") },
     )
+
+@Composable
+private fun PriceSection(price: ModelPriceSummary?, previous: ModelPriceSummary?, update: CatalogUpdate?) {
+    val metrics = priceMetrics(price)
+    val prior = if (update != null && !previous.sameDisplayedPrices(price))
+        priceMetrics(previous).associateBy { it.tag } else null
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     if (metrics.none { it.amount != null }) {
@@ -176,22 +180,27 @@ private fun PriceSection(price: ModelPriceSummary?) {
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         metrics.forEach { metric ->
-            FlowRow(
-                modifier = Modifier.testTag(metric.tag),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.TextGap),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(metric.label), style = typography.bodySmall, color = colors.onSurfaceVariant)
-                val amount = metric.amount
-                if (amount == null) {
-                    Text(stringResource(R.string.no_data), style = typography.bodySmall, color = colors.onSurfaceVariant)
-                } else {
-                    Text(
-                        text = formatUsdPerMillionTokens(amount, minimumFractionDigits = 0),
-                        style = typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.primary,
-                    )
+            key(metric.tag) {
+                FlowRow(
+                    modifier = Modifier.testTag(metric.tag),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.TextGap),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(metric.label), style = typography.bodySmall, color = colors.onSurfaceVariant)
+                    val old = prior?.get(metric.tag)
+                    update.CrossfadeField(prior != null && old?.amount != metric.amount) { previousValue ->
+                        val amount = if (previousValue) old?.amount else metric.amount
+                        if (amount == null) {
+                            Text(stringResource(R.string.no_data), style = typography.bodySmall, color = colors.onSurfaceVariant)
+                        } else {
+                            Text(
+                                text = formatUsdPerMillionTokens(amount, minimumFractionDigits = 0),
+                                style = typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.primary,
+                            )
+                        }
+                    }
                 }
             }
         }

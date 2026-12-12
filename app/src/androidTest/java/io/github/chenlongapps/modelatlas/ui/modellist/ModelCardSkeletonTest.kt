@@ -402,6 +402,24 @@ class ModelCardSkeletonReducedMotionTest {
         override val scaleFactor = 0f
     })
 
+    @Test fun disabledAnimationsShowFinalUpdatedFieldsWithoutAnEntrance() {
+        val original = ModelSummary("lab/a", "Before", contextLimitTokens = 32000)
+        val rows = mutableStateOf(listOf(original))
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelListScreen(ModelListUiState(rows.value, isLoading = false))
+            }
+        }
+        compose.onNodeWithText("Before").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { rows.value = listOf(original.copy(name = "After", contextLimitTokens = 64000)) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithText("After").assertIsDisplayed()
+        val first = compose.onNodeWithTag("model:lab/a").captureToImage()
+        compose.mainClock.advanceTimeBy(400)
+        assertEquals(0, changedPixels(first, compose.onNodeWithTag("model:lab/a").captureToImage()))
+    }
+
     @Test fun disabledAnimationsKeepSyncIconStatic() {
         compose.mainClock.autoAdvance = false
         compose.setContent {

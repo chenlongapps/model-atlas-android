@@ -13,6 +13,44 @@ class CatalogEntriesTest {
     private fun favorite(model: ModelSummary) = FavoriteModel(FavoriteIdentity(model.id, model.name, model.lab), 1, model)
     private val missing = FavoriteModel(FavoriteIdentity("old/gone", "Historical", "old"), 2, null)
 
+    private fun frame(models: List<ModelSummary>, saved: List<FavoriteModel> = emptyList(),
+        query: ModelListQuery = ModelListQuery()) = CatalogFrame(CatalogFavoriteSnapshot(models),
+        saved.mapTo(hashSetOf()) { it.identity.id }, query, catalogEntries(models, saved, query))
+
+    @Test fun initialAndEqualSnapshotsDoNotImplyInsertions() {
+        val rows = frame(listOf(a, b))
+        assertEquals(setOf(CatalogEvent.InitialLoad), CatalogDiff(null, rows).events(a.id))
+        assertEquals(setOf(CatalogEvent.NoChange), CatalogDiff(rows, frame(listOf(a, b))).events(b.id))
+    }
+
+    @Test fun searchAndFiltersDoNotRemoveOrAddModels() {
+        val all = frame(listOf(a, b))
+        val subset = frame(listOf(a, b), query = ModelListQuery(search = "Alpha", labs = setOf("lab")))
+        val expected = setOf(CatalogEvent.QueryChanged, CatalogEvent.FilterChanged)
+        assertEquals(expected, CatalogDiff(all, subset).events(b.id))
+        assertEquals(expected, CatalogDiff(subset, all).events(b.id))
+    }
+
+    @Test fun savedIdentitySurvivesDelistingAndRelisting() {
+        val live = frame(listOf(b), listOf(favorite(b)))
+        val historical = frame(emptyList(), listOf(favorite(b).copy(model = null)))
+        assertEquals(setOf(CatalogEvent.ModelRemoved, CatalogEvent.AvailabilityChanged),
+            CatalogDiff(live, historical).events(b.id))
+        assertEquals(setOf(CatalogEvent.ModelAdded, CatalogEvent.AvailabilityChanged),
+            CatalogDiff(historical, live).events(b.id))
+    }
+
+    @Test fun simultaneousChangesKeepTheirIndependentCauses() {
+        val before = frame(listOf(a, b, c))
+        val after = frame(listOf(a, b.copy(name = "New")), listOf(favorite(b)))
+        assertEquals(setOf(CatalogEvent.FavoriteAdded, CatalogEvent.ModelMoved, CatalogEvent.ModelUpdated),
+            CatalogDiff(before, after).events(b.id))
+        assertEquals(setOf(CatalogEvent.FavoriteRemoved, CatalogEvent.ModelMoved, CatalogEvent.ModelUpdated),
+            CatalogDiff(after, before).events(b.id))
+        assertEquals(setOf(CatalogEvent.ModelRemoved), CatalogDiff(before, after).events(c.id))
+        assertEquals(setOf(CatalogEvent.ModelAdded), CatalogDiff(after, before).events(c.id))
+    }
+
     @Test fun favoritesStableFirstAndUnavailableRemainsAccessible() {
         assertEquals(listOf("lab/b", "lab/c", "old/gone", "lab/a"),
             catalogEntries(listOf(a, b, c), listOf(favorite(c), missing, favorite(b)), ModelListQuery()).map { it.id })

@@ -18,10 +18,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.util.lerp
 import io.github.chenlongapps.modelatlas.ui.startup.StartupTransition
 
-private const val SkeletonFade = 120
-private const val IdentityFade = 160
-private const val DetailsFade = 180
-private const val ResizeDuration = 200
+private const val SkeletonFade = CatalogMotion.Fast
+private const val IdentityFade = CatalogMotion.FadeIn
+private const val DetailsFade = CatalogMotion.FadeOut
+private const val ResizeDuration = CatalogMotion.Standard
 
 /** 只在加载结束时取上一次布局快照，不订阅后续滚动。保留模型 ID 作为列表锚点。 */
 @Composable

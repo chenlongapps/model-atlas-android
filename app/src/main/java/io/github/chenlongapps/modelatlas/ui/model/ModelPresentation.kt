@@ -1,5 +1,8 @@
 package io.github.chenlongapps.modelatlas.ui.model
 
+import io.github.chenlongapps.modelatlas.ui.modellist.CatalogUpdate
+import io.github.chenlongapps.modelatlas.ui.modellist.CrossfadeField
+import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,6 +64,7 @@ internal fun ModelIdentity(
     modelId: String? = null,
     sharedElementsEnabled: Boolean = true,
     showClosedWeights: Boolean = true,
+    update: CatalogUpdate? = null,
 ) {
     val logo = logoModifier.then(modelSharedModifier(modelId, ModelIdentityRole.LOGO, sharedElementsEnabled))
     val nameElement = modelSharedModifier(modelId, ModelIdentityRole.NAME, sharedElementsEnabled)
@@ -80,9 +84,14 @@ internal fun ModelIdentity(
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalAlignment = Alignment.Top) {
         LabLogo(lab, logo)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
-            Text(name, nameModifier.then(nameElement).testTag("model-name").semantics { heading() }, style = nameStyle)
+            val previous = modelId?.let { update?.previous(it) }
+            update.CrossfadeField(previous != null && previous.name != name) { old ->
+                Text(if (old) previous!!.name else name,
+                    if (old) Modifier else nameModifier.then(nameElement).testTag("model-name").semantics { heading() },
+                    style = nameStyle)
+            }
             ModelLabAndWeights(lab, openWeights, license, labModifier = labElement, weightsModifier = weights,
-                showClosedWeights = showClosedWeights)
+                showClosedWeights = showClosedWeights, previous = previous, update = update)
         }
     }
 }
@@ -95,6 +104,8 @@ private fun ModelLabAndWeights(
     weightsModifier: Modifier = Modifier,
     centered: Boolean = false,
     showClosedWeights: Boolean = true,
+    previous: ModelSummary? = null,
+    update: CatalogUpdate? = null,
 ) {
     FlowRow(
         modifier = modifier.then(if (centered) Modifier.fillMaxWidth() else Modifier),
@@ -104,7 +115,12 @@ private fun ModelLabAndWeights(
     ) {
         Text(lab?.let(::labDisplayName) ?: stringResource(R.string.no_data), labModifier.testTag("model-lab"),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-        ModelWeightsBadge(openWeights, license, weightsModifier, showClosedWeights)
+        val changed = previous != null && (previous.openWeights != openWeights ||
+            openWeights == true && shortLicenseLabel(previous.license) != shortLicenseLabel(license))
+        update.CrossfadeField(changed) { old ->
+            if (old) ModelWeightsBadge(previous!!.openWeights, previous.license, showClosedWeights = showClosedWeights)
+            else ModelWeightsBadge(openWeights, license, weightsModifier, showClosedWeights)
+        }
     }
 }
 
@@ -166,6 +182,8 @@ internal fun ModelModalities(
     modifier: Modifier = Modifier,
     showText: Boolean = false,
     centered: Boolean = false,
+    previous: ModelSummary? = null,
+    update: CatalogUpdate? = null,
 ) {
     FlowRow(
         modifier,
@@ -173,14 +191,19 @@ internal fun ModelModalities(
         verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        ModalityBadges(stringResource(R.string.model_list_input_label), input, showText, Modifier.testTag("input-modalities"))
+        update.CrossfadeField(previous?.inputModalities != input) { old ->
+            ModalityBadges(stringResource(R.string.model_list_input_label), if (old) previous?.inputModalities else input,
+                showText, Modifier.testTag("input-modalities"))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 painterResource(R.drawable.ic_arrow_forward), null,
                 Modifier.size(Dimensions.SmallIcon).testTag("modalities-direction"), tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            ModalityBadges(stringResource(R.string.model_list_output_label), output, showText,
-                Modifier.weight(1f, fill = false).testTag("output-modalities"))
+            update.CrossfadeField(previous?.outputModalities != output, Modifier.weight(1f, fill = false)) { old ->
+                ModalityBadges(stringResource(R.string.model_list_output_label), if (old) previous?.outputModalities else output,
+                    showText, Modifier.testTag("output-modalities"))
+            }
         }
     }
 }
@@ -212,6 +235,8 @@ internal fun ModelCoreMetrics(
     modifier: Modifier = Modifier,
     prominent: Boolean = false,
     showReleaseDate: Boolean = true,
+    previous: ModelSummary? = null,
+    update: CatalogUpdate? = null,
 ) {
     val noData = stringResource(R.string.no_data)
     val metrics = listOfNotNull(
@@ -264,7 +289,14 @@ internal fun ModelCoreMetrics(
         }
     } else {
         FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
-            metrics.forEach { metric -> CompactMetric(metric) }
+            metrics.forEach { metric ->
+                val prior = if (update == null) metric.compactValue else when (metric.tag) {
+                    "release-date" -> previous?.releaseDate
+                    "context-limit" -> previous?.contextLimitTokens?.let(::formatCompactTokenCount)
+                    else -> previous?.outputLimitTokens?.let(::formatCompactTokenCount)
+                } ?: noData
+                CompactMetric(metric, prior, update)
+            }
         }
     }
 }
@@ -279,7 +311,7 @@ private data class CoreMetric(
 )
 
 @Composable
-private fun CompactMetric(metric: CoreMetric) {
+private fun CompactMetric(metric: CoreMetric, prior: String, update: CatalogUpdate?) {
     val description = stringResource(R.string.label_value, metric.label, metric.exactValue)
     Row(
         Modifier.testTag(metric.tag).then(
@@ -289,7 +321,9 @@ private fun CompactMetric(metric: CoreMetric) {
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(metric.icon), metric.label, Modifier.size(Dimensions.CompactIcon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(metric.compactValue, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        update.CrossfadeField(prior != metric.compactValue, Modifier.weight(1f, fill = false)) { old ->
+            Text(if (old) prior else metric.compactValue, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

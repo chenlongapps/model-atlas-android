@@ -1,7 +1,7 @@
 package io.github.chenlongapps.modelatlas.ui.modellist
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -45,7 +45,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -76,7 +75,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -103,7 +101,6 @@ import io.github.chenlongapps.modelatlas.ui.favorites.FavoriteHistoricalIdentity
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoritesUiState
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoritesViewModel
 import io.github.chenlongapps.modelatlas.ui.favorites.LocalFavoriteRemovalTransition
-import io.github.chenlongapps.modelatlas.ui.favorites.RetainedFavorite
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.delay
 
@@ -147,7 +144,16 @@ internal fun ModelListScreen(
     onModelClick: (String) -> Unit = {},
     favoritesState: FavoritesUiState = FavoritesUiState(isLoading = false),
     onRetryFavorites: () -> Unit = {},
+    motionEnabled: Boolean = true,
 ) {
+    val removal = LocalFavoriteRemovalTransition.current
+    // 保留交接时实际绘制的输入。详情和数据库继续收集最新状态，返回完成后一次提交。
+    var source by remember(listState) { mutableStateOf<Pair<ModelListUiState, FavoritesUiState>?>(null) }
+    val pinned = removal?.pinnedId != null
+    SideEffect { if (!pinned) source = null }
+    val liveState = uiState
+    val uiState = source?.first ?: uiState
+    val favoritesState = source?.second ?: favoritesState
     val layoutDirection = LocalLayoutDirection.current
     val backgroundColor = MaterialTheme.colorScheme.surfaceContainerLowest
     val showDatabaseError = uiState.error == ModelListError.STORAGE && uiState.hasDatabaseError &&
@@ -158,59 +164,29 @@ internal fun ModelListScreen(
     var enteringModels by remember(listState) { mutableStateOf<List<ModelSummary>?>(null) }
     val models = enteringModels ?: uiState.models
     val display = if (models === uiState.models) uiState else uiState.copy(models = models)
-    val shimmerProgress = rememberModelSkeletonShimmer(showSkeletons)
+    val animationsEnabled = motionEnabled && rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
+    val shimmerProgress = rememberModelSkeletonShimmer(showSkeletons && animationsEnabled)
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val isVisible = LocalModelListVisible.current
     if (startup != null && (!isVisible || listState.isScrollInProgress)) {
         SideEffect { startup.finish() }
     }
     val sharedTransition = LocalModelSharedTransition.current
-    val removal = LocalFavoriteRemovalTransition.current
     val favoriteSnapshot = remember(models) { CatalogFavoriteSnapshot(models) }
     val favorites = remember(favoriteSnapshot, favoritesState.favorites, favoritesState.hasError) {
         if (favoritesState.hasError) emptyList() else favoriteSnapshot.project(favoritesState.favorites)
     }
-    val rawEntries = remember(models, favorites, uiState.query, uiState.error) {
+    val entries = remember(models, favorites, uiState.query, uiState.error) {
         val entries = catalogEntries(models, favorites, uiState.query)
         // 目录读取失败不展示过期目录，但仍允许访问已独立保存的下架收藏。
         if (uiState.error != null) entries.filter { it.model == null } else entries
     }
-    val currentEntries by rememberUpdatedState(rawEntries)
-    DisposableEffect(removal) {
-        removal?.source = { id ->
-            val index = currentEntries.indexOfFirst { it.id == id }
-            currentEntries.getOrNull(index)?.favorite?.let { RetainedFavorite(it, index) }
-        }
-        onDispose { removal?.source = null }
+    val frame = remember(favoriteSnapshot, favorites, uiState.query, entries) {
+        CatalogFrame(favoriteSnapshot, favorites.mapTo(hashSetOf()) { it.identity.id }, uiState.query, entries)
     }
-    val retained = removal?.retained
-    val missingRetained = retained != null && favorites.none { it.identity.id == retained.favorite.identity.id }
-    val retainedAlpha = remember(retained?.favorite?.identity?.id) { Animatable(1f) }
-    LaunchedEffect(retained, removal?.awaitingReturn, missingRetained, favoritesState.hasError) {
-        if (retained != null && favoritesState.hasError) removal.clear(retained.favorite.identity.id)
-        else if (retained != null && missingRetained && !removal.awaitingReturn) {
-            if (retained.favorite.model == null) retainedAlpha.animateTo(0f, tween(180))
-            removal.clear(retained.favorite.identity.id)
-        }
-    }
-    val pinnedId = removal?.pinnedId
-    val pinnedIndex = removal?.pinnedIndex ?: 0
-    val retainedUnavailable = retained?.takeIf { missingRetained && it.favorite.model == null && !favoritesState.hasError }
-    val entries = remember(rawEntries, retainedUnavailable, pinnedId, pinnedIndex) {
-        if (retainedUnavailable == null && pinnedId == null) rawEntries else rawEntries.toMutableList().apply {
-            if (retainedUnavailable != null && none { it.id == retainedUnavailable.favorite.identity.id }) {
-                val favorite = retainedUnavailable.favorite
-                add(retainedUnavailable.index.coerceIn(0, size), CatalogEntry(favorite.identity.id, null, favorite))
-            }
-            val currentIndex = indexOfFirst { it.id == pinnedId }
-            if (currentIndex >= 0) {
-                val entry = removeAt(currentIndex)
-                add(pinnedIndex.coerceIn(0, size), entry)
-            }
-        }
-    }
-    val animationsEnabled = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
-    val reveal = rememberCatalogReveal(listState, showSkeletons, isVisible && animationsEnabled, entries, startup)
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val active = isVisible && !pinned && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    val reveal = rememberCatalogReveal(listState, showSkeletons, active && animationsEnabled, entries, startup)
     // 交接只淡化内容。LazyColumn 默认的新增淡入会把整张卡片（包括底色）先隐藏一帧。
     val phase = catalogPhase(uiState.isLoading, startup != null || reveal != null)
     val ready = phase == StartupPhase.ContentReady
@@ -220,12 +196,9 @@ internal fun ModelListScreen(
         enteringModels = if (isVisible && phase == StartupPhase.ContentEntrance) models else null
     }
     val settled = ready && enteringModels == null
-    val allowUpdates = animationsEnabled && ready && isVisible
+    val allowUpdates = animationsEnabled && ready && active && uiState.error == null
     val animateItems = allowUpdates && previouslyReady
-    val update = rememberCatalogUpdate(
-        favoriteSnapshot, allowUpdates,
-        uiState.automaticUpdate || uiState.message == ModelListMessage.UPDATED,
-    )
+    val update = rememberCatalogUpdate(frame, listState, allowUpdates)
     val automatic = uiState.refreshMode == RefreshMode.AUTOMATIC
     val preview = LocalInspectionMode.current
     var slowSync by remember(automatic) { mutableStateOf(automatic && preview) }
@@ -234,7 +207,7 @@ internal fun ModelListScreen(
         slowSync = true
     }
     val sync = when {
-        !settled || !isVisible -> null
+        !settled || !active -> null
         uiState.automaticUpdate -> CatalogSync.Updated
         slowSync -> CatalogSync.Syncing
         else -> null
@@ -259,11 +232,11 @@ internal fun ModelListScreen(
     val refreshLabel = stringResource(R.string.model_list_refresh)
     val accessibilityManager = LocalAccessibilityManager.current
     val dismissNotice by rememberUpdatedState(onDismissNotice)
-    val transientMessage = uiState.message.takeIf {
-        uiState.hasCatalogNotice() && uiState.refreshError == null
+    val transientMessage = liveState.message.takeIf {
+        liveState.hasCatalogNotice() && liveState.refreshError == null
     }
     // 不放在 LazyColumn 条目内，避免滚动回收／重建提醒时重置计时。
-    val updated = uiState.automaticUpdate && settled
+    val updated = liveState.automaticUpdate && settled
     LaunchedEffect(transientMessage, updated, accessibilityManager) {
         if (transientMessage != null || updated) {
             val timeout = accessibilityManager?.calculateRecommendedTimeoutMillis(
@@ -426,43 +399,56 @@ internal fun ModelListScreen(
                     contentType = { _, _ -> StartupTransition.CatalogCard },
                 ) { index, entry ->
                     val model = entry.model
-                    val isRetained = retained?.favorite?.identity?.id == entry.id && missingRetained
-                    Box(Modifier.startup(startup, StartupMotion.card, index)
-                        .then(if (animateItems) Modifier.animateItem(
-                            fadeInSpec = tween(180), placementSpec = tween(220), fadeOutSpec = tween(160),
-                        ) else Modifier)
-                        .graphicsLayer {
-                            alpha = if (isRetained && model == null) retainedAlpha.value else 1f
-                            if (update != null && model != null && update.previous(model.id) == null) {
-                                translationY = Spacing.Small.toPx() * (1f - update.progress)
-                            }
-                        }
-                        .then(if (isRetained && model == null) Modifier.clearAndSetSemantics {} else Modifier)) {
-                    if (model != null) ModelCard(
-                        model = model,
-                        update = update,
-                        reveal = reveal?.takeIf { it.includes(model.id) },
-                        onOpenDetail = {
-                            removal?.pin(model.id, entries.indexOfFirst { it.id == model.id })
-                            sharedTransition?.captureIdentity(ModelIdentitySnapshot(
-                                model.id, model.name, model.lab, model.openWeights, model.license,
-                            ))
-                            onModelClick(model.id)
-                        },
-                        isFavorite = entry.favorite != null,
+                    val events = remember(update, entry.id) { update?.events(entry.id).orEmpty() }
+                    val availability = CatalogEvent.AvailabilityChanged in events
+                    val added = CatalogEvent.ModelAdded in events && !availability
+                    // 位移仅由 LazyColumn 持有。新 ID 没有旧位置，单独使用入场图层。
+                    val motion = if (!animateItems) Modifier else Modifier.animateItem(
+                        fadeInSpec = null,
+                        placementSpec = CatalogMotion.placement,
+                        fadeOutSpec = CatalogMotion.exit,
                     )
-                    else entry.favorite?.let { favorite ->
-                        Surface(Modifier.fillMaxWidth().testTag("favorite-unavailable:${entry.id}")
-                            .clickable(enabled = !isRetained, role = Role.Button, onClickLabel = stringResource(R.string.detail_open)) {
-                                removal?.pin(entry.id, entries.indexOfFirst { it.id == entry.id })
-                                onModelClick(entry.id)
-                            }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-                            Column(Modifier.padding(Layout.CatalogCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap)) {
-                                FavoriteHistoricalIdentity(favorite.identity)
-                                Text(stringResource(R.string.favorite_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // 共享转场读取前一帧的坐标。切换动画所有权时保留同一个布局节点。
+                    val resize = if (ready && animationsEnabled)
+                        Modifier.animateContentSize(CatalogMotion.resize) else Modifier
+                    val contentFade = if (availability && update != null)
+                        Modifier.graphicsLayer { alpha = update.progress } else Modifier
+                    Box(Modifier.startup(startup, StartupMotion.card, index)
+                        .then(motion)
+                        .then(resize)
+                        .then(if (added && update != null) update.entrance(entry.id) else Modifier)) {
+                        fun open() {
+                            if (removal != null) {
+                                source = display to favoritesState
+                                removal.pin(entry.id, index)
+                            }
+                            onModelClick(entry.id)
+                        }
+                        if (model != null) ModelCard(
+                            model = model,
+                            update = update?.takeIf { CatalogEvent.ModelUpdated in events },
+                            animateFavorite = animateItems,
+                            contentModifier = contentFade,
+                            reveal = reveal?.takeIf { it.includes(model.id) },
+                            onOpenDetail = {
+                                sharedTransition?.captureIdentity(ModelIdentitySnapshot(
+                                    model.id, model.name, model.lab, model.openWeights, model.license,
+                                ))
+                                open()
+                            },
+                            isFavorite = entry.favorite != null,
+                        )
+                        else entry.favorite?.let { favorite ->
+                            Surface(Modifier.fillMaxWidth().testTag("favorite-unavailable:${entry.id}")
+                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.detail_open)) {
+                                    open()
+                                }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+                                Column(contentFade.padding(Layout.CatalogCardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap)) {
+                                    FavoriteHistoricalIdentity(favorite.identity)
+                                    Text(stringResource(R.string.favorite_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
-                    }
                     }
                 }
             }
@@ -526,7 +512,7 @@ private fun CatalogHeader(uiState: ModelListUiState, skeletonProgress: State<Flo
             Crossfade(
                 targetState = sync,
                 modifier = Modifier.size(Dimensions.CompactIcon),
-                animationSpec = tween(200),
+                animationSpec = tween(CatalogMotion.Standard),
                 label = "Catalog sync",
             ) { status ->
                 if (status != null) {

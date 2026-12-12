@@ -1,5 +1,10 @@
 package io.github.chenlongapps.modelatlas.ui.modeldetail
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import io.github.chenlongapps.modelatlas.ui.modellist.CatalogMotion
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -202,8 +207,17 @@ private fun ModelDetailBody(
                         stateDescription = favoriteDescription
                     },
                 ) {
-                    Icon(painterResource(if (favoriteState.isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
-                        stringResource(if (favoriteState.isFavorite) R.string.favorite_remove else R.string.favorite_add))
+                    val saved = favoriteState.isFavorite
+                    val scale = animateFloatAsState(if (saved) 1.08f else 1f,
+                        CatalogMotion.favorite, label = "Favorite size")
+                    Crossfade(saved, Modifier.graphicsLayer {
+                        scaleX = scale.value
+                        scaleY = scaleX
+                    }, tween(CatalogMotion.FadeIn), label = "Favorite icon") { filled ->
+                        Icon(painterResource(if (filled) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
+                            if (filled != saved) null else stringResource(
+                                if (filled) R.string.favorite_remove else R.string.favorite_add))
+                    }
                 }
             }
             if (favoriteState.hasReadError || favoriteState.hasWriteError) {

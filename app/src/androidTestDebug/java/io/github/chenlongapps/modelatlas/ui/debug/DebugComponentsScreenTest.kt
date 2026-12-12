@@ -72,6 +72,19 @@ class DebugComponentsScreenTest {
 
     @After fun clearViewModels() { viewModels.clear() }
 
+    @Test fun catalogMotionPreviewUsesLocalRowsAndReturnsToSamples() {
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) { DebugComponentsScreen(loaded, onBack = {}, onRetry = {}) }
+        }
+        compose.onNodeWithText("Catalog Motion Preview").performClick()
+        compose.onNodeWithText("新增").performClick()
+        compose.onNodeWithTag("model:lab/40").assertIsDisplayed()
+        compose.onNodeWithText("下架").performClick()
+        compose.onNodeWithTag("model:lab/40").assertDoesNotExist()
+        pressBack()
+        compose.onNodeWithText("Catalog Motion Preview").assertIsDisplayed()
+    }
+
     @Test fun allNativeComponentTypesRenderFromLoadedSamples() {
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) { DebugComponentsScreen(loaded, onBack = {}, onRetry = {}) }

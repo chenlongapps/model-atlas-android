@@ -24,6 +24,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -49,6 +51,74 @@ class CatalogFavoritesTest {
     private val b = ModelSummary("lab/b", "Beta")
     private val saved = FavoriteModel(FavoriteIdentity(b.id, b.name, b.lab), 1, b)
     private val missing = FavoriteModel(FavoriteIdentity("old/gone", "Historical", "old"), 2, null)
+
+    @Test fun favoritePlacementPassesThroughIntermediateBounds() {
+        val favorites = mutableStateOf(FavoritesUiState(false))
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelListScreen(ModelListUiState(listOf(a, b), isLoading = false), favoritesState = favorites.value)
+            }
+        }
+        val card = compose.onNodeWithTag("model:lab/b")
+        val start = card.getUnclippedBoundsInRoot().top
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { favorites.value = FavoritesUiState(false, listOf(saved)) }
+        compose.mainClock.advanceTimeBy(96)
+        val moving = card.getUnclippedBoundsInRoot().top
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val end = card.getUnclippedBoundsInRoot().top
+        assertTrue("start=$start moving=$moving end=$end", end < moving && moving < start)
+    }
+
+    @Test fun favoritingFirstVisibleRowDoesNotFollowItToTheTop() {
+        val rows = List(40) { ModelSummary("lab/$it", "Model $it") }
+        val favorites = mutableStateOf(FavoritesUiState(false))
+        lateinit var list: LazyListState
+        compose.setContent {
+            list = rememberLazyListState()
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelListScreen(ModelListUiState(rows, isLoading = false), listState = list, favoritesState = favorites.value)
+            }
+        }
+        compose.onNodeWithTag("model-list").performScrollToIndex(22)
+        compose.runOnIdle {
+            val model = rows[20]
+            assertEquals("model:lab/20", list.layoutInfo.visibleItemsInfo.first { it.index == 22 }.key)
+            favorites.value = FavoritesUiState(false, listOf(FavoriteModel(
+                FavoriteIdentity(model.id, model.name, model.lab), 1, model)))
+        }
+        compose.runOnIdle { assertEquals(22, list.firstVisibleItemIndex) }
+        compose.onNodeWithTag("model:lab/21").assertIsDisplayed()
+    }
+
+    @Test fun interruptedReorderKeepsOneCardAndSettlesOnLatestSnapshot() {
+        val favorites = mutableStateOf(FavoritesUiState(false))
+        val rows = mutableStateOf(listOf(a, b))
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelListScreen(ModelListUiState(rows.value, isLoading = false), favoritesState = favorites.value)
+            }
+        }
+        compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("model:lab/b"))
+        compose.mainClock.autoAdvance = false
+        repeat(5) { i ->
+            compose.runOnIdle {
+                favorites.value = FavoritesUiState(false, if (i % 2 == 0) listOf(saved) else emptyList())
+                if (i == 2) rows.value = listOf(a, b.copy(name = "Updated"))
+            }
+            compose.mainClock.advanceTimeBy(64)
+            compose.onNodeWithTag("model:lab/b").assertExists()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Updated").assertExists()
+        compose.onNodeWithTag("model-favorite:lab/b", useUnmergedTree = true).assertExists()
+        compose.runOnIdle { rows.value = listOf(a) }
+        compose.onNodeWithTag("favorite-unavailable:lab/b").assertExists()
+        compose.onNodeWithTag("model:lab/b").assertDoesNotExist()
+        compose.runOnIdle { favorites.value = FavoritesUiState(false) }
+        compose.onNodeWithTag("favorite-unavailable:lab/b").assertDoesNotExist()
+    }
 
     @Test fun favoriteMovesFirstAndUnavailableRemainsAccessible() {
         val favorites = mutableStateOf(FavoritesUiState(false, listOf(saved, missing)))

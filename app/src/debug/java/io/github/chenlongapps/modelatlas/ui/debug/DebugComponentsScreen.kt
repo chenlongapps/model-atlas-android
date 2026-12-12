@@ -53,6 +53,12 @@ internal fun DebugComponentsScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showCatalog by remember { mutableStateOf(false) }
+    if (showCatalog) {
+        BackHandler { showCatalog = false }
+        CatalogMotionPreview { showCatalog = false }
+        return
+    }
     var showLab by remember { mutableStateOf(false) }
     BackHandler(enabled = showLab) { showLab = false }
     Scaffold(
@@ -85,6 +91,9 @@ internal fun DebugComponentsScreen(
                 contentPadding = Layout.SubpageContentPadding,
                 verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
+                item(key = "catalog-motion") {
+                    TextButton(onClick = { showCatalog = true }) { Text("Catalog Motion Preview") }
+                }
                 when (state) {
                     DebugComponentsUiState.Loading -> item {
                         CircularProgressIndicator()
