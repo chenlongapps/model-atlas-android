@@ -58,6 +58,7 @@ import io.github.chenlongapps.modelatlas.ui.chat.ChatUiState
 import io.github.chenlongapps.modelatlas.ui.debug.LensLabBar
 import io.github.chenlongapps.modelatlas.ui.debug.LensLabClock
 import io.github.chenlongapps.modelatlas.ui.debug.LensMotionLab
+import io.github.chenlongapps.modelatlas.ui.navigation.AssistantRevealAnchor
 import io.github.chenlongapps.modelatlas.ui.navigation.BottomBarMode
 import io.github.chenlongapps.modelatlas.ui.navigation.GlassNavigationItem
 import io.github.chenlongapps.modelatlas.ui.navigation.MorphingBottomBar
@@ -279,6 +280,33 @@ class GlassNavigationBarTest {
         val target = compose.onNodeWithTag("nav-compare").assertIsSelected().fetchSemanticsNode().boundsInRoot
         val lens = compose.onNodeWithTag("nav-indicator").fetchSemanticsNode().boundsInRoot
         assertEquals(target.center.x, lens.center.x, 1f)
+    }
+
+    @Test fun assistantHoldCancelAndQuickReleaseKeepTheSameTouchTarget() {
+        lateinit var anchor: AssistantRevealAnchor
+        var clicks = 0
+        compose.setContent {
+            ModelAtlasTheme { ReleaseBar(onOpenChat = { clicks++ }, onAnchor = { anchor = it }) }
+        }
+        val button = compose.onNodeWithTag("nav-chat")
+        val bounds = button.fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        button.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(320)
+        assertEquals(1.04f, anchor.innerScale(), 0.002f)
+        assertEquals(bounds, button.fetchSemanticsNode().boundsInRoot)
+        button.performTouchInput { moveTo(Offset(-width.toFloat(), 0f)); up() }
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(0, clicks)
+        assertEquals(1f, anchor.innerScale(), 0.002f)
+        button.performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(64)
+        assertEquals(1, clicks)
+        assertTrue(anchor.innerScale() > 1.02f)
+        compose.mainClock.advanceTimeBy(96)
+        assertTrue(anchor.innerScale() in 0.98f..0.999f)
+        compose.mainClock.advanceTimeBy(800)
+        assertEquals(1f, anchor.innerScale(), 0.002f)
     }
 
     @Test fun assistantMorphKeepsAnInFlightNavigationRequest() {
@@ -650,6 +678,7 @@ class GlassNavigationBarTest {
         onChatInput: (String) -> Unit = {},
         onSend: () -> Unit = {},
         onStop: () -> Unit = {},
+        onAnchor: ((AssistantRevealAnchor) -> Unit)? = null,
         sampleBackdrop: Boolean = true,
         width: Dp = 320.dp,
         bottomMargin: Dp = 0.dp,
@@ -674,6 +703,7 @@ class GlassNavigationBarTest {
                 },
                 onModelsDoubleClick = {},
                 onToggleChat = onOpenChat,
+                onActionAnchor = onAnchor,
                 onChatInput = onChatInput,
                 onSend = onSend,
                 onStop = onStop,

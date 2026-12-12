@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -55,8 +56,10 @@ internal fun Modifier.glassSurface(
     fallbackColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     tintAnimationSpec: AnimationSpec<Color>? = null,
     /** 按压 0..1；读取应发生在绘制阶段，例如直接引用动效状态。 */
+    lensLift: () -> Float = { 0f },
     surfaceLift: () -> Float = { 0f },
 ): Modifier {
+    val currentLensLift = rememberUpdatedState(lensLift)
     val currentSurfaceLift = rememberUpdatedState(surfaceLift)
     if (backdrop == null || !glassEffectsAvailable()) {
         val fallback by glassTint(fallbackColor.copy(alpha = 1f), tintAnimationSpec)
@@ -80,16 +83,22 @@ internal fun Modifier.glassSurface(
                 if (vibrant) vibrancy()
                 blur(blurRadius.toPx())
                 if (refraction != null) {
+                    val lift = currentLensLift.value().coerceIn(0f, 1f)
                     lens(
                         // Keep the 2.0.0 shader's active band clear of the capsule's medial axis.
-                        refraction.refractionHeight.toPx().coerceAtMost(size.minDimension * 0.45f),
-                        refraction.refractionAmount.toPx(),
+                        refraction.refractionHeight.toPx().coerceAtMost(size.minDimension * 0.45f) * (1f - 0.16f * lift),
+                        refraction.refractionAmount.toPx() * (1f + 0.22f * lift),
                         chromaticAberration = refraction.chromaticAberration,
                     )
                 }
             },
             onDrawSurface = {
                 drawRect(overlay)
+                val edge = currentLensLift.value().coerceIn(0f, 1f)
+                if (edge > 0f) {
+                    val width = (0.5f + 0.5f * edge).dp.toPx()
+                    drawCircle(Color.White, size.minDimension / 2f - width, alpha = 0.32f * edge, style = Stroke(width))
+                }
                 val lift = currentSurfaceLift.value().coerceIn(0f, 1f)
                 if (lift > 0f) drawRect(Color.White, alpha = 0.08f * lift)
             },

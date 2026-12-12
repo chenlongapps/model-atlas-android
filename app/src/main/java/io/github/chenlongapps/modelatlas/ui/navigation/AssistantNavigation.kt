@@ -106,6 +106,7 @@ internal fun AssistantNavigation(
         chatOnStack: Boolean,
         onToggleChat: () -> Unit,
         backdrop: Backdrop?,
+        revealProgress: () -> Float,
     ) -> Unit,
 ) {
     val background = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -113,7 +114,7 @@ internal fun AssistantNavigation(
     if (LocalInspectionMode.current) {
         Box(modifier) {
             mainContent(true)
-            bottomBar(false, false, {}, backdrop)
+            bottomBar(false, false, {}, backdrop) { 0f }
         }
         return
     }
@@ -259,7 +260,7 @@ internal fun AssistantNavigation(
                     canReturnFromComposer() -> closeChat()
                 }
             }
-        }, activeBackdrop)
+        }, activeBackdrop) { reveal.progress }
     }
 }
 
@@ -396,7 +397,11 @@ private class AssistantReveal(open: Boolean, closing: Boolean) {
     }
 }
 
-internal data class AssistantRevealAnchor(val center: Offset, val radius: Float)
+internal data class AssistantRevealAnchor(
+    val center: Offset,
+    val radius: Float,
+    val innerScale: () -> Float = { 1f },
+)
 
 internal fun assistantRevealEndRadius(center: Offset, size: Size): Float =
     hypot(maxOf(abs(center.x), abs(size.width - center.x)), maxOf(abs(center.y), abs(size.height - center.y)))
@@ -414,7 +419,7 @@ private fun Modifier.circularReveal(
             drawContent()
         } else {
             val center = origin.center - position()
-            val radius = lerp(origin.radius, maxOf(origin.radius, assistantRevealEndRadius(center, size)), fraction)
+            val radius = lerp(origin.radius * origin.innerScale(), maxOf(origin.radius, assistantRevealEndRadius(center, size)), fraction)
             circle.rewind()
             circle.addOval(Rect(center, radius))
             clipPath(circle) { this@onDrawWithContent.drawContent() }

@@ -329,7 +329,7 @@ internal fun ModelAtlasScaffold(
                 modelContent = modelContent,
             )
         },
-        bottomBar = { isChatOpen, chatOnStack, onToggleChat, backdrop ->
+        bottomBar = { isChatOpen, chatOnStack, onToggleChat, backdrop, revealProgress ->
             val mode = if (isChatOpen) BottomBarMode.Chat else BottomBarMode.Navigation
             val hidden = !chatOnStack && navigationHiddenByMain
             val baseInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
@@ -374,6 +374,7 @@ internal fun ModelAtlasScaffold(
                         onStop = onChatStop,
                         enabled = !hidden,
                         navigationEnabled = !chatOnStack,
+                        revealProgress = revealProgress,
                         onActionAnchor = { actionAnchor = it },
                         onNavigationHeight = { navigationHeight = it.value },
                         modifier = Modifier.fillMaxWidth().onSizeChanged {

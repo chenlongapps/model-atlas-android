@@ -228,10 +228,10 @@ class AssistantRevealReducedMotionTest {
     @Test fun openAndCloseSettleOnFirstAnimationFrame() {
         compose.setContent { RevealContent() }
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("nav-chat").performClick()
+        compose.onNodeWithTag("nav-chat").performTouchInput { click() }
         compose.mainClock.advanceTimeBy(64)
         assertEquals(ChatColor, compose.onNodeWithTag("reveal-host").captureToImage().toPixelMap()[4, 4])
-        compose.onNodeWithTag("chat-exit").assertIsEnabled().performClick()
+        compose.onNodeWithTag("chat-exit").assertIsEnabled().performTouchInput { click() }
         compose.mainClock.advanceTimeBy(64)
         assertEquals(MainColor, compose.onNodeWithTag("reveal-host").captureToImage().toPixelMap()[4, 4])
         compose.onNodeWithTag("reveal-assistant").assertDoesNotExist()

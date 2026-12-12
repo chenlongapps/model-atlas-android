@@ -12,11 +12,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
@@ -76,8 +76,11 @@ import io.github.chenlongapps.modelatlas.ui.chat.ChatUiState
 import io.github.chenlongapps.modelatlas.ui.components.glass.GlassStyle
 import io.github.chenlongapps.modelatlas.ui.components.glass.glassEffectsAvailable
 import io.github.chenlongapps.modelatlas.ui.components.glass.glassSurface
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasComponentPreview
+import io.github.chenlongapps.modelatlas.ui.preview.AtlasPreviewTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
+import kotlin.math.abs
 
 /** 底栏由当前导航路由决定形态，不维护独立的开关状态。 */
 internal enum class BottomBarMode { Navigation, Chat }
@@ -113,6 +116,7 @@ internal fun MorphingBottomBar(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     navigationEnabled: Boolean = true,
+    revealProgress: () -> Float = { 0f },
     onActionAnchor: ((AssistantRevealAnchor) -> Unit)? = null,
     onNavigationHeight: ((Dp) -> Unit)? = null,
     lensSpec: NavigationLensSpec = NavigationLensSpec(),
@@ -156,23 +160,6 @@ internal fun MorphingBottomBar(
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = TransformOrigin(0.5f, 1f)
-            }
-            .pointerInput(mode, enabled, lensMotion) {
-                if (mode != BottomBarMode.Navigation || !enabled) return@pointerInput
-                var pressed = false
-                try {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val nowPressed = event.changes.any { it.pressed }
-                            if (nowPressed && !pressed) lensMotion.barPress()
-                            if (!nowPressed && pressed) lensMotion.barRelease()
-                            pressed = nowPressed
-                        }
-                    }
-                } finally {
-                    if (pressed) lensMotion.barRelease()
-                }
             },
     ) {
         val gap = Spacing.ComponentGap
@@ -244,6 +231,7 @@ internal fun MorphingBottomBar(
                                 enabled = interactive,
                                 modifier = Modifier.width(compactWidth)
                                     .interactionGate(interactive)
+                                    .navigationBarPress(interactive, lensMotion)
                                     .onSizeChanged { navigationContentHeight = with(density) { it.height.toDp().value } },
                             )
                         }
@@ -260,13 +248,7 @@ internal fun MorphingBottomBar(
                         )
                     }
                 }
-                Box(
-                    if (onActionAnchor == null) Modifier else Modifier.onGloballyPositioned { coordinates ->
-                        val center = Offset(coordinates.size.width / 2f, coordinates.size.height / 2f)
-                        onActionAnchor(AssistantRevealAnchor(coordinates.localToRoot(center), minOf(center.x, center.y)))
-                    },
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     AssistantActionButton(
                         chatOpen = chatOpen,
                         chatState = chatState,
@@ -274,6 +256,8 @@ internal fun MorphingBottomBar(
                         morph = morph,
                         backdrop = glassBackdrop,
                         barLift = { lensMotion.barLift },
+                        revealProgress = revealProgress,
+                        onActionAnchor = onActionAnchor,
                         enabled = enabled,
                         onToggleChat = onToggleChat,
                         onSend = onSend,
@@ -312,6 +296,26 @@ internal fun MorphingBottomBar(
     }
 }
 
+// 只从导航胶囊启动整栏缩放，避免圆钮按压时圆心随底栏外移。
+private fun Modifier.navigationBarPress(interactive: Boolean, lensMotion: NavigationLensMotion): Modifier =
+    pointerInput(interactive, lensMotion) {
+        if (!interactive) return@pointerInput
+        var pressed = false
+        try {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val nowPressed = event.changes.any { it.pressed }
+                    if (nowPressed && !pressed) lensMotion.barPress()
+                    if (!nowPressed && pressed) lensMotion.barRelease()
+                    pressed = nowPressed
+                }
+            }
+        } finally {
+            if (pressed) lensMotion.barRelease()
+        }
+    }
+
 private fun Modifier.interactionGate(interactive: Boolean): Modifier =
     if (interactive) this else clearAndSetSemantics {}
 
@@ -325,6 +329,8 @@ private fun AssistantActionButton(
     morph: State<Float>,
     backdrop: Backdrop?,
     barLift: () -> Float,
+    revealProgress: () -> Float,
+    onActionAnchor: ((AssistantRevealAnchor) -> Unit)?,
     enabled: Boolean,
     onToggleChat: () -> Unit,
     onSend: () -> Unit,
@@ -352,6 +358,12 @@ private fun AssistantActionButton(
     )
     val clickable = enabled && (action != AssistantAction.Send || canSend)
     val requestAction = action == AssistantAction.Send || action == AssistantAction.Stop
+    val motion = rememberAssistantButtonMotion(requestAction)
+    val deformation = { motion.deformation(if (requestAction) 0f else revealProgress()) }
+    val innerScale = {
+        val load = deformation()
+        minOf(assistantScaleX(load), assistantScaleY(load))
+    }
     val actionSize = if (requestAction) slotSize.coerceAtMost(56.dp) else slotSize
     val compactSize = animateDpAsState(
         actionSize,
@@ -387,12 +399,16 @@ private fun AssistantActionButton(
                 val button = measurable.measure(constraints.constrain(Constraints.fixed(diameter, diameter)))
                 layout(button.width, button.height) { button.placeRelative(0, 0) }
             }
+            .onGloballyPositioned { coordinates ->
+                val center = Offset(coordinates.size.width / 2f, coordinates.size.height / 2f)
+                onActionAnchor?.invoke(AssistantRevealAnchor(coordinates.localToRoot(center), minOf(center.x, center.y), innerScale))
+            }
             .testTag(tag)
             .semantics { contentDescription = label }
             .clickable(
                 enabled = clickable,
                 role = Role.Button,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = motion.interactions,
                 indication = null,
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -412,6 +428,11 @@ private fun AssistantActionButton(
                     val surface = measurable.measure(constraints.constrain(Constraints.fixed(diameter, diameter)))
                     layout(surface.width, surface.height) { surface.placeRelative(0, 0) }
                 }
+                .graphicsLayer {
+                    val load = deformation()
+                    scaleX = assistantScaleX(load)
+                    scaleY = assistantScaleY(load)
+                }
                 .glassSurface(
                     backdrop = backdrop,
                     shape = CircleShape,
@@ -419,7 +440,8 @@ private fun AssistantActionButton(
                     tint = if (chatOpen) actionSurface else colors.surface,
                     fallbackColor = actionSurface,
                     tintAnimationSpec = actionTintAnimation,
-                    surfaceLift = barLift,
+                    surfaceLift = { maxOf(barLift(), abs(deformation())) },
+                    lensLift = { abs(deformation()) },
                 ),
         ) {
             AnimatedContent(
@@ -427,8 +449,12 @@ private fun AssistantActionButton(
                 contentAlignment = Alignment.Center,
                 transitionSpec = {
                     val spec = tween<Float>(AssistantActionDurationMillis)
-                    ((fadeIn(spec) + scaleIn(spec, initialScale = 0.85f)) togetherWith
-                        (fadeOut(spec) + scaleOut(spec, targetScale = 0.85f))).using(null)
+                    // 圆钮已承担主要缩放，AI 与返回图标只需轻微收放。
+                    val toggle = (initialState == AssistantAction.Ai && targetState == AssistantAction.Back) ||
+                        (initialState == AssistantAction.Back && targetState == AssistantAction.Ai)
+                    val iconScale = if (toggle) 0.94f else 0.85f
+                    ((fadeIn(spec) + scaleIn(spec, initialScale = iconScale)) togetherWith
+                        (fadeOut(spec) + scaleOut(spec, targetScale = iconScale))).using(null)
                 },
                 modifier = Modifier.clearAndSetSemantics {},
                 label = "Assistant action",
@@ -460,5 +486,27 @@ private fun AssistantActionButton(
                 }
             }
         }
+    }
+}
+
+@AtlasComponentPreview
+@Composable
+private fun AssistantActionButtonPreview() = AtlasPreviewTheme {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(Spacing.PageGutter), contentAlignment = Alignment.Center) {
+        AssistantActionButton(
+            chatOpen = open,
+            chatState = rememberUpdatedState(ChatUiState()),
+            slotSize = 64.dp,
+            morph = rememberUpdatedState(0f),
+            backdrop = null,
+            barLift = { 0f },
+            revealProgress = { if (open) 1f else 0f },
+            onActionAnchor = null,
+            enabled = true,
+            onToggleChat = { open = !open },
+            onSend = {},
+            onStop = {},
+        )
     }
 }
