@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -33,6 +34,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
+import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
+import io.github.chenlongapps.modelatlas.ui.startup.StartupMotion
+import io.github.chenlongapps.modelatlas.ui.startup.StartupTransition
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +45,74 @@ import org.junit.Test
 
 class ModelCardSkeletonTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun lateCacheJoinsFlyInAndSwitchingPagesReleasesTheLatestSnapshot() {
+        compose.mainClock.autoAdvance = false
+        val transition = StartupTransition()
+        val visible = mutableStateOf(true)
+        val state = mutableStateOf(ModelListUiState())
+        compose.setContent {
+            val list = rememberLazyListState()
+            val startup = transition.takeIf { it.active }
+            CompositionLocalProvider(LocalStartup provides startup, LocalModelListVisible provides visible.value) {
+                startup?.Play(list)
+                ModelAtlasTheme { ModelListScreen(state.value, listState = list) }
+            }
+        }
+        compose.mainClock.advanceTimeBy(96)
+        compose.runOnIdle {
+            state.value = ModelListUiState(listOf(ModelSummary("lab/a", "Cached")), isLoading = false,
+                refreshMode = RefreshMode.AUTOMATIC)
+        }
+        compose.mainClock.advanceTimeBy(160)
+        compose.runOnIdle {
+            state.value = ModelListUiState(listOf(ModelSummary("lab/b", "Updated")), isLoading = false,
+                automaticUpdate = true)
+        }
+        compose.mainClock.advanceTimeBy(64)
+        compose.onNodeWithTag("model:lab/a").assertHasClickAction()
+        compose.onNodeWithContentDescription("模型目录已更新").assertDoesNotExist()
+        compose.runOnIdle { visible.value = false }
+        compose.mainClock.advanceTimeBy(80)
+        compose.runOnIdle {
+            assertTrue(!transition.active)
+            visible.value = true
+        }
+        compose.mainClock.advanceTimeBy(StartupMotion.End.toLong())
+        compose.onNodeWithTag("model:lab/b").assertIsDisplayed()
+        compose.onNodeWithTag("model:lab/a").assertDoesNotExist()
+    }
+
+    @Test fun slowSyncRotatesOnlyUntilTheCompletionMarkAppears() {
+        compose.mainClock.autoAdvance = false
+        val state = mutableStateOf(ModelListUiState(isLoading = false, refreshMode = RefreshMode.AUTOMATIC))
+        compose.setContent { ModelAtlasTheme { ModelListScreen(state.value) } }
+        val header = compose.onNodeWithTag("catalog-header")
+        compose.mainClock.advanceTimeBy(400)
+        compose.onNodeWithContentDescription("正在同步模型目录").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(450)
+        compose.onNodeWithContentDescription("正在同步模型目录").assertIsDisplayed()
+        val syncing = header.captureToImage()
+        compose.mainClock.advanceTimeBy(240)
+        assertTrue(changedPixels(syncing, header.captureToImage()) > 0)
+        compose.runOnIdle { state.value = ModelListUiState(isLoading = false, automaticUpdate = true) }
+        compose.mainClock.advanceTimeBy(350)
+        compose.onNodeWithContentDescription("模型目录已更新").assertIsDisplayed()
+        val completed = header.captureToImage()
+        compose.mainClock.advanceTimeBy(240)
+        assertEquals(0, changedPixels(completed, header.captureToImage()))
+    }
+
+    @Test fun fastReadBypassesSkeletonAndEmptyState() {
+        val state = mutableStateOf(ModelListUiState())
+        compose.setContent { ModelAtlasTheme { ModelListScreen(state.value) } }
+        compose.onNodeWithTag("catalog-header").assertIsDisplayed()
+        compose.onNodeWithText("暂无符合收录规则的 LLM 模型。").assertDoesNotExist()
+        compose.onNodeWithTag("model-skeleton:0").assertDoesNotExist()
+        compose.runOnIdle { state.value = ModelListUiState(listOf(ModelSummary("lab/fast", "Fast")), isLoading = false) }
+        compose.onNodeWithTag("model:lab/fast").assertIsDisplayed()
+        compose.onNodeWithTag("model-skeleton:0").assertDoesNotExist()
+    }
 
     @Test fun lightSkeletonShimmersWithoutChangingItsSurface() = assertShimmer(darkTheme = false)
 
@@ -64,7 +136,7 @@ class ModelCardSkeletonTest {
         fontScale: Float = 1f,
         query: ModelListQuery = ModelListQuery(),
     ) {
-        val state = mutableStateOf(ModelListUiState(query = query))
+        val state = mutableStateOf(ModelListUiState(query = query, showSkeleton = true))
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
@@ -130,7 +202,7 @@ class ModelCardSkeletonTest {
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelListScreen(
-                    ModelListUiState(),
+                    ModelListUiState(showSkeleton = true),
                     onQueryChange = { queryChanges++ },
                     windowInsets = WindowInsets(0, 0, 0, 0),
                 )
@@ -181,9 +253,33 @@ class ModelCardSkeletonTest {
         compose.onNodeWithContentDescription("正在加载模型目录…").assertIsDisplayed()
     }
 
+    @Test fun syncResultWaitsForTheVisibleSkeletonToFinishRevealing() {
+        compose.mainClock.autoAdvance = false
+        val state = mutableStateOf(ModelListUiState(showSkeleton = true))
+        compose.setContent { ModelAtlasTheme { ModelListScreen(state.value) } }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithTag("model-skeleton:0").assertIsDisplayed()
+        compose.runOnIdle {
+            state.value = ModelListUiState(listOf(ModelSummary("lab/a", "Cached")), isLoading = false,
+                refreshMode = RefreshMode.AUTOMATIC)
+        }
+        compose.mainClock.advanceTimeBy(64)
+        compose.runOnIdle {
+            state.value = ModelListUiState(listOf(ModelSummary("lab/b", "Updated")), isLoading = false,
+                automaticUpdate = true)
+        }
+        compose.mainClock.advanceTimeBy(64)
+        compose.onNodeWithTag("model:lab/a").assertHasClickAction()
+        compose.onNodeWithTag("model:lab/b").assertDoesNotExist()
+        compose.onNodeWithContentDescription("模型目录已更新").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithTag("model:lab/b").assertIsDisplayed()
+        compose.onNodeWithContentDescription("模型目录已更新").assertIsDisplayed()
+    }
+
     @Test fun visibleSkeletonHandsItsHeightToClickableContentWithoutASecondEntrance() {
         compose.mainClock.autoAdvance = false
-        val state = mutableStateOf(ModelListUiState())
+        val state = mutableStateOf(ModelListUiState(showSkeleton = true))
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
                 Box(Modifier.width(320.dp)) {
@@ -212,13 +308,13 @@ class ModelCardSkeletonTest {
         assertEquals(before.top, end.top)
         assertTrue("Expected intermediate height: $before, $during, $end",
             during.bottom > before.bottom && during.bottom < end.bottom)
-        compose.runOnIdle { state.value = state.value.copy(isRefreshing = true) }
+        compose.runOnIdle { state.value = state.value.copy(refreshMode = RefreshMode.MANUAL) }
         compose.mainClock.advanceTimeByFrame()
         assertEquals(end, card.getUnclippedBoundsInRoot())
     }
 
     @Test fun loadingHasOneAccessibleProgressNodeAndBecomesRealModels() {
-        val state = mutableStateOf(ModelListUiState())
+        val state = mutableStateOf(ModelListUiState(showSkeleton = true))
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelListScreen(state.value, windowInsets = WindowInsets(0, 0, 0, 0))
@@ -244,10 +340,10 @@ class ModelCardSkeletonTest {
     }
 
     @Test fun initialFailureRemovesSkeletonAndRetryRestoresIt() {
-        val state = mutableStateOf(ModelListUiState())
+        val state = mutableStateOf(ModelListUiState(showSkeleton = true))
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelListScreen(state.value, onRetry = { state.value = ModelListUiState() })
+                ModelListScreen(state.value, onRetry = { state.value = ModelListUiState(showSkeleton = true) })
             }
         }
         compose.onNodeWithTag("model-skeleton:0").assertIsDisplayed()
@@ -268,7 +364,7 @@ class ModelCardSkeletonTest {
                 ModelListScreen(ModelListUiState(
                     models = listOf(ModelSummary("lab/cached", "本地模型")),
                     isLoading = false,
-                    isRefreshing = true,
+                    refreshMode = RefreshMode.MANUAL,
                 ))
             }
         }
@@ -306,9 +402,24 @@ class ModelCardSkeletonReducedMotionTest {
         override val scaleFactor = 0f
     })
 
+    @Test fun disabledAnimationsKeepSyncIconStatic() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            ModelAtlasTheme {
+                ModelListScreen(ModelListUiState(isLoading = false, refreshMode = RefreshMode.AUTOMATIC))
+            }
+        }
+        compose.mainClock.advanceTimeBy(850)
+        compose.onNodeWithContentDescription("正在同步模型目录").assertIsDisplayed()
+        val header = compose.onNodeWithTag("catalog-header")
+        val before = header.captureToImage()
+        compose.mainClock.advanceTimeBy(240)
+        assertEquals(0, changedPixels(before, header.captureToImage()))
+    }
+
     @Test fun disabledAnimationsReplaceSkeletonImmediately() {
         compose.mainClock.autoAdvance = false
-        val state = mutableStateOf(ModelListUiState())
+        val state = mutableStateOf(ModelListUiState(showSkeleton = true))
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelListScreen(state.value, windowInsets = WindowInsets(0, 0, 0, 0))
@@ -348,7 +459,7 @@ class ModelCardSkeletonReducedMotionTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
-                ModelListScreen(ModelListUiState(), windowInsets = WindowInsets(0, 0, 0, 0))
+                ModelListScreen(ModelListUiState(showSkeleton = true), windowInsets = WindowInsets(0, 0, 0, 0))
             }
         }
         compose.mainClock.advanceTimeBy(100)

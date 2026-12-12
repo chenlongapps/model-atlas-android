@@ -19,8 +19,8 @@ class CatalogStatusNoticeTest {
     }
 
     @Test fun refreshingNeverReservesInlineNoticeSpace() {
-        ModelListMessage.entries.forEach { assertFalse(idle.copy(isRefreshing = true, message = it).hasCatalogNotice()) }
-        ModelListError.entries.forEach { assertFalse(idle.copy(isRefreshing = true, refreshError = it).hasCatalogNotice()) }
+        ModelListMessage.entries.forEach { assertFalse(idle.copy(refreshMode = RefreshMode.MANUAL, message = it).hasCatalogNotice()) }
+        ModelListError.entries.forEach { assertFalse(idle.copy(refreshMode = RefreshMode.MANUAL, refreshError = it).hasCatalogNotice()) }
     }
 
     @Test fun initialLoadingAndBlockingErrorsUseTheirExistingStateCardsInstead() {
@@ -33,7 +33,7 @@ class CatalogStatusNoticeTest {
         val failed = idle.copy(refreshError = ModelListError.STORAGE)
         assertFalse(failed.copy(message = null, refreshError = null).hasCatalogNotice())
         assertEquals(null, idle.catalogNotice())
-        assertEquals(null, idle.copy(isRefreshing = true, message = ModelListMessage.UPDATED).catalogNotice())
+        assertEquals(null, idle.copy(refreshMode = RefreshMode.MANUAL, message = ModelListMessage.UPDATED).catalogNotice())
     }
 
     @Test fun animationTargetOnlyChangesWhenNoticeContentChanges() {

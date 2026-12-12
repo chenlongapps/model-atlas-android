@@ -38,6 +38,7 @@ import io.github.chenlongapps.modelatlas.ui.settings.DataSourceRoute
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
@@ -50,10 +51,24 @@ class CatalogAutoRefreshTest {
     private lateinit var repository: Repository
     private lateinit var viewModel: ModelListViewModel
 
+    @Test fun slowSyncAndUpdateStayInTheTitleWithoutMovingCards() {
+        show()
+        val first = compose.onNodeWithTag("model:lab/0")
+        val before = first.getUnclippedBoundsInRoot().top
+        compose.mainClock.advanceTimeBy(750)
+        compose.onNodeWithContentDescription("正在同步模型目录").assertIsDisplayed()
+        compose.onNode(indeterminateProgress).assertDoesNotExist()
+        assertEquals(before, first.getUnclippedBoundsInRoot().top)
+        finishRefresh { remote = models.value.map { it.copy(name = "Updated " + it.id) } }
+        compose.onNodeWithContentDescription("模型目录已更新").assertIsDisplayed()
+        compose.onNodeWithTag("catalog-notice").assertDoesNotExist()
+        assertEquals(before, first.getUnclippedBoundsInRoot().top)
+    }
+
     @Test fun automaticUpdateKeepsVisibleCardPositionAndDetailReturnSource() {
         show()
         compose.onNodeWithText("Cached 0").assertIsDisplayed()
-        compose.onNode(indeterminateProgress).assertIsDisplayed()
+        compose.onNode(indeterminateProgress).assertDoesNotExist()
         compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("model:lab/20"))
         val before = compose.onNodeWithTag("model:lab/20").getUnclippedBoundsInRoot().top
         finishRefresh {
@@ -105,6 +120,7 @@ class CatalogAutoRefreshTest {
         show()
         compose.onNodeWithTag("model-list").performTouchInput { swipeDown() }
         compose.runOnIdle { assertEquals(1, repository.requests) }
+        compose.onNode(indeterminateProgress).assertIsDisplayed()
         finishRefresh()
         compose.onNodeWithText("Latest").assertIsDisplayed()
         compose.onNodeWithText("模型目录已更新").assertIsDisplayed()
@@ -130,14 +146,14 @@ class CatalogAutoRefreshTest {
 
     @Test fun unchangedAutomaticRefreshDismissesTheIndicatorWithoutANotice() {
         show()
-        compose.onNode(indeterminateProgress).assertIsDisplayed()
+        compose.onNode(indeterminateProgress).assertDoesNotExist()
         finishRefresh { remote = models.value }
         assertCachedWithoutRefreshFeedback()
     }
 
     @Test fun failedAutomaticRefreshDismissesTheIndicatorWithoutANotice() {
         show()
-        compose.onNode(indeterminateProgress).assertIsDisplayed()
+        compose.onNode(indeterminateProgress).assertDoesNotExist()
         finishRefresh { failure = IOException("offline") }
         assertCachedWithoutRefreshFeedback()
     }
@@ -164,7 +180,7 @@ class CatalogAutoRefreshTest {
             repository.prepare()
             repository.gate.complete(Unit)
         }
-        compose.waitUntil { !viewModel.uiState.value.isRefreshing }
+        compose.waitUntil { viewModel.uiState.value.refreshMode == RefreshMode.IDLE }
     }
 
     private fun show() {
@@ -173,7 +189,7 @@ class CatalogAutoRefreshTest {
     }
 
     private fun attachCatalog() {
-        val factory = viewModelFactory { initializer { ModelListViewModel(repository, createSavedStateHandle()) } }
+        val factory = viewModelFactory { initializer { ModelListViewModel(repository, createSavedStateHandle(), Dispatchers.IO) } }
         compose.activityRule.scenario.onActivity { activity ->
             val catalogViewModel = ViewModelProvider.create(activity, factory)[ModelListViewModel::class]
             viewModel = catalogViewModel

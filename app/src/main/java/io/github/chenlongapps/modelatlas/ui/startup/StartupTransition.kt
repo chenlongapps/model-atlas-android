@@ -17,16 +17,26 @@ import androidx.compose.ui.util.lerp
 
 internal val LocalStartup = compositionLocalOf<StartupTransition?> { null }
 
-internal class StartupTransition private constructor(screen: SplashScreen) {
+internal enum class StartupPhase { SystemSplash, InitialSnapshot, ContentEntrance, ContentReady }
+
+internal fun catalogPhase(loading: Boolean, entering: Boolean) = when {
+    loading -> StartupPhase.InitialSnapshot
+    entering -> StartupPhase.ContentEntrance
+    else -> StartupPhase.ContentReady
+}
+
+internal class StartupTransition(screen: SplashScreen? = null) {
     private var splash: SplashScreenView? = null
     private val clock = Animatable(0f)
     private var visibleCards = 0
-    private var finished = false
-    var active by mutableStateOf(false)
-        private set
+    private var phase by mutableStateOf(
+        if (screen == null) StartupPhase.ContentEntrance else StartupPhase.SystemSplash,
+    )
+    private val finished get() = phase == StartupPhase.ContentReady
+    val active get() = phase == StartupPhase.ContentEntrance
 
     init {
-        screen.setOnExitAnimationListener { view ->
+        screen?.setOnExitAnimationListener { view ->
             screen.clearOnExitAnimationListener()
             if (finished || !ValueAnimator.areAnimatorsEnabled()) {
                 view.remove()
@@ -34,7 +44,7 @@ internal class StartupTransition private constructor(screen: SplashScreen) {
             } else {
                 splash = view
                 // 仅在系统将不透明开屏交给应用后挂载入场图层。无开屏时直接显示首页。
-                active = true
+                phase = StartupPhase.ContentEntrance
             }
         }
     }
@@ -46,7 +56,7 @@ internal class StartupTransition private constructor(screen: SplashScreen) {
                 // 固定首屏槽位，骨架替换成真实数据时沿用同一进度。
                 visibleCards = list.layoutInfo.visibleItemsInfo.count {
                     it.contentType == CatalogCard
-                }
+                }.takeIf { it > 0 } ?: InitialCardSlots
                 clock.animateTo(StartupMotion.End.toFloat(), StartupMotion.clock) {
                     splash?.let { view ->
                         val progress = StartupMotion.exit(value)
@@ -70,8 +80,7 @@ internal class StartupTransition private constructor(screen: SplashScreen) {
     }
 
     fun finish() {
-        active = false
-        finished = true
+        phase = StartupPhase.ContentReady
         removeSplash()
     }
 
@@ -91,6 +100,8 @@ internal class StartupTransition private constructor(screen: SplashScreen) {
     }
 
     companion object {
+        // 延迟骨架期间还没有可测量的卡片，给随后出现的首屏保留同一时间轴。
+        const val InitialCardSlots = 6
         const val CatalogCard = "catalog-card"
         private var firstActivity = true
 

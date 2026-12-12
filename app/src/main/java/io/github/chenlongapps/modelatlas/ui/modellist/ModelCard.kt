@@ -47,6 +47,7 @@ internal fun ModelCard(
     isFavorite: Boolean = false,
     showCatalogExtras: Boolean = true,
     reveal: CatalogCardReveal? = null,
+    update: CatalogUpdate? = null,
 ) {
     CatalogCardSurface(
         modifier = modifier.fillMaxWidth().then(modelCardContainerModifier(model.id)).testTag("model:${model.id}").then(
@@ -58,7 +59,7 @@ internal fun ModelCard(
         ),
     ) {
         val content = @Composable {
-            ModelCardContent(model, isFavorite, showCatalogExtras, reveal)
+            ModelCardContent(model, isFavorite, showCatalogExtras, reveal, update)
         }
         if (reveal == null) content() else reveal.Content(content)
     }
@@ -79,7 +80,9 @@ private fun ModelCardContent(
     isFavorite: Boolean,
     showCatalogExtras: Boolean,
     reveal: CatalogCardReveal?,
+    update: CatalogUpdate?,
 ) {
+    val old = update?.previous(model.id) ?: model
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.padding(Layout.CatalogCardPadding),
@@ -90,22 +93,42 @@ private fun ModelCardContent(
             horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
             verticalAlignment = Alignment.Top,
         ) {
-            ModelIdentity(model.name, model.lab, model.openWeights, model.license,
-                modifier = Modifier.weight(1f), modelId = model.id, showClosedWeights = false)
+            update.CrossfadeField(
+                old.name != model.name || old.openWeights != model.openWeights ||
+                    (model.openWeights == true && old.license != model.license &&
+                        shortLicenseLabel(old.license) != shortLicenseLabel(model.license)),
+                Modifier.weight(1f),
+            ) { previous ->
+                val identity = if (previous) old else model
+                ModelIdentity(identity.name, identity.lab, identity.openWeights, identity.license,
+                    modelId = model.id, sharedElementsEnabled = !previous, showClosedWeights = false)
+            }
             if (isFavorite) {
                 Icon(painterResource(R.drawable.ic_favorite_filled), contentDescription = stringResource(R.string.favorite_saved),
                     modifier = Modifier.size(Dimensions.SmallIcon).testTag("model-favorite:${model.id}"), tint = colors.primary)
             }
         }
         val details = @Composable {
-            ModelCoreMetrics(model.releaseDate, model.contextLimitTokens, model.outputLimitTokens, showReleaseDate = showCatalogExtras)
-            ModelModalities(model.inputModalities, model.outputModalities)
+            update.CrossfadeField(
+                old.releaseDate != model.releaseDate || old.contextLimitTokens != model.contextLimitTokens ||
+                    old.outputLimitTokens != model.outputLimitTokens,
+            ) { previous ->
+                val metrics = if (previous) old else model
+                ModelCoreMetrics(metrics.releaseDate, metrics.contextLimitTokens, metrics.outputLimitTokens,
+                    showReleaseDate = showCatalogExtras)
+            }
+            update.CrossfadeField(old.inputModalities != model.inputModalities || old.outputModalities != model.outputModalities) { previous ->
+                val modalities = if (previous) old else model
+                ModelModalities(modalities.inputModalities, modalities.outputModalities)
+            }
             if (showCatalogExtras) {
                 HorizontalDivider(
                     modifier = Modifier.testTag("model-price-divider"),
                     color = colors.outlineVariant.copy(alpha = 0.5f),
                 )
-                PriceSection(model.price)
+                update.CrossfadeField(!old.price.sameDisplayedPrices(model.price)) { previous ->
+                    PriceSection(if (previous) old.price else model.price)
+                }
             }
         }
         if (reveal == null) details() else Column(
@@ -114,6 +137,13 @@ private fun ModelCardContent(
         ) { details() }
     }
 }
+
+// 供应商和阶梯报价不在卡片上展示，不应触发报价淡化。
+internal fun ModelPriceSummary?.sameDisplayedPrices(other: ModelPriceSummary?): Boolean =
+    this === other || (this?.input == other?.input && this?.output == other?.output &&
+        this?.cacheRead == other?.cacheRead && this?.cacheWrite == other?.cacheWrite &&
+        this?.inputAudio == other?.inputAudio && this?.outputAudio == other?.outputAudio &&
+        this?.reasoning == other?.reasoning)
 
 private data class PriceMetric(@StringRes val label: Int, val amount: Double?, val tag: String)
 

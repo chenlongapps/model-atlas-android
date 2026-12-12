@@ -9,6 +9,7 @@ internal data class CatalogEntry(val id: String, val model: ModelSummary?, val f
 /** 收藏增删仍实时生效，目录同步带来的身份／可用性变化则跟随列表展示快照。 */
 internal class CatalogFavoriteSnapshot(models: List<ModelSummary>) {
     private val modelsById = models.associateBy { it.id }
+    operator fun get(id: String) = modelsById[id]
     private val identities = mutableMapOf<String, FavoriteIdentity>()
 
     fun project(favorites: List<FavoriteModel>): List<FavoriteModel> {

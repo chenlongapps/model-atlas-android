@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -38,6 +39,27 @@ class ModelListViewModelTest {
     private var nextKey = 0
 
     @After fun tearDown() = store.clear()
+
+    @Test fun skeletonDeadlineOnlyAppliesToPendingInitialRead() = runTest {
+        for (elapsed in listOf(150L, 239L, 240L)) {
+            val repository = cachedRepository().apply {
+                observationGate = CompletableDeferred()
+                gate = CompletableDeferred()
+            }
+            val viewModel = create(repository)
+            advanceTimeBy(elapsed)
+            runCurrent()
+            assertEquals(elapsed >= 240, viewModel.uiState.value.showSkeleton)
+            repository.observationGate!!.complete(Unit)
+            runCurrent()
+            advanceTimeBy(1_000L)
+            assertEquals(RefreshMode.AUTOMATIC, viewModel.uiState.value.refreshMode)
+            assertFalse(viewModel.uiState.value.showSkeleton)
+            assertFalse(viewModel.uiState.value.isManualRefreshing)
+            repository.gate!!.complete(Unit)
+            advanceUntilIdle()
+        }
+    }
 
     @Test fun firstLoadPublishesCommittedSnapshotWithoutContinuingToObserve() = runTest {
         val repository = FakeRepository()
@@ -126,7 +148,7 @@ class ModelListViewModelTest {
         val repository = FakeRepository().apply { bundle = bundled; gate = CompletableDeferred() }
         val viewModel = create(repository)
         advanceUntilIdle()
-        assertEquals(ModelListUiState(bundled, isLoading = false, isRefreshing = true), viewModel.uiState.value)
+        assertEquals(ModelListUiState(bundled, isLoading = false, refreshMode = RefreshMode.AUTOMATIC), viewModel.uiState.value)
         repository.gate!!.complete(Unit)
         advanceUntilIdle()
         assertEquals(repository.remoteModels, repository.models.value)
@@ -185,7 +207,7 @@ class ModelListViewModelTest {
         repository.remoteModels = listOf(ModelSummary("lab/new", "New"))
         val viewModel = create(repository)
         advanceUntilIdle()
-        val refreshing = ModelListUiState(cached, isLoading = false, isRefreshing = true)
+        val refreshing = ModelListUiState(cached, isLoading = false, refreshMode = RefreshMode.AUTOMATIC)
         assertEquals(refreshing, viewModel.uiState.value)
         assertEquals(1, repository.refreshes)
 
@@ -216,7 +238,7 @@ class ModelListViewModelTest {
             val viewModel = create(repository)
             advanceUntilIdle()
             assertEquals(remote, repository.models.value)
-            assertEquals(ModelListUiState(remote, isLoading = false, message = ModelListMessage.UPDATED), viewModel.uiState.value)
+            assertEquals(ModelListUiState(remote, isLoading = false, automaticUpdate = true), viewModel.uiState.value)
             assertEquals(0, repository.activeObservers)
         }
     }
@@ -242,7 +264,7 @@ class ModelListViewModelTest {
         assertEquals(repository.models.value, viewModel.uiState.value.models)
         assertNull(viewModel.uiState.value.error)
         assertEquals(ModelListError.NETWORK, viewModel.uiState.value.refreshError)
-        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertFalse(viewModel.uiState.value.isManualRefreshing)
         viewModel.clearMessage()
         assertNull(viewModel.uiState.value.refreshError)
     }
@@ -288,7 +310,7 @@ class ModelListViewModelTest {
         val query = ModelListQuery(search = "Updated", labs = setOf("lab"), weights = WeightFilter.OPEN)
         viewModel.setQuery(query)
         assertTrue(viewModel.uiState.value.visibleModels.isEmpty())
-        assertTrue(viewModel.uiState.value.isRefreshing)
+        assertEquals(RefreshMode.AUTOMATIC, viewModel.uiState.value.refreshMode)
         repository.gate!!.complete(Unit)
         advanceUntilIdle()
         assertEquals(query, viewModel.uiState.value.query)
@@ -301,34 +323,34 @@ class ModelListViewModelTest {
         val viewModel = create(repository)
         advanceUntilIdle()
         repeat(5) { viewModel.refresh() }
-        assertTrue(viewModel.uiState.value.isRefreshing)
+        assertTrue(viewModel.uiState.value.isManualRefreshing)
         repository.gate!!.complete(Unit)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.models.isEmpty())
         assertEquals(1, repository.refreshes)
         assertEquals(ModelListMessage.UPDATED, viewModel.uiState.value.message)
-        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertFalse(viewModel.uiState.value.isManualRefreshing)
     }
 
-    @Test fun pullDuringUnchangedAutomaticRefreshAddsNoNotice() = runTest {
+    @Test fun pullDuringUnchangedAutomaticRefreshReportsUpToDate() = runTest {
         val repository = cachedRepository().apply { gate = CompletableDeferred() }
         val viewModel = create(repository)
         advanceUntilIdle()
         viewModel.refresh()
         repository.gate!!.complete(Unit)
         advanceUntilIdle()
-        assertNull(viewModel.uiState.value.message)
+        assertEquals(ModelListMessage.UP_TO_DATE, viewModel.uiState.value.message)
         assertEquals(1, repository.refreshes)
     }
 
-    @Test fun pullDuringFailedAutomaticRefreshAddsNoError() = runTest {
+    @Test fun pullDuringFailedAutomaticRefreshReportsError() = runTest {
         val repository = cachedRepository().apply { gate = CompletableDeferred(); failure = IOException("offline") }
         val viewModel = create(repository)
         advanceUntilIdle()
         viewModel.refresh()
         repository.gate!!.complete(Unit)
         advanceUntilIdle()
-        assertEquals(ModelListUiState(repository.models.value, isLoading = false), viewModel.uiState.value)
+        assertEquals(ModelListUiState(repository.models.value, isLoading = false, refreshError = ModelListError.NETWORK), viewModel.uiState.value)
         assertEquals(1, repository.refreshes)
     }
 
@@ -355,11 +377,11 @@ class ModelListViewModelTest {
         viewModel.refresh()
         advanceUntilIdle()
         assertEquals(old, viewModel.uiState.value.models)
-        assertTrue(viewModel.uiState.value.isRefreshing)
+        assertTrue(viewModel.uiState.value.isManualRefreshing)
         repository.observationGate!!.complete(Unit)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.models.isEmpty())
-        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertFalse(viewModel.uiState.value.isManualRefreshing)
     }
 
     @Test fun manualReadFailurePreservesSnapshotAndCanBeRetried() = runTest {
@@ -385,7 +407,7 @@ class ModelListViewModelTest {
         repository.gate = CompletableDeferred()
         val viewModel = create(repository)
         advanceUntilIdle()
-        assertEquals(ModelListUiState(isLoading = false, isRefreshing = true), viewModel.uiState.value)
+        assertEquals(ModelListUiState(isLoading = false, refreshMode = RefreshMode.AUTOMATIC), viewModel.uiState.value)
         repository.gate!!.complete(Unit)
         advanceUntilIdle()
         assertEquals(repository.remoteModels, viewModel.uiState.value.models)
@@ -528,7 +550,7 @@ class ModelListViewModelTest {
 
     private fun cachedRepository() = FakeRepository().apply { local = true; models.value = remoteModels }
     private fun create(repository: ModelRepository, handle: SavedStateHandle = SavedStateHandle()) =
-        ModelListViewModel(repository, handle).also { store.put("list-${nextKey++}", it) }
+        ModelListViewModel(repository, handle, mainDispatcher.dispatcher).also { store.put("list-${nextKey++}", it) }
 
     private class FakeRepository : ModelRepository {
         override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf<ModelDetail?>(null)

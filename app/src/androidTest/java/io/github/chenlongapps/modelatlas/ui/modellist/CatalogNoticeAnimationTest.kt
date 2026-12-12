@@ -102,7 +102,7 @@ class CatalogNoticeAnimationTest {
     @Test fun refreshAndNewResultCanInterruptAnExitWithoutLeavingOldContent() {
         val state = show(idle.copy(refreshError = ModelListError.NETWORK))
         compose.mainClock.autoAdvance = false
-        compose.runOnIdle { state.value = idle.copy(isRefreshing = true) }
+        compose.runOnIdle { state.value = idle.copy(refreshMode = RefreshMode.MANUAL) }
         compose.mainClock.advanceTimeBy(80)
         compose.runOnIdle { state.value = idle.copy(message = ModelListMessage.UPDATED) }
         compose.mainClock.advanceTimeBy(300)

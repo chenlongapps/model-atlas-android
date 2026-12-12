@@ -132,6 +132,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ModelAtlasApp(
+    modelListViewModel: ModelListViewModel,
     modifier: Modifier = Modifier,
     navigationAutoHideEnabled: Boolean = false,
     onNavigationAutoHideChange: (Boolean) -> Unit = {},
@@ -144,8 +145,6 @@ fun ModelAtlasApp(
 ) {
     // Activity 作用域：弹出独立路由不丢对话／草稿，配置重建不取消请求。
     val chatViewModel: ChatViewModel = hiltViewModel()
-    // 模型页与设置中的目录总数使用同一份已发布快照。
-    val modelListViewModel: ModelListViewModel = hiltViewModel()
     // 只读取 State 对象，不在此处订阅值；输入变化只重组共享底栏。
     val chatState = chatViewModel.uiState.collectAsStateWithLifecycle()
     val owner = checkNotNull(LocalViewModelStoreOwner.current)

@@ -11,7 +11,7 @@ import org.junit.Test
 
 class ModelListMapperTest {
     @Test fun projectsMimeModalitiesWithoutChangingThePersistedRow() {
-        val source = row("lab/model", null, null).copy(
+        val source = row("lab/model").copy(
             type = "llm",
             inputModalities = listOf("text", "image/png", "image/jpeg", "audio/wav", "video/mp4", "application/pdf"),
             outputModalities = listOf("image/webp", "image", "future"),
@@ -23,10 +23,10 @@ class ModelListMapperTest {
         assertEquals(6, source.inputModalities.size)
     }
 
-    @Test fun emitsOneSummaryPerCanonicalModelRegardlessOfProviders() {
+    @Test fun emitsOneSummaryPerCanonicalModelEvenForRepeatedRows() {
         val models = listOf(
-            row("a", "p1", "First"), row("a", "p1", "First"), row("a", "p2", "Second"),
-            row("b", null, null),
+            row("a"), row("a"), row("a"),
+            row("b"),
         ).toModelSummaries()
         assertEquals(listOf("a", "b"), models.map { it.id })
         assertNull(models[1].releaseDate)
@@ -35,14 +35,14 @@ class ModelListMapperTest {
     }
 
     @Test fun doesNotMergeModelsWithSameName() {
-        val models = listOf(row("a", null, null), row("b", "p", " ")).toModelSummaries()
+        val models = listOf(row("a"), row("b")).toModelSummaries()
         assertEquals(2, models.size)
         assertEquals("Same name", models[0].name)
         assertEquals("Same name", models[1].name)
     }
 
     @Test fun mapsCanonicalMetadataWithoutLosingPrecisionOrModalityDirection() {
-        val model = listOf(row("lab/model/version", "api-provider", "API").copy(
+        val model = listOf(row("lab/model/version").copy(
             releaseDate = "2026-10",
             contextLimitTokens = 5_000_000_000L,
             outputLimitTokens = 0L,
@@ -58,7 +58,7 @@ class ModelListMapperTest {
     }
 
     @Test fun preservesUnknownAndEmptyModalitiesAndNormalizesBlankDate() {
-        val model = listOf(row("lab/model", null, null).copy(
+        val model = listOf(row("lab/model").copy(
             type = "llm",
             releaseDate = " ",
             inputModalities = null,
@@ -70,7 +70,7 @@ class ModelListMapperTest {
     }
 
     @Test fun appliesFilterAndUsesStableIdForBlankName() {
-        val source = row("a", null, null)
+        val source = row("a")
         val models = listOf(
             source.copy(name = " "),
             source.copy(id = "embedding", type = "embedding"),
@@ -82,10 +82,10 @@ class ModelListMapperTest {
 
     @Test fun ordersByReleaseDateNewestFirstKeepingSourcePrecision() {
         val models = listOf(
-            row("lab/old", null, null).copy(releaseDate = "2025"),
-            row("lab/month", null, null).copy(releaseDate = "2025-06"),
-            row("lab/day", null, null).copy(releaseDate = "2025-06-01"),
-            row("lab/newest", null, null).copy(releaseDate = "2026-01-15"),
+            row("lab/old").copy(releaseDate = "2025"),
+            row("lab/month").copy(releaseDate = "2025-06"),
+            row("lab/day").copy(releaseDate = "2025-06-01"),
+            row("lab/newest").copy(releaseDate = "2026-01-15"),
         ).toModelSummaries()
         assertEquals(
             listOf("lab/newest", "lab/day", "lab/month", "lab/old"),
@@ -95,9 +95,9 @@ class ModelListMapperTest {
 
     @Test fun placesMissingAndBlankReleaseDatesLast() {
         val models = listOf(
-            row("lab/missing", null, null),
-            row("lab/dated", null, null).copy(releaseDate = "2026-01"),
-            row("lab/blank", null, null).copy(releaseDate = " "),
+            row("lab/missing"),
+            row("lab/dated").copy(releaseDate = "2026-01"),
+            row("lab/blank").copy(releaseDate = " "),
         ).toModelSummaries()
         assertEquals(
             listOf("lab/dated", "lab/blank", "lab/missing"),
@@ -107,19 +107,19 @@ class ModelListMapperTest {
 
     @Test fun breaksDateTiesByNameIgnoringCaseThenByStableId() {
         val models = listOf(
-            row("x/one", null, null).copy(name = "Zeta", releaseDate = "2026-01"),
-            row("x/two", null, null).copy(name = "alpha", releaseDate = "2026-01"),
-            row("x/three", null, null).copy(name = "Alpha", releaseDate = "2026-01"),
+            row("x/one").copy(name = "Zeta", releaseDate = "2026-01"),
+            row("x/two").copy(name = "alpha", releaseDate = "2026-01"),
+            row("x/three").copy(name = "Alpha", releaseDate = "2026-01"),
         ).toModelSummaries()
         assertEquals(listOf("x/three", "x/two", "x/one"), models.map { it.id })
     }
 
     @Test fun mapsOpenWeightsThreeStatesAndBlankLicenseAsMissing() {
         val models = listOf(
-            row("lab/open", null, null).copy(openWeights = true, license = "MIT"),
-            row("lab/closed", null, null).copy(openWeights = false, license = "proprietary"),
-            row("lab/unknown", null, null),
-            row("lab/blank-license", null, null).copy(openWeights = true, license = "  "),
+            row("lab/open").copy(openWeights = true, license = "MIT"),
+            row("lab/closed").copy(openWeights = false, license = "proprietary"),
+            row("lab/unknown"),
+            row("lab/blank-license").copy(openWeights = true, license = "  "),
         ).toModelSummaries()
         val byId = models.associateBy { it.id }
         assertEquals(true, byId.getValue("lab/open").openWeights)
@@ -143,9 +143,9 @@ class ModelListMapperTest {
             ),
         )
         val models = listOf(
-            row("openai/gpt-x", "openrouter", "OpenRouter"),
-            row("microsoft/phi-x", "novita-ai", "Novita AI"),
-            row("lab/no-price", "p", "P"),
+            row("openai/gpt-x"),
+            row("microsoft/phi-x"),
+            row("lab/no-price"),
         ).toModelSummaries(priceRows)
         val byId = models.associateBy { it.id }
         val official = byId.getValue("openai/gpt-x").price
@@ -166,11 +166,11 @@ class ModelListMapperTest {
                 ModelOfferingPriceRow("not-in-rows", "p", "P", "m", OfferingPricingLocal(input = 1.0, output = 2.0)),
             ),
         )
-        val models = listOf(row("lab/model", null, null)).toModelSummaries(priceRows)
+        val models = listOf(row("lab/model")).toModelSummaries(priceRows)
         assertNull(models.single().price)
     }
 
-    private fun row(id: String, providerId: String?, providerName: String?) = ModelListRow(
-        id, "Same name", " ", null, listOf("text"), listOf("text"), providerId, providerName,
+    private fun row(id: String) = ModelListRow(
+        id, "Same name", null, listOf("text"), listOf("text"),
     )
 }

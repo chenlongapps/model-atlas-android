@@ -79,7 +79,7 @@ class CatalogStatusNoticeTest {
         assertEquals(1, refreshes)
 
         // 刷新期间只保留上方的下拉刷新指示器，内联提醒不占位。
-        compose.runOnIdle { state.value = state.value.copy(isRefreshing = true) }
+        compose.runOnIdle { state.value = state.value.copy(refreshMode = RefreshMode.MANUAL) }
         assertOnlyPullToRefreshIndicatorIsVisible()
         compose.onNodeWithText("立即更新").assertDoesNotExist()
         compose.onNodeWithText("关闭").assertDoesNotExist()
@@ -182,7 +182,7 @@ class CatalogStatusNoticeTest {
 
         compose.runOnIdle { state.value = state.value.copy(refreshError = null) }
         compose.mainClock.advanceTimeBy(1_000)
-        compose.runOnIdle { state.value = state.value.copy(isRefreshing = true, message = null) }
+        compose.runOnIdle { state.value = state.value.copy(refreshMode = RefreshMode.MANUAL, message = null) }
         compose.mainClock.advanceTimeBy(60_000)
         assertOnlyPullToRefreshIndicatorIsVisible()
         assertEquals(0, dismissals)

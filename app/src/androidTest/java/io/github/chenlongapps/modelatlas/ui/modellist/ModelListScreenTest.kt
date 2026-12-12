@@ -580,7 +580,7 @@ class ModelListScreenTest {
     }
 
     @Test fun loadingDoesNotLookLikeEmptyResults() {
-        show(ModelListUiState())
+        show(ModelListUiState(showSkeleton = true))
         compose.onNodeWithContentDescription("正在加载模型目录…").assertIsDisplayed()
         compose.onNodeWithTag("model-skeleton:0").assertIsDisplayed()
         compose.onNodeWithText("暂无符合收录规则的 LLM 模型。").assertDoesNotExist()

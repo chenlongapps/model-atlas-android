@@ -99,8 +99,10 @@ class CatalogDatabaseTest {
         val rows = dao.observeModelRows().first()
         val models = rows.toModelSummaries()
         assertEquals(listOf("model", "no-provider"), models.map { it.id })
-        assertEquals(listOf("p1", "p2"), rows.filter { it.id == "model" }.map { it.providerId })
-        assertNull(rows.single { it.id == "no-provider" }.providerId)
+        assertEquals(listOf("model", "no-provider"), rows.map { it.id })
+        val prices = dao.observeOfferingPriceRows().first()
+        assertEquals(listOf("p1", "p1", "p2"), prices.filter { it.canonicalModelId == "model" }.map { it.providerId })
+        assertTrue(prices.none { it.canonicalModelId == "no-provider" })
     }
 
     @Test fun projectsCanonicalMetadataInsteadOfServiceOverrides() = runBlocking {
@@ -197,7 +199,7 @@ class CatalogDatabaseTest {
         val rows = dao.observeModelRows().first()
         assertEquals(1, rows.size)
         assertEquals("Updated", rows.single().name)
-        assertEquals("Renamed provider", rows.single().providerName)
+        assertEquals("Renamed provider", dao.observeOfferingPriceRows().first().single().providerName)
         dao.replaceCatalog(CatalogSnapshot(emptyList(), emptyList(), emptyList()))
         assertTrue(dao.observeModelRows().first().isEmpty())
     }

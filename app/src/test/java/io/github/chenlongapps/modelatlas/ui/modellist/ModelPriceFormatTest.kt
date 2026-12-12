@@ -1,9 +1,22 @@
 package io.github.chenlongapps.modelatlas.ui.modellist
 
+import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
+import io.github.chenlongapps.modelatlas.data.model.ModelPriceTierSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelPriceFormatTest {
+    @Test fun onlyDisplayedPricesTriggerCardTransitions() {
+        val price = ModelPriceSummary("p", "Provider", false)
+        assertTrue(price.sameDisplayedPrices(null))
+        assertTrue(price.sameDisplayedPrices(price.copy(providerName = "Renamed",
+            tiers = listOf(ModelPriceTierSummary("context", 100, input = 1.0)))))
+        assertFalse(price.sameDisplayedPrices(price.copy(input = 0.0)))
+        assertFalse(price.sameDisplayedPrices(price.copy(outputAudio = 1.0)))
+    }
+
     @Test fun keepsAtLeastTwoDecimalPlaces() {
         assertEquals("$0.00", formatUsdPerMillionTokens(0.0))
         assertEquals("$4.00", formatUsdPerMillionTokens(4.0))

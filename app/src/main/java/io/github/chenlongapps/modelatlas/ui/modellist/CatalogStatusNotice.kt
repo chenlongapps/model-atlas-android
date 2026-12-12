@@ -36,7 +36,7 @@ import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 internal fun ModelListUiState.hasCatalogNotice(): Boolean =
-    !isLoading && !isRefreshing && error == null &&
+    !isLoading && refreshMode == RefreshMode.IDLE && error == null &&
         (message != null || refreshError != null)
 
 /** 只保留提醒的展示字段，避免目录内容变化触发动画或保留整份模型列表。 */

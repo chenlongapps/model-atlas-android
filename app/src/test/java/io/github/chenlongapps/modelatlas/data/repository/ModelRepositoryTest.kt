@@ -179,8 +179,8 @@ class ModelRepositoryTest {
     @Test fun observesPersistedRowsNotRemoteDtoOrHardcodedData() = runTest {
         val repository = repository(StandardTestDispatcher(testScheduler))
         store.rows.value = listOf(
-            ModelListRow("saved", "Saved model", null, "llm", null, null, null, null),
-            ModelListRow("embedding", "Embedding", null, "embedding", null, null, null, null),
+            ModelListRow("saved", "Saved model", "llm", null, null),
+            ModelListRow("embedding", "Embedding", "embedding", null, null),
         )
         val models = repository.observeModels().first()
         assertEquals(listOf("saved"), models.map { it.id })
@@ -194,8 +194,8 @@ class ModelRepositoryTest {
     @Test fun combinesCanonicalRowsWithSeparatePriceProjection() = runTest {
         val repository = repository(StandardTestDispatcher(testScheduler))
         store.rows.value = listOf(
-            ModelListRow("openai/gpt-x", "GPT X", null, "llm", null, null, "openai", "OpenAI"),
-            ModelListRow("lab/unpriced", "Unpriced", null, "llm", null, null, "openrouter", "OpenRouter"),
+            ModelListRow("openai/gpt-x", "GPT X", "llm", null, null),
+            ModelListRow("lab/unpriced", "Unpriced", "llm", null, null),
         )
         store.priceRows.value = listOf(
             ModelOfferingPriceRow(

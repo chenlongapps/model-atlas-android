@@ -35,8 +35,8 @@ class RoomFavoriteRepository @Inject constructor(
             val f = record.favorite
             val summary = record.model?.let { detail ->
                 val m = detail.model
-                val rows = listOf(ModelListRow(m.id, m.name, m.description, m.type,
-                    m.inputModalities, m.outputModalities, null, null, m.releaseDate,
+                val rows = listOf(ModelListRow(m.id, m.name, m.type,
+                    m.inputModalities, m.outputModalities, m.releaseDate,
                     m.contextLimitTokens, m.outputLimitTokens, m.openWeights, m.license))
                 val prices = detail.offerings.mapNotNull { (offering, provider) ->
                     offering.pricing?.let { ModelOfferingPriceRow(m.id, provider.id, provider.name, offering.id, it) }

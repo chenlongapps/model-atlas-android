@@ -103,8 +103,8 @@ class AtlasCatalogMapperTest {
         assertEquals(29, model.inputModalities!!.size)
         assertEquals(release.models.getValue(model.id).modalities!!.input, model.inputModalities)
         val detail = ModelDetailRecord(model, emptyList()).toModelDetail()!!
-        val summary = listOf(ModelListRow(model.id, model.name, model.description, model.type,
-            model.inputModalities, model.outputModalities, null, null)).toModelSummaries().single()
+        val summary = listOf(ModelListRow(model.id, model.name, model.type,
+            model.inputModalities, model.outputModalities)).toModelSummaries().single()
         assertEquals(listOf("text", "image", "audio", "video", "pdf"), detail.metadata.inputModalities)
         assertEquals(detail.metadata.inputModalities, summary.inputModalities)
         assertEquals(listOf("text"), summary.outputModalities)

@@ -28,8 +28,8 @@ internal data class AtlasModalityFixture(val summary: ModelSummary, val detail: 
 /** 不用手写五类数据掩盖 MIME 投影问题。 */
 internal fun realAtlasModalityFixture(): AtlasModalityFixture = runBlocking(Dispatchers.IO) {
     val model = bundledSnapshot().models.first { it.id == "google/gemini-2.0-flash" }
-    val summary = listOf(ModelListRow(model.id, model.name, model.description, model.type,
-        model.inputModalities, model.outputModalities, null, null)).toModelSummaries().single()
+    val summary = listOf(ModelListRow(model.id, model.name, model.type,
+        model.inputModalities, model.outputModalities)).toModelSummaries().single()
     AtlasModalityFixture(summary, ModelDetailRecord(model, emptyList()).toModelDetail()!!, requireNotNull(model.inputModalities))
 }
 

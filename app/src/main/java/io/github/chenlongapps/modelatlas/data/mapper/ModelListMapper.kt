@@ -11,7 +11,7 @@ import io.github.chenlongapps.modelatlas.data.model.PriceProviderPolicy
 import io.github.chenlongapps.modelatlas.data.model.toModalityCategories
 
 /**
- * 输入来自按名称和稳定 ID 排序的左连接；缺少服务商时仍保留规范模型。
+ * 输入来自按名称和稳定 ID 排序的规范模型投影；缺少服务商时仍保留规范模型。
  *
  * 输出按发布时间倒序（最新在前）：缺失或空白发布时间的模型排在最后，发布时间相同再按名称
  * （不区分大小写）和稳定 ID 稳定排序。发布日期保留来源精度，这里只按字符串字典序比较，
@@ -22,8 +22,7 @@ import io.github.chenlongapps.modelatlas.data.model.toModalityCategories
 fun List<ModelListRow>.toModelSummaries(
     priceRowsByCanonicalModelId: Map<String, List<ModelOfferingPriceRow>> = emptyMap(),
 ): List<ModelSummary> =
-    groupBy { it.id }.values.mapNotNull { rows ->
-        val model = rows.first()
+    distinctBy { it.id }.mapNotNull { model ->
         if (!LlmInclusionPolicy.includes(model.type, model.inputModalities, model.outputModalities)) {
             return@mapNotNull null
         }

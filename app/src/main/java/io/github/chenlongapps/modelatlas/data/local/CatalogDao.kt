@@ -52,15 +52,10 @@ abstract class CatalogDao {
 
     @Query(
         """
-        SELECT DISTINCT m.id, m.name, m.description, m.type,
-            m.inputModalities, m.outputModalities,
-            m.releaseDate, m.contextLimitTokens, m.outputLimitTokens,
-            m.openWeights, m.license,
-            p.id AS providerId, p.name AS providerName
-        FROM models AS m
-        LEFT JOIN model_offerings AS o ON o.canonicalModelId = m.id
-        LEFT JOIN providers AS p ON p.id = o.providerId
-        ORDER BY m.name COLLATE NOCASE, m.id, p.name COLLATE NOCASE, p.id
+        SELECT id, name, type, inputModalities, outputModalities,
+            releaseDate, contextLimitTokens, outputLimitTokens, openWeights, license
+        FROM models
+        ORDER BY name COLLATE NOCASE, id
         """,
     )
     abstract fun observeModelRows(): Flow<List<ModelListRow>>

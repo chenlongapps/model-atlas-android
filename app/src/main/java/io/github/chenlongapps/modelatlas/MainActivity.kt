@@ -21,6 +21,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasApp
+import io.github.chenlongapps.modelatlas.ui.modellist.ModelListViewModel
 import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
 import io.github.chenlongapps.modelatlas.ui.startup.StartupTransition
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
@@ -51,8 +52,11 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         })
+        // 主题首读和目录首读并行，首帧条件仍只依赖主题。
+        val appearanceState = appearance.uiState
+        val catalog = viewModels<ModelListViewModel>().value
         setContent {
-            val state by appearance.uiState.collectAsStateWithLifecycle()
+            val state by appearanceState.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val dark = state.appearance.mode.isDark(systemDark)
             ModelAtlasTheme(appearance = state.appearance) {
@@ -75,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 if (state.startupComplete) {
                     CompositionLocalProvider(LocalStartup provides startup?.takeIf { it.active }) {
                         ModelAtlasApp(
+                            modelListViewModel = catalog,
                             navigationAutoHideEnabled = state.appearance.navigationAutoHideEnabled,
                             onNavigationAutoHideChange = appearance::setNavigationAutoHideEnabled,
                             settingsEditable = state.canEdit,

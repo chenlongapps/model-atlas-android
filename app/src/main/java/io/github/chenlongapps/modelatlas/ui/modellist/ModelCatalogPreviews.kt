@@ -21,8 +21,26 @@ private fun ModelCatalogPreview() = AtlasPreviewTheme {
 
 @AtlasScreenStatePreview
 @Composable
-private fun ModelCatalogLoadingPreview() = AtlasPreviewTheme {
+private fun ModelCatalogInitialSnapshotPreview() = AtlasPreviewTheme {
     ModelListScreen(ModelListUiState())
+}
+
+@AtlasScreenStatePreview
+@Composable
+private fun ModelCatalogLoadingPreview() = AtlasPreviewTheme {
+    ModelListScreen(ModelListUiState(showSkeleton = true))
+}
+
+@AtlasScreenStatePreview
+@Composable
+private fun ModelCatalogSyncingPreview() = AtlasPreviewTheme {
+    ModelListScreen(ModelListUiState(ModelPreviewData.catalog, isLoading = false, refreshMode = RefreshMode.AUTOMATIC))
+}
+
+@AtlasScreenStatePreview
+@Composable
+private fun ModelCatalogUpdatedPreview() = AtlasPreviewTheme {
+    ModelListScreen(ModelListUiState(ModelPreviewData.catalog, isLoading = false, automaticUpdate = true))
 }
 
 @AtlasScreenStatePreview

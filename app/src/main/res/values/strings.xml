@@ -101,6 +101,7 @@
     <string name="modality_audio">音频</string>
     <string name="modality_video">视频</string>
     <string name="model_list_loading">正在加载模型目录…</string>
+    <string name="model_list_syncing">正在同步模型目录</string>
     <string name="model_list_refresh">刷新目录</string>
     <string name="benchmark_refresh">刷新评测</string>
     <string name="benchmark_updated">评测数据已更新</string>

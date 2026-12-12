@@ -39,7 +39,7 @@
 
 | 查询 | 读取边界 |
 | --- | --- |
-| `observeModelRows()` | 模型左连接服务商，保留无关联模型，不把未匹配服务变成模型；只取规范字段、不含价格 |
+| `observeModelRows()` | 每个规范模型只读一行列表字段，保留无关联模型，跳过长描述及服务商连接；报价单独查询 |
 | `observeOfferingPriceRows()` | `canonicalModelId` 与 `pricing` 非空的服务，按模型／服务商／服务键稳定返回；不在 SQL 挑价格／档位 |
 | `observeModelDetail(id)` | 单事务嵌套 Relation：模型、全部关联服务／服务商、成绩及可选定义；无价不排除，无服务合法，不存在返回 null |
 | `observeBenchmarkRankings()` | 单事务批量定义／成绩／当前模型最小身份，避免逐模型读取或不同发布 Flow 拼接 |

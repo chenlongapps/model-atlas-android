@@ -105,6 +105,7 @@
     <string name="modality_audio">Audio</string>
     <string name="modality_video">Video</string>
     <string name="model_list_loading">Loading model catalog…</string>
+    <string name="model_list_syncing">Syncing model catalog</string>
     <string name="model_list_refresh">Refresh catalog</string>
     <string name="benchmark_refresh">Refresh benchmarks</string>
     <string name="benchmark_updated">Benchmarks updated</string>
