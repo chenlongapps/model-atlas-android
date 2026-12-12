@@ -44,6 +44,10 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             git merge-base --is-ancestor "$commit" "$GITHUB_SHA"
             git checkout --detach "$commit"
+            # Use corrected JVM tests only if all application and build inputs still match.
+            if git diff --quiet "$commit" "$GITHUB_SHA" -- . ':!app/src/test' ':!.github/workflows' ':!docs' ':!README.md' ':!TODO.md'; then
+              git restore --staged --worktree --source="$GITHUB_SHA" -- app/src/test
+            fi
           else
             test "$commit" = "$GITHUB_SHA"
           fi
@@ -62,6 +66,9 @@ jobs:
           fi
       - name: Test and lint before signing
         run: ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest :app:lintDebug :app:lintRelease
+      - name: Restore tagged tests before signing
+        if: github.event_name == 'workflow_dispatch'
+        run: git restore --staged --worktree --source=HEAD -- app/src/test
       - name: Sign and verify Release
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

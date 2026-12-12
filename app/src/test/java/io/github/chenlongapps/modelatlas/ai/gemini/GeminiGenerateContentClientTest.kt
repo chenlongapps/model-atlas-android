@@ -156,7 +156,8 @@ class GeminiGenerateContentClientTest {
         }
     }
 
-    @Test fun tokenLimitRetainsVisibleTailWithoutCommittingCalls() = runBlocking {
+    // 和 transport 使用同一调度器，让异常前发出的正文同步到达断言，避免 flowOn 取消在途元素。
+    @Test fun tokenLimitRetainsVisibleTailWithoutCommittingCalls() = runBlocking(Dispatchers.IO) {
         MockWebServer().use { server ->
             server.start()
             server.enqueue(sse(candidate("""{"text":"prefix "},""" + call("pending", signed = true)),
@@ -322,7 +323,8 @@ class GeminiGenerateContentClientTest {
         }
     }
 
-    @Test fun validatesTerminationEachTimeAndRejectsPartialTrailingUsageEvents() = runBlocking {
+    // 和 transport 使用同一调度器，让异常前发出的正文同步到达断言，避免 flowOn 取消在途元素。
+    @Test fun validatesTerminationEachTimeAndRejectsPartialTrailingUsageEvents() = runBlocking(Dispatchers.IO) {
         MockWebServer().use { server ->
             server.start()
             val client = client()

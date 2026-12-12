@@ -42,7 +42,7 @@
 
 ## 失败与重试
 
-如果失败原因在工作流本身，原运行重试仍会使用旧流程。将修复合入 main 后，在 Android Release → Run workflow 选择 main 并填入已有 Tag，例如 `v0.1.0`。仅允许构建 main 历史中的 Tag，使用 main 上的工作流和 Tag 对应的源码、验包脚本，保留原 Tag。
+如果失败原因在工作流本身，原运行重试仍会使用旧流程。将修复合入 main 后，在 Android Release → Run workflow 选择 main 并填入已有 Tag，例如 `v0.1.0`。仅允许构建 main 历史中的 Tag，使用 main 上的工作流和 Tag 对应的源码、验包脚本，保留原 Tag。若 main 与 Tag 的差异仅涉及 JVM 测试、工作流或文档，则用 main 的修正版 JVM 测试验证原版应用，签名前恢复 Tag 中的测试目录。
 
 同一 Tag 串行处理。在 Actions 原运行中选择 **Re-run failed jobs**。若仅草稿作业失败，可复用未过期的原签名产物。产物过期时选择 **Re-run all jobs**。重建的 APK 字节可能不同。
 
