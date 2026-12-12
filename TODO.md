@@ -2,7 +2,7 @@
 
 ## 紧急
 
-- [ ] 完成 [v0.1.0 首发验收](docs/release.md)（设备回归、GitHub Actions 实跑、草稿审核与公开）
+- [ ] 完成 [v0.1.0 首发验收](docs/release.md)（设备回归、GitHub Actions 实跑、双渠道下载校验与补传去重）
 - [ ] 软件更新问题
 
 ## 后续

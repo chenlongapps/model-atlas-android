@@ -11,7 +11,7 @@
 ## 首次准备
 
 - 在仓库 Settings → Secrets and variables → Actions 配置下表中的 Repository Secrets。妥善离线备份原始密钥、密码与证书指纹，后续升级使用同一签名。
-- 建议在 Settings → Rules → Rulesets 限制 `v*` 的创建、更新和删除，仅授权可信发布者。从已审查的 main 提交打 Tag，Tag 所指代码会参与签名。确认仓库允许 Actions 创建 Release 草稿。
+- 建议在 Settings → Rules → Rulesets 限制 `v*` 的创建、更新和删除，仅授权可信发布者。从已审查的 main 提交打 Tag，Tag 所指代码会参与签名。确认仓库允许 Actions 创建并公开 Release。
 - 仅签名步骤接收四项秘密。密钥库在 runner 临时私有目录还原，退出签名函数时清理。密码通过环境变量传递给 Gradle，不写入仓库或命令行。签名禁用配置缓存、构建缓存和常驻 Daemon，工作流不跨运行保存 Gradle 缓存。
 
 | Repository Secret | 用途 |
@@ -20,11 +20,12 @@
 | `ANDROID_KEYSTORE_PASSWORD` | `modelAtlas.release.storePassword` |
 | `ANDROID_KEY_ALIAS` | `modelAtlas.release.keyAlias` |
 | `ANDROID_KEY_PASSWORD` | `modelAtlas.release.keyPassword` |
+| `PGYER_API_KEY` | 蒲公英主账号 API Key，仅供查询版本和上传 APK |
 
 ## 发布操作
 
 1. 提交版本变更并合入 main，确认 CI 通过。按[分级测试](testing.md)完成发布前全量回归，包括设备测试和真机验收。核对[双版本隔离](debug-release-coexistence.md#变更后的验证边界)、素材许可和版本说明。
-2. 确认本地 HEAD 是要发布的提交、工作区干净。以下命令仅在决定启动发布时执行。
+2. 确认本地 HEAD 是要发布的提交、工作区干净。**推送正式 Tag 会自动公开 GitHub Release 并分发至蒲公英**，请在推送前完成审核。
 
    ```sh
    git switch main
@@ -37,13 +38,20 @@
    ```
 
 3. 在 Actions → Android Release 查看结果。构建作业仅有读取权限，核对 APK 签名与指定别名证书、安装身份、版本、Startup authority 和可调试状态，并检查资源、R8 映射、DEX 与 Debug 预填标记。仅传递签名 APK 和校验文件，Actions 中间产物保留一天。
-4. 独立的 draft 作业有 `contents: write`，使用 GitHub CLI 生成说明并创建草稿。到 Releases 编辑草稿，核对 Tag、变更说明和两份附件。下载后按 [README](../README.md#安装) 验证校验和，用 `apksigner verify --print-certs ModelAtlas-v0.1.0.apk` 对照离线保存的证书 SHA-256，安装并确认启动、核心功能及调试入口隔离。
-5. 审核通过后手动点击 **Publish release**。工作流不会自动公开。
+4. 仅 `publish` 作业有 `contents: write`。它生成说明、创建或续传草稿，复查远端 Tag 和两份附件的 SHA-256，通过后自动公开正式版。已有草稿的说明会保留。
+5. 只读的 `pgyer` 作业下载已公开的 `ModelAtlas-vX.Y.Z.apk` 和 `SHA256SUMS.txt`，对照校验文件和 GitHub 附件摘要。它通过[应用列表](https://www.pgyer.com/doc/view/api_app)和[版本历史](https://www.pgyer.com/doc/view/api_version)检查 Android 包名与 versionName，已有同版时跳过。否则用[官方 Action](https://github.com/PGYER/pgyer-upload-app-action/tree/0a4203d98890749163ae0fb710f4378dbbfd6334)原样上传 APK，将该 Release 正文作为更新日志，沿用蒲公英安装设置。
+6. 在 Job Summary 查看版本、状态、版本下载页和源 APK 摘要。从该页下载对应版本，按 [README](../README.md#安装) 对照 GitHub 的 SHA-256，用 `apksigner verify --print-certs` 核对离线保存的证书指纹。Action 未提供独立的下载文件 SHA-256，需实测下载确认。安装并检查启动、核心功能及调试入口隔离。
 
-## 失败与重试
+## 蒲公英补传
 
-如果失败原因在工作流本身，原运行重试仍会使用旧流程。将修复合入 main 后，在 Android Release → Run workflow 选择 main 并填入已有 Tag，例如 `v0.1.0`。仅允许构建 main 历史中的 Tag，使用 main 上的工作流和 Tag 对应的源码、验包脚本，保留原 Tag。若 main 与 Tag 的差异仅涉及 JVM 测试、工作流或文档，则用 main 的修正版 JVM 测试验证原版应用，签名前恢复 Tag 中的测试目录。
+在 Actions → Android Release → Run workflow 选择 **main**，保留默认的 **pgyer-only**，填写已公开的正式 Tag。只执行上述第 5、6 步相关的分发流程，不构建、签名或编辑 Release。草稿、预发布、非法 Tag 和摘要不符均拒绝。补传历史版本后检查蒲公英默认下载页的最新版本设置。
 
-同一 Tag 串行处理。在 Actions 原运行中选择 **Re-run failed jobs**。若仅草稿作业失败，可复用未过期的原签名产物。产物过期时选择 **Re-run all jobs**。重建的 APK 字节可能不同。
+同 Tag 的自动与手动任务串行。查询失败时停止上传。分发失败会将该作业和工作流标红，已公开的 GitHub Release 保持不变。若上传超时，先等蒲公英处理完成并核对版本，再补传。尚未出现在历史记录中的上传无法通过查询去重。同版跳过时不覆盖更新日志，也不证明远端文件一致。
+
+## 构建与 GitHub 发布重试
+
+如果失败原因在工作流本身，原运行重试仍会使用旧流程。将修复合入 main 后，在 Android Release → Run workflow 选择 main 和 **publish**（会构建并自动公开），填入已有 Tag，例如 `v0.1.0`。仅允许构建 main 历史中的 Tag，使用 main 上的工作流和 Tag 对应的源码、验包脚本，保留原 Tag。若 main 与 Tag 的差异仅涉及 JVM 测试、工作流、蒲公英查询脚本或文档，则用 main 的修正版 JVM 测试验证原版应用，签名前恢复 Tag 中的测试目录。
+
+同一 Tag 串行处理。在 Actions 原运行中选择 **Re-run failed jobs**。若仅 GitHub 发布作业失败，可复用未过期的原签名产物。产物过期时选择 **Re-run all jobs**。重建的 APK 字节可能不同。
 
 同 Tag 唯一草稿已有的同名附件必须已上传完成且摘要一致。相同文件跳过，只补传缺失文件，保留手改说明。摘要缺失、冲突、多个匹配版本或已公开时均停止。检查失败原因和草稿内容后，若确需替换，先备份草稿说明，人工移除冲突的草稿附件并核对配套校验文件，再重试。不要移动 Tag 或删除已公开版本。
