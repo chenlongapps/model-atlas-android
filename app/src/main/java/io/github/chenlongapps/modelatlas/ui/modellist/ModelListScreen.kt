@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,11 +46,13 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
@@ -76,6 +78,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.debug.DebugFeature
+import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
+import io.github.chenlongapps.modelatlas.ui.startup.StartupMotion
+import io.github.chenlongapps.modelatlas.ui.startup.StartupTransition
+import io.github.chenlongapps.modelatlas.ui.startup.startup
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
@@ -133,6 +139,7 @@ internal fun ModelListScreen(
     val backgroundColor = MaterialTheme.colorScheme.surfaceContainerLowest
     val showDatabaseError = uiState.error == ModelListError.STORAGE && uiState.hasDatabaseError &&
         favoritesState.hasError && favoritesState.hasDatabaseError
+    val startup = LocalStartup.current
     val showSkeletons = uiState.isLoading && uiState.models.isEmpty()
     val shimmerProgress = rememberModelSkeletonShimmer(showSkeletons)
     var showFilters by rememberSaveable { mutableStateOf(false) }
@@ -182,6 +189,10 @@ internal fun ModelListScreen(
             }
         }
     }
+    val animationsEnabled = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
+    val reveal = rememberCatalogReveal(listState, showSkeletons, isVisible && animationsEnabled, entries, startup)
+    // 交接只淡化内容。LazyColumn 默认的新增淡入会把整张卡片（包括底色）先隐藏一帧。
+    val animateItems = animationsEnabled && reveal == null && startup == null
     val focusManager = LocalFocusManager.current
     LaunchedEffect(isVisible) {
         if (!isVisible) {
@@ -272,6 +283,7 @@ internal fun ModelListScreen(
                     state = pullState,
                     isRefreshing = uiState.isRefreshing,
                     modifier = Modifier.align(Alignment.TopCenter)
+                        .startup(startup, StartupMotion.title)
                         .padding(top = innerPadding.calculateTopPadding()),
                 )
             },
@@ -299,7 +311,7 @@ internal fun ModelListScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.CardGap),
             ) {
                 item(key = "catalog-header") {
-                    Column {
+                    Column(Modifier.startup(startup, StartupMotion.title)) {
                         CatalogHeader(uiState, shimmerProgress.takeIf { showSkeletons })
                         AnimatedCatalogStatusNotice(
                             notice = uiState.catalogNotice(),
@@ -311,6 +323,7 @@ internal fun ModelListScreen(
                 if (showSkeletons || (!uiState.isLoading && (uiState.error == null || favorites.isNotEmpty()))) {
                     item(key = "catalog-query", contentType = "catalog-query") {
                         ModelCatalogControls(
+                            modifier = Modifier.startup(startup, StartupMotion.controls),
                             query = uiState.query,
                             models = uiState.models,
                             onQueryChange = onQueryChange,
@@ -326,8 +339,16 @@ internal fun ModelListScreen(
                     }
                 }
                 when {
-                    showSkeletons -> items(count = 6, key = { "skeleton:$it" }) { index ->
-                        ModelCardSkeleton(shimmerProgress = shimmerProgress, index = index)
+                    showSkeletons -> items(
+                        count = 6,
+                        key = { "skeleton:$it" },
+                        contentType = { StartupTransition.CatalogCard },
+                    ) { index ->
+                        ModelCardSkeleton(
+                            shimmerProgress = shimmerProgress,
+                            index = index,
+                            modifier = Modifier.startup(startup, StartupMotion.card, index),
+                        )
                     }
                     uiState.error != null -> item(key = "error") {
                         val message = uiState.error.messageResource()
@@ -351,14 +372,20 @@ internal fun ModelListScreen(
                         )
                     }
                 }
-                if (!showSkeletons) items(items = entries, key = { "model:${it.id}" }) { entry ->
+                if (!showSkeletons) itemsIndexed(
+                    items = entries,
+                    key = { _, entry -> "model:${entry.id}" },
+                    contentType = { _, _ -> StartupTransition.CatalogCard },
+                ) { index, entry ->
                     val model = entry.model
                     val isRetained = retained?.favorite?.identity?.id == entry.id && missingRetained
-                    Box(Modifier.animateItem(placementSpec = tween(220))
+                    Box(Modifier.startup(startup, StartupMotion.card, index)
+                        .then(if (animateItems) Modifier.animateItem(placementSpec = tween(220)) else Modifier)
                         .graphicsLayer { alpha = if (isRetained && model == null) retainedAlpha.value else 1f }
                         .then(if (isRetained && model == null) Modifier.clearAndSetSemantics {} else Modifier)) {
                     if (model != null) ModelCard(
                         model = model,
+                        reveal = reveal?.takeIf { it.includes(model.id) },
                         onOpenDetail = {
                             removal?.pin(model.id, entries.indexOfFirst { it.id == model.id })
                             sharedTransition?.captureIdentity(ModelIdentitySnapshot(

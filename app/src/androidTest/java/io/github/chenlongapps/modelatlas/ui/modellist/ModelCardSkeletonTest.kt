@@ -181,6 +181,42 @@ class ModelCardSkeletonTest {
         compose.onNodeWithContentDescription("正在加载模型目录…").assertIsDisplayed()
     }
 
+    @Test fun visibleSkeletonHandsItsHeightToClickableContentWithoutASecondEntrance() {
+        compose.mainClock.autoAdvance = false
+        val state = mutableStateOf(ModelListUiState())
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                Box(Modifier.width(320.dp)) {
+                    ModelListScreen(state.value, windowInsets = WindowInsets(0, 0, 0, 0), onModelClick = {})
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(100)
+        val before = compose.onNodeWithTag("model-skeleton:0").getUnclippedBoundsInRoot()
+        compose.runOnIdle {
+            state.value = ModelListUiState(
+                models = listOf(ModelSummary("lab/test", "Model Atlas ".repeat(10))),
+                isLoading = false,
+            )
+        }
+        compose.mainClock.advanceTimeByFrame()
+        val card = compose.onNodeWithTag("model:lab/test")
+        card.assertHasClickAction()
+        compose.onNodeWithContentDescription("正在加载模型目录…").assertDoesNotExist()
+        val first = card.getUnclippedBoundsInRoot()
+        compose.mainClock.advanceTimeBy(80)
+        val during = card.getUnclippedBoundsInRoot()
+        compose.mainClock.advanceTimeBy(200)
+        val end = card.getUnclippedBoundsInRoot()
+        assertEquals(before, first)
+        assertEquals(before.top, end.top)
+        assertTrue("Expected intermediate height: $before, $during, $end",
+            during.bottom > before.bottom && during.bottom < end.bottom)
+        compose.runOnIdle { state.value = state.value.copy(isRefreshing = true) }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(end, card.getUnclippedBoundsInRoot())
+    }
+
     @Test fun loadingHasOneAccessibleProgressNodeAndBecomesRealModels() {
         val state = mutableStateOf(ModelListUiState())
         compose.setContent {
@@ -269,6 +305,29 @@ class ModelCardSkeletonReducedMotionTest {
     @get:Rule val compose = createComposeRule(effectContext = object : MotionDurationScale {
         override val scaleFactor = 0f
     })
+
+    @Test fun disabledAnimationsReplaceSkeletonImmediately() {
+        compose.mainClock.autoAdvance = false
+        val state = mutableStateOf(ModelListUiState())
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                ModelListScreen(state.value, windowInsets = WindowInsets(0, 0, 0, 0))
+            }
+        }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithTag("model-skeleton:0").assertIsDisplayed()
+        compose.runOnIdle {
+            state.value = ModelListUiState(
+                models = listOf(ModelSummary("lab/test", "Loaded")),
+                isLoading = false,
+            )
+        }
+        compose.mainClock.advanceTimeByFrame()
+        val card = compose.onNodeWithTag("model:lab/test")
+        val first = card.captureToImage()
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals(0, changedPixels(first, card.captureToImage()))
+    }
 
     @Test fun disabledAnimationsKeepAStaticAccessibleSkeleton() {
         compose.mainClock.autoAdvance = false

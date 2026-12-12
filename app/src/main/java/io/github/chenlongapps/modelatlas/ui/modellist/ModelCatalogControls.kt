@@ -76,6 +76,7 @@ internal fun ModelCatalogControls(
     models: List<ModelSummary>,
     onQueryChange: (ModelListQuery) -> Unit,
     onShowFilters: () -> Unit,
+    modifier: Modifier = Modifier,
     skeletonProgress: State<Float>? = null,
 ) {
     val enabled = skeletonProgress == null
@@ -87,7 +88,7 @@ internal fun ModelCatalogControls(
         pluralStringResource(R.plurals.model_filter_applied_count, filterCount, filterCount)
     } else null
     val labModelCounts = remember(models) { countModelsByLab(models) }
-    Column(modifier = Modifier.testTag("catalog-query"), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
+    Column(modifier = modifier.testTag("catalog-query"), verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),

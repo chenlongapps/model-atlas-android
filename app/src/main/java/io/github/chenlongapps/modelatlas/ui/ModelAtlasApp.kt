@@ -96,6 +96,9 @@ import io.github.chenlongapps.modelatlas.ui.model.ModelDetailContainer
 import io.github.chenlongapps.modelatlas.ui.model.ModelDetailTransitionController
 import io.github.chenlongapps.modelatlas.ui.model.ModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelTransitionDurationMillis
+import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
+import io.github.chenlongapps.modelatlas.ui.startup.StartupMotion
+import io.github.chenlongapps.modelatlas.ui.startup.startup
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import io.github.chenlongapps.modelatlas.ui.transition.rememberRetainedPageVisibility
 import io.github.chenlongapps.modelatlas.ui.transition.RetainedPageTransitionController
@@ -269,6 +272,8 @@ internal fun ModelAtlasScaffold(
     }
     val pagerState = rememberPagerState(pageCount = { navigationItems.size })
     val modelListState = rememberLazyListState()
+    val startup = LocalStartup.current
+    startup?.Play(modelListState)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     // 恢复首帧沿用已测得的高度，避免默认底部留白把接近列表末尾的保存位置夹回。
@@ -337,6 +342,7 @@ internal fun ModelAtlasScaffold(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .startup(startup, StartupMotion.navigation)
                     // 整个外壳（含底部安全区）滑出，列表留白与测量高度保持不变。
                     .graphicsLayer {
                         val progress = if (chatOnStack) 0f else hideProgress.value

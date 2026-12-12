@@ -13,6 +13,12 @@
 
 DTO、本地 Entity／JSON 和应用模型独立。Repository 不触发导航；UI 保存展开、阅读和弹层，ViewModel 保存查询与业务选择，整份目录不写入 SavedState。字段见[页面字段](page-information.md)，布局与交互见[页面设计约束](page-design.md)。
 
+## 启动转场
+
+`MainActivity` 保留 `startupComplete` 首帧绘制条件，开屏使用系统 SplashScreen 和现有启动图标。仅进程内首次创建且未恢复状态时接管退出。系统交出开屏视图后，[`StartupTransition`](../app/src/main/java/io/github/chenlongapps/modelatlas/ui/startup/StartupTransition.kt) 用同一个 Compose 动画时钟驱动原生图标、开屏透明度和首页图层。无开屏回调或关闭动画时直接显示首页。暂停或取消时移除开屏并结束入场。
+
+[`StartupMotion`](../app/src/main/java/io/github/chenlongapps/modelatlas/ui/startup/StartupMotion.kt) 集中定义时间、曲线和位移。目录按交接时可见的卡片槽位交错入场，骨架换成模型时接续同一进度。底栏在包含留白的外层整体浮入，内部采样、透镜和手势沿用原实现。动画不参与目录加载或预读调度。
+
 ## 屏幕方向与窗口模式
 
 `MainActivity` 在创建、配置变化和多窗口模式切换时重新判断方向。全屏时，`smallestScreenWidthDp` 小于 600 dp 的手机与折叠屏外屏固定竖屏，达到 600 dp 的屏幕沿用系统旋转行为。分屏和自由窗口的方向由系统管理。折叠、展开和旋转沿用系统的配置重建流程，页面按可用窗口空间布局。

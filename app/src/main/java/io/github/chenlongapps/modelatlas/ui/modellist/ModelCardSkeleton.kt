@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -50,6 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.components.BrandLogoShape
+import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
@@ -86,14 +85,8 @@ internal fun ModelCardSkeleton(
     index: Int,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
     val loadingLabel = stringResource(R.string.model_list_loading)
-    val density = LocalDensity.current
-    val titleHeight = with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
-    val labHeight = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
-    val metricHeight = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
-        .coerceAtLeast(Dimensions.CompactIcon)
-    Card(
+    CatalogCardSurface(
         modifier = modifier.fillMaxWidth().testTag("model-skeleton:$index")
             .clearAndSetSemantics {
                 // 整组骨架只提供一个加载节点，不将占位形状当成模型或操作朗读。
@@ -103,53 +96,62 @@ internal fun ModelCardSkeleton(
                     progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                 }
             },
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = colors.surface),
     ) {
-        Column(
-            modifier = Modifier.padding(Layout.CatalogCardPadding),
-            verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-                SkeletonBlock(shimmerProgress, Modifier.size(Dimensions.BrandLogo), shape = BrandLogoShape)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
-                ) {
-                    SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.9f).height(titleHeight))
-                    SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.65f).height(labHeight))
-                }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
-                verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
-            ) {
-                listOf(88.dp, 64.dp, 56.dp).forEach { width ->
-                    SkeletonBlock(shimmerProgress, Modifier.width(width).height(metricHeight))
-                }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
-                verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                SkeletonModalityGroup(shimmerProgress)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SkeletonBlock(shimmerProgress, Modifier.size(Dimensions.SmallIcon))
-                    SkeletonModalityGroup(shimmerProgress)
-                }
-            }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+        ModelSkeletonContent(shimmerProgress)
+    }
+}
+
+@Composable
+internal fun ModelSkeletonContent(shimmerProgress: State<Float>) {
+    val colors = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val titleHeight = with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
+    val labHeight = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
+    val metricHeight = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+        .coerceAtLeast(Dimensions.CompactIcon)
+    Column(
+        modifier = Modifier.padding(Layout.CatalogCardPadding),
+        verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
+            SkeletonBlock(shimmerProgress, Modifier.size(Dimensions.BrandLogo), shape = BrandLogoShape)
+            Column(
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
             ) {
-                listOf(64.dp, 64.dp, 112.dp).forEach { width ->
-                    SkeletonBlock(shimmerProgress, Modifier.width(width).height(titleHeight))
-                }
+                SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.9f).height(titleHeight))
+                SkeletonBlock(shimmerProgress, Modifier.fillMaxWidth(0.65f).height(labHeight))
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+            verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
+        ) {
+            listOf(88.dp, 64.dp, 56.dp).forEach { width ->
+                SkeletonBlock(shimmerProgress, Modifier.width(width).height(metricHeight))
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+            verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            SkeletonModalityGroup(shimmerProgress)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SkeletonBlock(shimmerProgress, Modifier.size(Dimensions.SmallIcon))
+                SkeletonModalityGroup(shimmerProgress)
+            }
+        }
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+            verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
+        ) {
+            listOf(64.dp, 64.dp, 112.dp).forEach { width ->
+                SkeletonBlock(shimmerProgress, Modifier.width(width).height(titleHeight))
             }
         }
     }
@@ -187,7 +189,7 @@ internal fun Modifier.modelSkeletonPlaceholder(
     if (shimmerProgress == null) return this
     val colors = MaterialTheme.colorScheme
     val baseColor = colors.onSurface.copy(alpha = 0.08f)
-    val highlightColor = colors.onSurface.copy(alpha = 0.16f)
+    val highlightColor = colors.onSurface.copy(alpha = if (LocalStartup.current != null) 0.11f else 0.16f)
     return clearAndSetSemantics {}.drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         onDrawWithContent {

@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +21,8 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasApp
+import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
+import io.github.chenlongapps.modelatlas.ui.startup.StartupTransition
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceScreen
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceViewModel
@@ -29,10 +32,12 @@ private const val LARGE_SCREEN_SMALLEST_WIDTH_DP = 600
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val appearance: AppearanceViewModel by viewModels()
+    private var startup: StartupTransition? = null
     private var lastOrientationRequest: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        startup = StartupTransition.install(splashScreen, restored = savedInstanceState != null)
         updateRequestedOrientation(resources.configuration, isInMultiWindowMode)
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
@@ -67,26 +72,30 @@ class MainActivity : ComponentActivity() {
                     }
                     message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
                 }
-                if (state.startupComplete) ModelAtlasApp(
-                    navigationAutoHideEnabled = state.appearance.navigationAutoHideEnabled,
-                    onNavigationAutoHideChange = appearance::setNavigationAutoHideEnabled,
-                    settingsEditable = state.canEdit,
-                    settingsReadError = state.hasReadError,
-                    onRetrySettings = appearance::retry,
-                    appearanceContent = { onBack ->
-                        AppearanceScreen(
-                            uiState = state,
-                            onBack = onBack,
-                            onMode = appearance::setMode,
-                            onSystemColors = appearance::useSystemColors,
-                            onPreset = appearance::selectPreset,
-                            onRestoreCustom = appearance::restoreCustomColor,
-                            onHue = appearance::setHue,
-                            onFlush = appearance::flushPending,
-                            onRetry = appearance::retry,
+                if (state.startupComplete) {
+                    CompositionLocalProvider(LocalStartup provides startup?.takeIf { it.active }) {
+                        ModelAtlasApp(
+                            navigationAutoHideEnabled = state.appearance.navigationAutoHideEnabled,
+                            onNavigationAutoHideChange = appearance::setNavigationAutoHideEnabled,
+                            settingsEditable = state.canEdit,
+                            settingsReadError = state.hasReadError,
+                            onRetrySettings = appearance::retry,
+                            appearanceContent = { onBack ->
+                                AppearanceScreen(
+                                    uiState = state,
+                                    onBack = onBack,
+                                    onMode = appearance::setMode,
+                                    onSystemColors = appearance::useSystemColors,
+                                    onPreset = appearance::selectPreset,
+                                    onRestoreCustom = appearance::restoreCustomColor,
+                                    onHue = appearance::setHue,
+                                    onFlush = appearance::flushPending,
+                                    onRetry = appearance::retry,
+                                )
+                            },
                         )
-                    },
-                )
+                    }
+                }
             }
         }
     }
@@ -115,6 +124,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        startup?.finish()
         appearance.flushPending()
         super.onPause()
     }

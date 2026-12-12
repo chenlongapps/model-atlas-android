@@ -46,9 +46,9 @@ internal fun ModelCard(
     onOpenDetail: (() -> Unit)? = null,
     isFavorite: Boolean = false,
     showCatalogExtras: Boolean = true,
+    reveal: CatalogCardReveal? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Card(
+    CatalogCardSurface(
         modifier = modifier.fillMaxWidth().then(modelCardContainerModifier(model.id)).testTag("model:${model.id}").then(
             if (onOpenDetail != null) Modifier.clickable(
                 interactionSource = null,
@@ -56,25 +56,48 @@ internal fun ModelCard(
                 onClickLabel = stringResource(R.string.detail_open), role = Role.Button, onClick = onOpenDetail,
             ) else Modifier,
         ),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = colors.surface),
     ) {
-        Column(
-            modifier = Modifier.padding(Layout.CatalogCardPadding),
-            verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap),
+        val content = @Composable {
+            ModelCardContent(model, isFavorite, showCatalogExtras, reveal)
+        }
+        if (reveal == null) content() else reveal.Content(content)
+    }
+}
+
+@Composable
+internal fun CatalogCardSurface(modifier: Modifier, content: @Composable () -> Unit) {
+    Card(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) { content() }
+}
+
+@Composable
+private fun ModelCardContent(
+    model: ModelSummary,
+    isFavorite: Boolean,
+    showCatalogExtras: Boolean,
+    reveal: CatalogCardReveal?,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.padding(Layout.CatalogCardPadding),
+        verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().then(reveal?.identity ?: Modifier),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
+            verticalAlignment = Alignment.Top,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
-                verticalAlignment = Alignment.Top,
-            ) {
-                ModelIdentity(model.name, model.lab, model.openWeights, model.license,
-                    modifier = Modifier.weight(1f), modelId = model.id, showClosedWeights = false)
-                if (isFavorite) {
-                    Icon(painterResource(R.drawable.ic_favorite_filled), contentDescription = stringResource(R.string.favorite_saved),
-                        modifier = Modifier.size(Dimensions.SmallIcon).testTag("model-favorite:${model.id}"), tint = colors.primary)
-                }
+            ModelIdentity(model.name, model.lab, model.openWeights, model.license,
+                modifier = Modifier.weight(1f), modelId = model.id, showClosedWeights = false)
+            if (isFavorite) {
+                Icon(painterResource(R.drawable.ic_favorite_filled), contentDescription = stringResource(R.string.favorite_saved),
+                    modifier = Modifier.size(Dimensions.SmallIcon).testTag("model-favorite:${model.id}"), tint = colors.primary)
             }
+        }
+        val details = @Composable {
             ModelCoreMetrics(model.releaseDate, model.contextLimitTokens, model.outputLimitTokens, showReleaseDate = showCatalogExtras)
             ModelModalities(model.inputModalities, model.outputModalities)
             if (showCatalogExtras) {
@@ -85,6 +108,10 @@ internal fun ModelCard(
                 PriceSection(model.price)
             }
         }
+        if (reveal == null) details() else Column(
+            modifier = reveal.details,
+            verticalArrangement = Arrangement.spacedBy(Spacing.CardSectionGap),
+        ) { details() }
     }
 }
 
