@@ -4,30 +4,62 @@ on:
   push:
     tags: ['v*']
 
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag on main
+        required: true
+        type: string
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   build:
-    if: github.event.created && !github.event.deleted
+    if: >-
+      (github.event_name == 'push' && github.event.created && !github.event.deleted) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Check tag
-        run: python3 .github/scripts/release.py check
+        id: source
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            exit 1
+          fi
+          commit=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            git merge-base --is-ancestor "$commit" "$GITHUB_SHA"
+            git checkout --detach "$commit"
+          else
+            test "$commit" = "$GITHUB_SHA"
+          fi
+          GITHUB_REF_NAME="$RELEASE_TAG" python3 .github/scripts/release.py check
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '25'
-      - name: Install Android SDK
-        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+      - name: Ensure Android SDK packages
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ||
+                ! -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
+          fi
       - name: Test and lint before signing
         run: ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest :app:lintDebug :app:lintRelease
       - name: Sign and verify Release
@@ -36,7 +68,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: python3 .github/scripts/release.py build
+        run: GITHUB_REF_NAME="$RELEASE_TAG" python3 .github/scripts/release.py build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: signed-${{ github.run_attempt }}
@@ -48,6 +80,7 @@ jobs:
           compression-level: 0
         id: upload
     outputs:
+      commit: ${{ steps.source.outputs.commit }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
 
   draft:
@@ -64,16 +97,17 @@ jobs:
       - name: Create or resume draft
         shell: bash
         env:
+          RELEASE_COMMIT: ${{ needs.build.outputs.commit }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag=$GITHUB_REF_NAME
+          tag=$RELEASE_TAG
           apk="ModelAtlas-$tag.apk"
           sha256sum "$apk" | cmp - SHA256SUMS.txt
           repo="repos/$GH_REPO"
           remote_sha=$(gh api "$repo/commits/$tag" --jq .sha)
-          if [[ $remote_sha != "$GITHUB_SHA" ]]; then
+          if [[ $remote_sha != "$RELEASE_COMMIT" ]]; then
             echo "::error::Remote tag no longer points to the triggering commit."
             exit 1
           fi

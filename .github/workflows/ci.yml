@@ -25,7 +25,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Install Android SDK
-        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+      - name: Ensure Android SDK packages
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ||
+                ! -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
+          fi
       - name: Test, lint and assemble Debug
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug

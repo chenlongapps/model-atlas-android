@@ -6,7 +6,7 @@
 
 [CI](../.github/workflows/ci.yml) 在推送到 main 和以 main 为目标的 PR 上执行 Debug JVM 单测、Lint 和 APK 构建，不上传 Debug APK。[发布工作流](../.github/workflows/release.yml) 处理新建的 `v*` Tag，先校验版本，再跑 Debug JVM 单测、Debug 和 Release Lint，通过后签名构建 Release。任一步失败均阻止后续草稿创建。
 
-两者在 Ubuntu 24.04 上使用 Temurin 25、项目 Wrapper 和版本目录，安装 `platforms;android-37.0` 与 AGP 当前默认的 `build-tools;36.0.0`。升级 SDK 或 AGP 时同步检查工作流和[验包脚本](../.github/scripts/release.py)。默认不运行线上付费测试。
+两者在 Ubuntu 24.04 上使用 Temurin 25、项目 Wrapper 和版本目录，优先使用预装 SDK，缺失时通过 `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager` 安装 `platforms;android-37.0` 与 AGP 当前默认的 `build-tools;36.0.0`。升级 SDK 或 AGP 时同步检查工作流和[验包脚本](../.github/scripts/release.py)。默认不运行线上付费测试。
 
 ## 首次准备
 
@@ -41,6 +41,8 @@
 5. 审核通过后手动点击 **Publish release**。工作流不会自动公开。
 
 ## 失败与重试
+
+如果失败原因在工作流本身，原运行重试仍会使用旧流程。将修复合入 main 后，在 Android Release → Run workflow 选择 main 并填入已有 Tag，例如 `v0.1.0`。仅允许构建 main 历史中的 Tag，使用 main 上的工作流和 Tag 对应的源码、验包脚本，保留原 Tag。
 
 同一 Tag 串行处理。在 Actions 原运行中选择 **Re-run failed jobs**。若仅草稿作业失败，可复用未过期的原签名产物。产物过期时选择 **Re-run all jobs**。重建的 APK 字节可能不同。
 
