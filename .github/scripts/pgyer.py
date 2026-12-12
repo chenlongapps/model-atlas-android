@@ -45,15 +45,32 @@ def find_version(key, version):
         page += 1
 
 
+def app_page(data, page):
+    # listMy documents an array, but some responses use a pagination envelope.
+    if isinstance(data, list):
+        return data, not data
+    if isinstance(data, dict) and isinstance(data.get("list"), list):
+        apps = data["list"]
+        if "currentPage" in data or "pageCount" in data:
+            current = int(data["currentPage"])
+            pages = int(data["pageCount"])
+            require(current == page and (page <= pages if apps else page == 1 and pages in (0, 1)),
+                    "Incomplete PGYER app pagination")
+            return apps, page >= pages
+        return apps, not apps
+    # Only report structural information, never account-specific fields or values.
+    shape = type(data).__name__
+    if isinstance(data, dict):
+        fields = ("list", "items", "apps", "appList", "pageCount", "currentPage", "count")
+        shape += f" ({len(data)} fields: {', '.join(k for k in fields if k in data)})"
+    raise SystemExit(f"Unexpected PGYER app list: {shape}")
+
+
 def existing_build(version):
-    # listMy is a bare paginated array. builds includes explicit page counts.
     seen = set()
     page = 1
     while True:
-        apps = query("listMy", page=page)
-        require(isinstance(apps, list), "Unexpected PGYER app list")
-        if not apps:
-            return None
+        apps, last = app_page(query("listMy", page=page), page)
         for app in apps:
             key = app["appKey"]
             require(key and key not in seen, "Ambiguous PGYER app pagination")
@@ -66,6 +83,8 @@ def existing_build(version):
             match = find_version(key, version)
             if match:
                 return match
+        if last:
+            return None
         page += 1
 
 
