@@ -67,6 +67,7 @@ internal object DebugFeature {
             onBack = onBack,
             onOpenDatabase = onOpenDatabase,
             onOpenComponents = onOpenComponents,
+            onMeasureLatency = viewModel::measureLatency,
         )
     }
 

@@ -31,8 +31,10 @@ internal data class DebugUiState(
     val statisticsError: Boolean = false,
     val isRefreshing: Boolean = false,
     val refreshResult: DebugRefreshResult? = null,
+    val isMeasuringLatency: Boolean = false,
+    val latencyResults: List<DebugLatencyResult> = emptyList(),
 ) {
-    val busy: Boolean get() = isReading || isRefreshing
+    val busy: Boolean get() = isReading || isRefreshing || isMeasuringLatency
 }
 
 @HiltViewModel
@@ -40,6 +42,7 @@ internal class DebugViewModel @Inject constructor(
     private val repository: ModelRepository,
     private val store: CatalogStore,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val latencyProber: DebugLatencyProber,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DebugUiState())
     val uiState = _uiState.asStateFlow()
@@ -73,6 +76,31 @@ internal class DebugViewModel @Inject constructor(
             }
             // 即使联网失败，也独立重读本地统计；读取失败不覆盖刷新结果。
             readStatistics()
+        }
+    }
+
+    fun measureLatency() {
+        if (_uiState.value.busy) return
+        _uiState.update { it.copy(isMeasuringLatency = true) }
+        viewModelScope.launch {
+            try {
+                for (target in DebugLatencyTarget.entries) {
+                    val result = try {
+                        latencyProber.probe(target)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // 测速器本身异常只记为该目标网络失败，不连累另一目标；不泄漏异常信息。
+                        DebugLatencyResult(target, error = DebugLatencyError.NETWORK)
+                    }
+                    _uiState.update { state ->
+                        val results = state.latencyResults.filterNot { it.target == target } + result
+                        state.copy(latencyResults = results.sortedBy { it.target.ordinal })
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(isMeasuringLatency = false) }
+            }
         }
     }
 

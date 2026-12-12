@@ -38,7 +38,8 @@ class DebugViewModelTest {
     private val viewModels = ViewModelStore()
     private val store = FakeStore()
     private val repository = FakeRepository()
-    private fun create() = DebugViewModel(repository, store, dispatcher.dispatcher).also { viewModels.put("debug", it) }
+    private val latencyProber = FakeLatencyProber()
+    private fun create() = DebugViewModel(repository, store, dispatcher.dispatcher, latencyProber).also { viewModels.put("debug", it) }
     @After fun close() = viewModels.clear()
 
     @Test fun readsFullSnapshotOnceWithoutNetworkOrLlmFiltering() = runTest {
@@ -148,6 +149,93 @@ class DebugViewModelTest {
         advanceUntilIdle()
         assertFalse(vm.uiState.value.statisticsError)
         assertFalse(vm.uiState.value.busy)
+    }
+
+    @Test fun measureLatencyProbesBothTargetsAndPublishesPhases() = runTest {
+        val vm = create()
+        vm.measureLatency()
+        advanceUntilIdle()
+        assertEquals(listOf(DebugLatencyTarget.ATLAS, DebugLatencyTarget.MODELS_DEV), latencyProber.calls)
+        assertEquals(DebugLatencyTarget.entries, vm.uiState.value.latencyResults.map { it.target })
+        assertEquals(200, vm.uiState.value.latencyResults[0].httpCode)
+        assertEquals(812L, vm.uiState.value.latencyResults[0].totalMs)
+        assertFalse(vm.uiState.value.isMeasuringLatency)
+        assertFalse(vm.uiState.value.busy)
+    }
+
+    @Test fun measureLatencyIsDeduplicatedWhileMeasuring() = runTest {
+        val vm = create()
+        latencyProber.gate = CompletableDeferred()
+        vm.measureLatency()
+        repeat(3) { vm.measureLatency(); vm.refresh(); vm.readStatistics() }
+        runCurrent()
+        assertTrue(vm.uiState.value.isMeasuringLatency)
+        assertTrue(vm.uiState.value.busy)
+        assertEquals(listOf(DebugLatencyTarget.ATLAS), latencyProber.calls)
+        assertEquals(0, repository.refreshes)
+        assertEquals(0, store.reads)
+        latencyProber.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(DebugLatencyTarget.ATLAS, DebugLatencyTarget.MODELS_DEV), latencyProber.calls)
+        assertFalse(vm.uiState.value.busy)
+    }
+
+    @Test fun oneTargetFailureDoesNotBlockOtherTarget() = runTest {
+        val vm = create()
+        latencyProber.onProbe = { target ->
+            if (target == DebugLatencyTarget.ATLAS) {
+                DebugLatencyResult(target, dnsMs = 5, error = DebugLatencyError.TIMEOUT)
+            } else {
+                DebugLatencyResult(target, httpCode = 200, totalMs = 42)
+            }
+        }
+        vm.measureLatency()
+        advanceUntilIdle()
+        val results = vm.uiState.value.latencyResults
+        assertEquals(DebugLatencyError.TIMEOUT, results[0].error)
+        assertEquals(5L, results[0].dnsMs)
+        assertEquals(200, results[1].httpCode)
+        assertNull(results[1].error)
+        assertFalse(vm.uiState.value.busy)
+    }
+
+    @Test fun proberThrowingForOneTargetBecomesNetworkErrorWithoutLeaking() = runTest {
+        val vm = create()
+        latencyProber.onProbe = { target ->
+            if (target == DebugLatencyTarget.ATLAS) throw IOException("private detail") else DebugLatencyResult(target, httpCode = 200)
+        }
+        vm.measureLatency()
+        advanceUntilIdle()
+        assertEquals(DebugLatencyError.NETWORK, vm.uiState.value.latencyResults[0].error)
+        assertEquals(200, vm.uiState.value.latencyResults[1].httpCode)
+        assertFalse(vm.uiState.value.busy)
+    }
+
+    @Test fun cancelledMeasureIsNotShownAsFailure() = runTest {
+        val vm = create()
+        latencyProber.onProbe = { throw CancellationException("cancelled") }
+        vm.measureLatency()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.latencyResults.isEmpty())
+        assertFalse(vm.uiState.value.isMeasuringLatency)
+        assertFalse(vm.uiState.value.busy)
+    }
+
+    private class FakeLatencyProber : DebugLatencyProber {
+        val calls = mutableListOf<DebugLatencyTarget>()
+        var gate: CompletableDeferred<Unit>? = null
+        var onProbe: (DebugLatencyTarget) -> DebugLatencyResult = { target ->
+            DebugLatencyResult(
+                target, httpCode = 200,
+                dnsMs = 12, connectMs = 104, tlsMs = 210, waitMs = 486, totalMs = 812,
+            )
+        }
+
+        override suspend fun probe(target: DebugLatencyTarget): DebugLatencyResult {
+            calls += target
+            gate?.await()
+            return onProbe(target)
+        }
     }
 
     private class FakeRepository : ModelRepository {

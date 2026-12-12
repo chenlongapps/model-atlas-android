@@ -9,7 +9,19 @@ import io.github.chenlongapps.modelatlas.ui.preview.ChatPreviewData
 @Composable
 private fun DebugToolsPreview() = AtlasPreviewTheme {
     DebugScreen(
-        DebugUiState(statistics = DebugCatalogStatistics(1200, 60, 3200)),
+        DebugUiState(
+            statistics = DebugCatalogStatistics(1200, 60, 3200),
+            latencyResults = listOf(
+                DebugLatencyResult(
+                    DebugLatencyTarget.ATLAS, httpCode = 200,
+                    dnsMs = 12, connectMs = 104, tlsMs = 210, waitMs = 486, totalMs = 812,
+                ),
+                DebugLatencyResult(
+                    DebugLatencyTarget.MODELS_DEV, httpCode = 200,
+                    dnsMs = 8, connectMs = 96, tlsMs = 188, waitMs = 402, totalMs = 694,
+                ),
+            ),
+        ),
         DebugDeviceInfo("1.0-debug", 1, "io.github.chenlongapps.modelatlas.debug", true, "Google", "Pixel", "17", 37),
         onReadStatistics = {}, onRefresh = {}, onBack = {},
     )

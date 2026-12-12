@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
@@ -67,6 +68,7 @@ internal fun DebugScreen(
     modifier: Modifier = Modifier,
     onOpenDatabase: () -> Unit = {},
     onOpenComponents: () -> Unit = {},
+    onMeasureLatency: () -> Unit = {},
 ) {
     val appRows = listOf(
         stringResource(R.string.debug_version_name) to info.versionName,
@@ -175,6 +177,29 @@ internal fun DebugScreen(
                         }
                     }
                 }
+                item(key = "latency") {
+                    DebugSection(stringResource(R.string.debug_latency_title)) {
+                        Text(stringResource(R.string.debug_latency_notice), style = MaterialTheme.typography.bodySmall)
+                        if (uiState.latencyResults.isEmpty() && !uiState.isMeasuringLatency) {
+                            StatusText(stringResource(R.string.debug_latency_not_tested))
+                        }
+                        uiState.latencyResults.forEach { result ->
+                            LatencyResultRows(result)
+                        }
+                        if (uiState.isMeasuringLatency) {
+                            StatusText(stringResource(R.string.debug_latency_testing))
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
+                            OutlinedButton(
+                                onClick = onMeasureLatency,
+                                enabled = !uiState.busy,
+                                modifier = Modifier.testTag("debug-latency-test"),
+                            ) {
+                                Text(stringResource(R.string.debug_latency_test))
+                            }
+                        }
+                    }
+                }
                 item(key = "copy") {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                         Text(stringResource(R.string.debug_copy_notice), style = MaterialTheme.typography.bodySmall)
@@ -190,6 +215,58 @@ internal fun DebugScreen(
             }
         }
     }
+}
+
+@Composable
+private fun LatencyResultRows(result: DebugLatencyResult) {
+    val status = when {
+        result.error == DebugLatencyError.HTTP && result.httpCode != null ->
+            stringResource(R.string.debug_latency_http_error, result.httpCode)
+        result.error != null -> stringResource(result.error.messageResource())
+        result.httpCode != null && result.totalMs != null ->
+            stringResource(R.string.debug_latency_responded, result.httpCode, result.totalMs)
+        else -> stringResource(R.string.debug_latency_network)
+    }
+    val phases = listOf(
+        stringResource(R.string.debug_latency_dns_phase) to result.dnsMs,
+        stringResource(R.string.debug_latency_connect_phase) to result.connectMs,
+        stringResource(R.string.debug_latency_tls_phase) to result.tlsMs,
+        stringResource(R.string.debug_latency_wait_phase) to result.waitMs,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
+        Text(
+            stringResource(result.target.labelResource()),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            result.target.hostLabel(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        StatusText(status, error = result.error != null)
+        InfoRows(phases.map { (label, ms) ->
+            label to (ms?.let { stringResource(R.string.debug_latency_ms, it) } ?: "—")
+        })
+    }
+}
+
+private fun DebugLatencyTarget.labelResource(): Int = when (this) {
+    DebugLatencyTarget.ATLAS -> R.string.debug_latency_target_atlas
+    DebugLatencyTarget.MODELS_DEV -> R.string.debug_latency_target_models_dev
+}
+
+private fun DebugLatencyTarget.hostLabel(): String = when (this) {
+    DebugLatencyTarget.ATLAS -> "chenlongapps.github.io/model-atlas-data/manifest.json"
+    DebugLatencyTarget.MODELS_DEV -> "models.dev/api.json?type=all"
+}
+
+private fun DebugLatencyError.messageResource(): Int = when (this) {
+    DebugLatencyError.DNS -> R.string.debug_latency_dns
+    DebugLatencyError.TIMEOUT -> R.string.debug_latency_timeout
+    DebugLatencyError.TLS -> R.string.debug_latency_tls
+    DebugLatencyError.NETWORK -> R.string.debug_latency_network
+    DebugLatencyError.HTTP -> R.string.debug_latency_network
 }
 
 @Composable

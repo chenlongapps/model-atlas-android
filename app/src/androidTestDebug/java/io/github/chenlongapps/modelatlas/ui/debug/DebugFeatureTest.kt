@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -264,6 +266,54 @@ class DebugFeatureTest {
             assertTrue(text.contains("设备型号: Pixel Test"))
             assertFalse(text.contains("serial", ignoreCase = true))
         }
+    }
+
+    @Test fun latencyResultsShowPhasesMissingPhaseAndFailure() {
+        val latencyState = state.copy(
+            latencyResults = listOf(
+                DebugLatencyResult(
+                    DebugLatencyTarget.ATLAS, httpCode = 200,
+                    dnsMs = 12, connectMs = 104, tlsMs = null, waitMs = 486, totalMs = 812,
+                ),
+                DebugLatencyResult(
+                    DebugLatencyTarget.MODELS_DEV, dnsMs = 5,
+                    error = DebugLatencyError.TIMEOUT,
+                ),
+            ),
+        )
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) { DebugScreen(latencyState, info, {}, {}, onBack = {}) }
+        }
+        compose.onNodeWithTag("debug-content").performScrollToNode(hasText("外部链接延迟"))
+        compose.onNodeWithText("Atlas 数据").assertIsDisplayed()
+        compose.onNodeWithTag("debug-content").performScrollToNode(hasText("已响应 · HTTP 200 · 总计 812 ms"))
+        compose.onNodeWithText("已响应 · HTTP 200 · 总计 812 ms").assertIsDisplayed()
+        compose.onNodeWithTag("debug-content").performScrollToNode(hasText("12 ms"))
+        compose.onNodeWithText("12 ms").assertIsDisplayed()
+        // Atlas 缺 TLS、Models.dev 缺 TCP/TLS/等待响应，共 4 个阶段显示“—”。
+        compose.onAllNodesWithText("—").assertCountEquals(4)
+        compose.onNodeWithTag("debug-content").performScrollToNode(hasText("Models.dev"))
+        compose.onNodeWithTag("debug-content").performScrollToNode(hasText("连接超时"))
+        compose.onNodeWithText("连接超时").assertIsDisplayed()
+        compose.onNodeWithTag("debug-content").performScrollToNode(hasTestTag("debug-latency-test"))
+        compose.onNodeWithTag("debug-latency-test").assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test fun latencyButtonIsDisabledWhileMeasuringAndInvokesCallback() {
+        val uiState = mutableStateOf(state.copy(isMeasuringLatency = true))
+        var measures = 0
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = false) {
+                DebugScreen(uiState.value, info, {}, {}, onBack = {}, onMeasureLatency = { measures++ })
+            }
+        }
+        compose.onNodeWithTag("debug-content").performScrollToNode(hasText("外部链接延迟"))
+        compose.onNodeWithText("正在测试…").assertIsDisplayed()
+        compose.onNodeWithTag("debug-latency-test").assertIsNotEnabled()
+        compose.runOnIdle { uiState.value = state }
+        compose.onNodeWithTag("debug-content").performScrollToNode(hasTestTag("debug-latency-test"))
+        compose.onNodeWithTag("debug-latency-test").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, measures) }
     }
 
     @Test fun narrowDarkRtlPageSupportsDoubleFontWithoutClipping() {

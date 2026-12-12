@@ -110,6 +110,7 @@
 | 应用 | 版本名／号、实际 Application ID、构建类型、是否可调试 |
 | 设备 | 厂商、型号、Android 版本、API 级别；不读唯一标识 |
 | 目录统计 | 全量模型、服务商、模型服务三表数量，非 LLM 收录数、非实时；重读／手动刷新／复制诊断 |
+| 外部链接延迟 | Atlas manifest 与 Models.dev 的新建连接分阶段耗时（DNS 查找、TCP 连接、TLS 握手、等待响应，缺失阶段为「—」）、HTTP 状态码与错误分类；仅手动测试，不下载完整数据，结果不持久化、不入复制诊断 |
 | 数据库管理 | 库名、Schema、数据库／WAL／SHM 近似大小、原五表数量；主键／名称分页搜索，逐条查看／新增／编辑／删除 |
 
 五表为 `models`、`providers`、`model_offerings`、`favorites`、`benchmark_scores`，不含外观 DataStore、定义或发布状态编辑。可空值与 SQL NULL 分开，复杂列为本地 JSON；敏感请求列默认隐藏，不加入诊断复制。编辑、级联及确认规则见[本地数据](local-data.md#debug-数据库管理)。
