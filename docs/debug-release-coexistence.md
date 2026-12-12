@@ -30,7 +30,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:assembleRelease
 ```
 
-Release 签名只从本机 `~/.gradle/gradle.properties` 按需读取，不是仓库中的 properties；以下为占位配置，不提交密钥、实际路径或密码：
+Release 签名读取 Gradle 项目属性。本机可在 `~/.gradle/gradle.properties` 配置，[GitHub Actions](release.md) 通过环境变量临时注入同名属性。以下为占位配置，不提交密钥、实际路径或密码。
 
 ```properties
 modelAtlas.release.storeFile=/absolute/path/to/release.jks

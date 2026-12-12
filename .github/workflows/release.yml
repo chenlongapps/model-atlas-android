@@ -1,0 +1,109 @@
+name: Android Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check tag
+        run: python3 .github/scripts/release.py check
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+      - name: Test and lint before signing
+        run: ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest :app:lintDebug :app:lintRelease
+      - name: Sign and verify Release
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 .github/scripts/release.py build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed-${{ github.run_attempt }}
+          path: |
+            dist/ModelAtlas-*.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+        id: upload
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+
+  draft:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+      - name: Create or resume draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=$GITHUB_REF_NAME
+          apk="ModelAtlas-$tag.apk"
+          sha256sum "$apk" | cmp - SHA256SUMS.txt
+          repo="repos/$GH_REPO"
+          remote_sha=$(gh api "$repo/commits/$tag" --jq .sha)
+          if [[ $remote_sha != "$GITHUB_SHA" ]]; then
+            echo "::error::Remote tag no longer points to the triggering commit."
+            exit 1
+          fi
+          releases=$(gh api --paginate --slurp "$repo/releases?per_page=100")
+          matches=$(jq -c --arg tag "$tag" '[.[][] | select(.tag_name == $tag)]' <<< "$releases")
+          if [[ $matches == '[]' ]]; then
+            gh release create "$tag" --verify-tag --draft --generate-notes \
+              --title "ModelAtlas $tag" "$apk" SHA256SUMS.txt
+            exit 0
+          fi
+          jq -e 'length == 1 and .[0].draft == true' <<< "$matches" >/dev/null || {
+            echo "::error::Published or ambiguous release. No changes made."
+            exit 1
+          }
+          missing=()
+          for file in "$apk" SHA256SUMS.txt; do
+            asset=$(jq -c --arg f "$file" '.[0].assets[] | select(.name == $f)' <<< "$matches")
+            if [[ -z $asset ]]; then
+              missing+=("$file")
+            else
+              hash=$(sha256sum "$file")
+              jq -e --arg digest "sha256:${hash%% *}" \
+                '.state == "uploaded" and .digest == $digest' <<< "$asset" >/dev/null || {
+                echo "::error::Conflicting draft asset $file. Review the draft manually."
+                exit 1
+              }
+            fi
+          done
+          if (( ${#missing[@]} )); then
+            id=$(jq -r '.[0].id' <<< "$matches")
+            gh api "$repo/releases/$id" | jq -e --arg tag "$tag" '.draft and .tag_name == $tag' >/dev/null
+            gh release upload "$tag" "${missing[@]}"
+          fi

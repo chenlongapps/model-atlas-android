@@ -4,6 +4,14 @@
 
 > 🚧 项目处于早期开发阶段，模型、评测与中文描述接入 ModelAtlas Data，服务商及价格保留 Models.dev；支持本地优先浏览 LLM、搜索与组合筛选、详情及双模型对比。
 
+## 安装
+
+支持 Android 13（API 33）及以上。首个公开版本计划为 `v0.1.0`。发布后，从 [GitHub Releases](https://github.com/chenlongapps/model-atlas-android/releases) 的同一版本下载 `ModelAtlas-v0.1.0.apk` 和 `SHA256SUMS.txt`，两份文件放在同一目录。后续版本按实际 Tag 选择 APK。
+
+在该目录执行 `sha256sum -c SHA256SUMS.txt`（macOS 可用 `shasum -a 256 -c SHA256SUMS.txt`）。确认显示 `OK` 后，在手机上打开 APK，按系统提示允许当前来源安装。升级时直接覆盖安装，遇到签名冲突请先核对下载来源和已安装版本，避免卸载丢失数据。
+
+开发者可查阅[版本管理与发布步骤](docs/release.md)和[本地构建与双版本共存](docs/debug-release-coexistence.md)。
+
 ## 已实现
 
 - `MainActivity` 启动入口与 Hilt 依赖注入

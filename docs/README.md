@@ -9,7 +9,7 @@
 | 显示字段与外观偏好 | [页面字段](page-information.md) · [外观设置](appearance-settings.md) |
 | 模型、评测、报价与存储 | [Atlas 发布契约](atlas-data.md) · [Models.dev 与报价](data-source.md) · [本地数据](local-data.md) |
 | AI 助手 | [聊天与配置存储](chat.md) · [LLM 请求协议](llm-api.md) · [多协议审计](llm-audit.md) |
-| 构建、安装和验证 | [Debug / Release](debug-release-coexistence.md) · [分级测试](testing.md) |
+| 构建、安装和发布 | [GitHub Actions 发布](release.md) · [Debug / Release](debug-release-coexistence.md) · [分级测试](testing.md) |
 | 评测品牌素材 | [Logo 来源与维护](benchmark-logos.md) |
 
 [开发历史](archive/development-history.md)只用于追溯历史决策和验证结果，不作为当前实现依据。更新文档时只在对应专题维护规则，其他地方用链接，不复制测试流水。
