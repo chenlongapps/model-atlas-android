@@ -1,66 +1,131 @@
-# ModelAtlas Android
+<p align="center">
+  <img src="app/src/main/ic_launcher-playstore.png" width="104" alt="ModelAtlas">
+</p>
+<h1 align="center">ModelAtlas Android</h1>
+<p align="center">Find AI models and compare specs, prices and benchmark scores on Android.</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-13%2B-42566A" alt="Android 13+">
+  <img src="https://img.shields.io/badge/Kotlin-2.4-575073" alt="Kotlin 2.4">
+  <img src="https://img.shields.io/badge/Jetpack-Compose-365E57" alt="Jetpack Compose">
+</p>
+<p align="center">
+  <strong><a href="https://github.com/chenlongapps/model-atlas-android/releases/latest">Download latest APK</a></strong>
+  &nbsp; · &nbsp; <a href="README.md">English</a> / <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-基于 Kotlin 和 Jetpack Compose 的 Android 应用，用于发现、了解和对比 AI 模型。
+## Screenshots
 
-> 🚧 项目处于早期开发阶段，模型、评测与中文描述接入 ModelAtlas Data，服务商及价格保留 Models.dev；支持本地优先浏览 LLM、搜索与组合筛选、详情及双模型对比。
+<p align="center">
+  <a href="docs/assets/screenshots/catalog.webp"><img src="docs/assets/screenshots/catalog.webp" width="31%" alt="Catalog"></a>
+  <a href="docs/assets/screenshots/details.webp"><img src="docs/assets/screenshots/details.webp" width="31%" alt="Model details"></a>
+  <a href="docs/assets/screenshots/benchmarks.webp"><img src="docs/assets/screenshots/benchmarks.webp" width="31%" alt="Leaderboards"></a>
+</p>
 
-## 安装
+<p align="center">
+  <a href="docs/assets/screenshots/compare.webp"><img src="docs/assets/screenshots/compare.webp" width="31%" alt="Comparison"></a>
+  <a href="docs/assets/screenshots/assistant.webp"><img src="docs/assets/screenshots/assistant.webp" width="31%" alt="AI assistant welcome screen"></a>
+  <a href="docs/assets/screenshots/appearance.webp"><img src="docs/assets/screenshots/appearance.webp" width="31%" alt="Appearance"></a>
+</p>
 
-支持 Android 13（API 33）及以上。首个公开版本计划为 `v0.1.0`。发布后，从 [GitHub Releases](https://github.com/chenlongapps/model-atlas-android/releases) 的同一版本下载 `ModelAtlas-v0.1.0.apk` 和 `SHA256SUMS.txt`，两份文件放在同一目录。后续版本按实际 Tag 选择 APK。
+Version 0.1.0 · Simplified Chinese · Dark mode · Tap any screenshot for full size.
 
-在该目录执行 `sha256sum -c SHA256SUMS.txt`（macOS 可用 `shasum -a 256 -c SHA256SUMS.txt`）。确认显示 `OK` 后，在手机上打开 APK，按系统提示允许当前来源安装。升级时直接覆盖安装，遇到签名冲突请先核对下载来源和已安装版本，避免卸载丢失数据。
+## Features
 
-开发者可查阅[版本管理与发布步骤](docs/release.md)和[本地构建与双版本共存](docs/debug-release-coexistence.md)。
+- **Discover models** by name, ID or lab. Combine filters for weight availability and input or output modalities.
+- **Explore a model** across three tabs covering specifications and licensing, provider prices, and benchmark runs with their test conditions.
+- **Save favorites** from the detail view. They stay at the top of the catalog across refreshes.
+- **Browse leaderboards** by benchmark version, metric and unit. Open a top-three preview to see the full ranking.
+- **Compare two models** side by side, isolate differences and chart shared benchmark scores on the same scale.
+- **Ask the AI assistant** to look up models, prices or scores. Resume a conversation with its original data cards and your unsent draft.
+- **Personalize the app** with light, dark or system mode, dynamic colors, 14 presets or a custom hue.
 
-## 已实现
+## Highlights
 
-- `MainActivity` 启动入口与 Hilt 依赖注入
-- 悬浮玻璃底部导航：“模型｜评测｜对比｜设置”，支持点击／滑动切换，保留各页状态；设置页提供“数据来源与许可”独立页面入口，Android 10/11 导航使用实色胶囊兜底
-- 独立评测页按明确评测版本展示 Top 3 和完整排行榜，每模型取最高数值成绩；机构品牌色柱条使用动态局部刻度，仅展示可排名的数值成绩，不推断百分比或跨版本可比性
-- 紧凑圆角模型卡片：彩色 logo、LAB 与权重许可标签、图标参数行和方向模态标签；浅色／深色随系统切换，Android 12 及以上跟随壁纸动态取色，低版本使用固定备用配色
-- 真实数据链路：Retrofit / OkHttp → 独立 DTO 映射 → Room3 事务写入 → Flow → ViewModel → Compose 列表
-- 每个规范模型一行，展示名称、LAB（模型 ID 第一个 `/` 前的部分）及其彩色 logo、发布时间、token 限制（列表用 `1M`、`384K` 等十进制缩写，读屏保留精确值）、输入／输出模态与开放权重（`open_weights` 三态，短许可显示为“开放权重 · MIT”，长名称保留在数据中、不在列表展开；“开放权重”不等于开源或允许商用）；缺失信息显示“暂无数据”。LAB logo 为随包的 Models.dev 品牌素材，只覆盖 23 个实验室，没有素材时显示兜底图，不借用其他实验室的 logo
-- 每个模型展示一条报价：能力与价格仅用细分隔线分区，不嵌套内层价格卡片；价格区跟随系统动态配色，注明「API 价格 · 美元 / 1M tokens」，输入／输出与存在时的缓存命中输入使用分列单价，窄屏或大字体自动换行，其他单价逐行展示；有上下文档位时点击标题展开，档位门槛仍显示完整精确数值。不显示服务商；官方报价优先，否则按内置第三方优先级选一家。没有可用报价显示「价格：暂无数据」，明确的零价显示 `$0.00`
-- LLM 收录规则、多模态文本模型支持，以及首次加载骨架扫光（Skeleton + Shimmer）、空数据、失败重试状态；已有目录刷新时保留真实列表
-- 本地缓存优先浏览，后台所有变化自动同步且不改变本次列表；下拉刷新联网并应用最新内容、显示结果，失败保留原列表
-- 胶囊搜索框按名称、稳定 ID 或 LAB 实时搜索；按 LAB、权重公开三态及输入／输出模态组合筛选，底部面板预览结果、确认应用，关闭放弃草稿；支持可移除条件标签、清空搜索、重置筛选和无结果时清除全部条件，切页、刷新及状态恢复保留已应用条件。旧保存值中的数值门槛与有无报价字段忽略，不影响其他有效条件
-- 三张 Room3 目录表及独立 JSON 值对象，保留模型与服务、报价、稳定标识和获取时间（见[本地目录数据](docs/local-data.md)）
-- 独立 Room3 收藏表按规范模型 ID 持久化；仅详情右上角提供收藏／取消收藏，取消保存成功后返回目录。目录中收藏优先、组内保留发布时间顺序；不可用收藏保留最后身份，仍可进入状态页取消收藏，目录更新不会清除收藏
-- 设置中的独立说明页集中展示数据来源、独立第三方身份、价格适用条件，以及 Models.dev 和随包 Benchmark 来源的归属与 MIT 许可全文
-- 设置 → 外观提供浅色／深色／跟随系统及独立的动态色、14 种预设和单滑块自定义配色；全局实时预览、自动保存至 DataStore，启动恢复与读写失败保护独立处理，设置文件不参与系统备份或迁移
-- Debug 的“设置 → 调试”提供应用／设备信息、三表统计、手动刷新及诊断复制，并可进入独立数据库管理页查看 `catalog.db` 信息、浏览及逐条增删改查记录；目录同步可能覆盖手动修改。Release 不包含调试入口、页面或专用资源
-- 独立“对比”页支持本地搜索选择、替换和移除两个不同模型，自动保存规范 ID 和槽位顺序，重启后从本地目录恢复。对照关键规格、默认 API 报价、能力及许可；共同评测的数值成绩用同刻度横条展示，配置按需查看。适配窄屏及大字号，不新增网络请求
-- 点击卡片打开独立模型详情：头部展示身份、描述、模态和已支持能力，概览保留精确 token 限制、发布时间、知识截止时间、权重状态及完整许可，不额外展示规范模型 ID。详情和对比的参数量仅显示“总参数量”和“激活量”，B 单位十进制原值无损保留；未披露仍为“暂无数据”，不推算或相加组件。价格保留所有显式关联服务（含无报价服务），每条仅显示服务商、模型服务 ID、上下文长度、最大输出、价格（基础输入／输出价），不跨记录补齐。详情读取本地目录，不重复联网；支持加载、读取失败重试、模型移除状态及按钮／系统返回，保留列表阅读状态
-- 点击模型卡片以约 450ms 的整卡放大动画展开为全屏详情，圆角与底色连续过渡，同时保留 Logo、模型名称、研发机构与权重标签的双向共享元素动画；背景列表不整页淡出，详情滚动后仍能收回整卡，缺少容器匹配时才淡出兜底。异步加载使用临时身份快照，保留列表状态并遵循系统动画设置；预测性返回实时联动同一套过渡，支持取消恢复与确认剩余收缩
-- 上游更新时间、本地获取时间及完整服务报价仍存储；列表保留默认报价及条件档位，对比只显示默认服务商及已有单价，不显示服务 ID 或条件档位
-- 详情采用居中放大的 Logo／模型名，页头与正文使用一致背景，不绘制彩色渐变或重复参数卡；通过“概览／价格／评测”三个标签切换，概览包含技术参数、输入／输出模态与权重许可。身份区与标签栏随正文滚动，固定返回栏在上滑时由品牌名自然过渡为模型名称，各标签独立保存阅读位置；窄屏大字号支持横向滚动标签。评测读取独立 Room 表，展示原始分数、口径、执行条件与出处，不生成排名或推断不同配置可比性，无数据时显示空态
+**Liquid Glass** · The floating navigation bar samples the page behind it, applying vibrancy, blur and refraction. Drag the lens across tabs and release to let it snap into place.
 
-## 功能规划
+**Motion Design** · The system splash icon and the catalog entrance share one animation clock. Model cards expand into details through shared elements. Predictive back lets you scrub the transition and cancel without losing your place.
 
-- 扩展经核实的跨模型评测对比
-- 在目录页展示更新时间
-- 后续扩展：价格追踪、新模型提醒、模型更新历史
+**Generative UI** · Ask “Which three models lead SWE-bench Pro?” The assistant can call read-only catalog tools and insert a native leaderboard into a streaming Markdown reply. Model cards, scores and price tables use records returned by that query.
 
-## 技术栈
+**Local-first** · Browse the bundled catalog and benchmarks offline from the first launch. Prices arrive with the first successful sync. A failed refresh leaves the last snapshot available.
 
-Kotlin · Jetpack Compose · Material 3 · MVVM · Hilt · Retrofit / OkHttp · Kotlinx Serialization · Room · Coroutines / Flow
+## Architecture
 
-## 数据来源
+```mermaid
+flowchart TD
+    A["ModelAtlas Data + Models.dev"] --> B["Catalog repository"]
+    B -->|Atomic refresh| C["Room 3"]
+    C -->|Local queries| D["ViewModels"]
+    D -->|UI state| E["Compose screens"]
+    C -->|Read-only tools| F["Chat orchestrator"]
+    F <-->|HTTPS / SSE| G["Configured AI service"]
+    F -->|Reply blocks| D
+```
 
-通过 [ModelAtlas Data Pages](https://chenlongapps.github.io/model-atlas-data/) 的 `models.json`、`benchmarks.json`、`i18n/zh-CN.json` 及 `manifest.json` 获取规范模型、内嵌成绩、评测定义和中文描述；价格及服务继续使用 [Models.dev api.json?type=all](https://models.dev/api.json?type=all)。整包长度／摘要校验及价格响应都成功后事务更新，列表只收录符合规则的 LLM；未显式关联的服务不猜测匹配。中文缺失回退原文。上游定价仍为 USD / 百万 tokens，详见[数据源说明](docs/data-source.md)及[新发布协议](docs/atlas-data.md)。
+The single `:app` module separates network DTOs, stored records and app models. Catalog refreshes commit both sources together. The list reads an explicit snapshot, so unrelated database writes never reshuffle it. Favorites are stored separately.
 
-冷启动优先展示本地目录，首次无目录时先导入随包模型／评测／翻译（不含价格）。随后自动刷新一次，复用下拉指示器，期间可继续浏览和筛选。有更新时立即应用到列表，无变化或失败时收起指示器并保留原列表。刷新期间下拉会沿用本轮请求，平时可下拉主动刷新。首次确无可用数据时提供重试。详细行为见[目录快照](docs/architecture.md#缓存与列表展示快照)。Models.dev 上游 MIT 许可全文随应用打包，可通过设置 →“数据来源与许可”查看。
+Navigation 3 hosts the main pager and the assistant as separate routes. Routes collect state with the lifecycle and pass it to Compose screens alongside event callbacks.
 
-本项目为独立第三方应用，与 Models.dev 及各 AI 模型提供商无官方隶属关系。
+## Tech Stack
 
-Benchmark 由独立 [ModelAtlas Data](https://github.com/chenlongapps/model-atlas-data) 项目维护和静态分发，成绩取模型档案，定义单独读取；保留原始版本、指标、推理档位、条件及出处，不排名、不选择最高分。首次无本地目录时导入同格式真实随包数据，之后从 Room 读取，按目录检查／刷新流程更新；网络失败保留已有数据，不再启动旧的整数版本成绩同步。新包以内容哈希判断版本，模型、成绩、定义及翻译同事务提交。新增其他来源仍须复核归属／许可要求。
+| Area | Technologies |
+| --- | --- |
+| UI | Jetpack Compose, Material 3, Backdrop, MaterialKolor |
+| Architecture | Kotlin, ViewModel, Coroutines, Flow, Hilt, Navigation 3, Navigation Event |
+| Networking | Retrofit, OkHttp, kotlinx.serialization |
+| Storage | Room 3, DataStore, Android Keystore |
+| AI | OpenAI Chat Completions & Responses, Anthropic Messages, Gemini GenerateContent, SSE, tool calling |
+| Testing | JUnit, kotlinx-coroutines-test, MockWebServer, Compose UI Test, Espresso |
 
-## 参与贡献
+The assistant uses your API endpoint, model ID and key. It streams replies over Server-Sent Events (SSE) and sends conversation context and tool results to the configured service. History and drafts are stored locally. DataStore holds the API key encrypted with AES-256-GCM using a key held in Android Keystore.
 
-欢迎提交 Issue，反馈问题或分享建议。
+## Installation
 
-开发验证默认按改动选测，发布前再执行全量回归；构建要求见 [AGENTS.md](AGENTS.md#构建与验证)，选测与模拟器批量执行方法见[分级测试说明](docs/testing.md)。
+**Android 13 (API 33) or later.** [v0.1.0](https://github.com/chenlongapps/model-atlas-android/releases/tag/v0.1.0) is the first public release.
 
----
+1. Download the APK and `SHA256SUMS.txt` from the [same GitHub release](https://github.com/chenlongapps/model-atlas-android/releases/latest). For v0.1.0 the APK is `ModelAtlas-v0.1.0.apk`.
+2. In the download directory, run `sha256sum -c SHA256SUMS.txt` on Linux or `shasum -a 256 -c SHA256SUMS.txt` on macOS.
+3. Once the APK reports `OK`, open it on Android and follow the installation prompts.
 
-作者：[chenlongapps](https://github.com/chenlongapps) · 许可证待定
+**Known issues in v0.1.0** · Tap **Stop** before leaving an active reply. Leaving alone may keep generation running and incur charges. Some return-animation tests after removing a favorite still fail on the API 37 emulator.
+
+All four protocols passed smoke tests through one gateway. [Device and provider validation](docs/llm-audit.md) remains incomplete.
+
+## Build from Source
+
+Use JDK 25 for the Gradle daemon and install Android SDK Command-line Tools (latest). Set `JAVA_HOME` and `ANDROID_HOME` to the JDK and SDK directories. Java source and target compatibility are set to 17.
+
+```sh
+git clone https://github.com/chenlongapps/model-atlas-android.git
+cd model-atlas-android
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+./gradlew :app:assembleDebug
+```
+
+The Debug APK at `app/build/outputs/apk/debug/app-debug.apk` can be installed alongside the release build. No signing setup or AI credentials are required for Debug. Keep [builds with local test credentials](docs/debug-release-coexistence.md) private.
+
+## Data Sources
+
+- [ModelAtlas Data](https://github.com/chenlongapps/model-atlas-data) supplies canonical models, benchmark definitions, results and Chinese descriptions.
+- [Models.dev](https://models.dev/) supplies services and prices in USD per million tokens. Only an explicit `canonical_model_id` links a service to a model. Missing prices remain distinct from zero.
+
+## Documentation
+
+[Documentation index](docs/README.md) · [Repository guide](AGENTS.md) · [Report an issue](https://github.com/chenlongapps/model-atlas-android/issues)
+
+| Topic | Guides in Chinese |
+| --- | --- |
+| App | [Architecture](docs/architecture.md) · [Design](docs/Design.md) · [Page fields](docs/page-information.md) |
+| Data | [Atlas contract](docs/atlas-data.md) · [Pricing](docs/data-source.md) · [Local storage](docs/local-data.md) |
+| Assistant | [Chat and credentials](docs/chat.md) · [API protocols](docs/llm-api.md) · [Compatibility audit](docs/llm-audit.md) |
+| Delivery | [Testing](docs/testing.md) · [Debug and Release](docs/debug-release-coexistence.md) · [Publishing](docs/release.md) |
+
+## Roadmap
+
+The current [priority](TODO.md) is to resolve app update issues. Further plans include better large-screen layouts, broader language support, missing lab logos and exploring a glass top bar for model details.
+
+## License & Acknowledgements
+
+[chenlongapps](https://github.com/chenlongapps) has not selected a project license yet.
+
+Thanks to ModelAtlas Data, Models.dev, the [benchmark maintainers](docs/benchmark-logos.md) and [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass). ModelAtlas is independent of Models.dev and the model providers. See **Settings → Data sources and licenses** for third-party notices.

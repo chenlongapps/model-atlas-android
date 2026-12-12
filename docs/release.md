@@ -40,7 +40,7 @@
 3. 在 Actions → Android Release 查看结果。构建作业仅有读取权限，核对 APK 签名与指定别名证书、安装身份、版本、Startup authority 和可调试状态，并检查资源、R8 映射、DEX 与 Debug 预填标记。仅传递签名 APK 和校验文件，Actions 中间产物保留一天。
 4. 仅 `publish` 作业有 `contents: write`。它生成说明、创建或续传草稿，复查远端 Tag 和两份附件的 SHA-256，通过后自动公开正式版。已有草稿的说明会保留。
 5. 只读的 `pgyer` 作业下载已公开的 `ModelAtlas-vX.Y.Z.apk` 和 `SHA256SUMS.txt`，对照校验文件和 GitHub 附件摘要。它通过[应用列表](https://www.pgyer.com/doc/view/api_app)和[版本历史](https://www.pgyer.com/doc/view/api_version)检查 Android 包名与 versionName，已有同版时跳过。否则用[官方 Action](https://github.com/PGYER/pgyer-upload-app-action/tree/0a4203d98890749163ae0fb710f4378dbbfd6334)原样上传 APK，将该 Release 正文作为更新日志，沿用蒲公英安装设置。
-6. 在 Job Summary 查看版本、状态、版本下载页和源 APK 摘要。从该页下载对应版本，按 [README](../README.md#安装) 对照 GitHub 的 SHA-256，用 `apksigner verify --print-certs` 核对离线保存的证书指纹。Action 未提供独立的下载文件 SHA-256，需实测下载确认。安装并检查启动、核心功能及调试入口隔离。
+6. 在 Job Summary 查看版本、状态、版本下载页和源 APK 摘要。从该页下载对应版本，按 [README](../README.zh-CN.md#安装) 对照 GitHub 的 SHA-256，用 `apksigner verify --print-certs` 核对离线保存的证书指纹。Action 未提供独立的下载文件 SHA-256，需实测下载确认。安装并检查启动、核心功能及调试入口隔离。
 
 ## 蒲公英补传
 
