@@ -59,7 +59,6 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
-import kotlin.math.roundToInt
 
 internal val NavigationCapsuleInset = Spacing.ExtraSmall
 
@@ -85,6 +84,7 @@ internal fun NavigationCapsuleContent(
     motion: NavigationLensMotion,
     backdrop: Backdrop?,
     materialBackdrop: LayerBackdrop?,
+    layers: NavigationLensLayers,
     onNavigate: suspend (Int) -> Unit,
     onModelsDoubleClick: () -> Unit,
     items: List<GlassNavigationItem>,
@@ -103,15 +103,18 @@ internal fun NavigationCapsuleContent(
     val geometry = remember(spacingPx, items.size, isRtl) {
         { width: Int -> NavigationTabGeometry(width.toFloat(), spacingPx, items.size, isRtl) }
     }
-    val inkBackdrop = if (backdrop != null && materialBackdrop != null) rememberLayerBackdrop() else null
-    val lensBackdrop = if (backdrop != null && materialBackdrop != null && inkBackdrop != null) {
-        rememberCombinedBackdrop(backdrop, materialBackdrop, inkBackdrop)
+    val glass = backdrop != null && materialBackdrop != null
+    val inkBackdrop = if (glass) rememberLayerBackdrop() else null
+    val lightBackdrop = if (glass) rememberLayerBackdrop() else null
+    val lensBackdrop = if (backdrop != null && materialBackdrop != null && inkBackdrop != null && lightBackdrop != null) {
+        // 顺序与屏幕一致。页面补足浮出胶囊的部分，底板和光场各只回放一次。
+        rememberCombinedBackdrop(backdrop, materialBackdrop, lightBackdrop, inkBackdrop)
     } else null
 
-    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = NavigationCapsuleInset)) {
-        val tabs = geometry(constraints.maxWidth)
-        // 紧凑时让触摸区占满胶囊高度，透镜仍保留原有内缩。
-        val opticsInset = Modifier.padding(vertical = NavigationCapsuleInset)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val inset = with(density) { NavigationCapsuleInset.roundToPx() }
+        val tabs = geometry((constraints.maxWidth - 2 * inset).coerceAtLeast(0))
+        val tabInset = Modifier.padding(horizontal = NavigationCapsuleInset)
         val preferredLabelPadding = when {
             items.size >= 5 -> 2.dp
             items.size >= 4 -> 8.dp
@@ -128,12 +131,12 @@ internal fun NavigationCapsuleContent(
             if (lensBackdrop == null && index == fallbackSelected) colors.onSecondaryContainer else colors.onSurface
         }
         val indicator: @Composable () -> Unit = {
-            Box(Modifier.matchParentSize().then(opticsInset)) {
+            Box(Modifier.matchParentSize()) {
                 NavigationLensIndicator(
                     tabs = tabs,
                     motion = motion,
                     backdrop = lensBackdrop,
-                    direction = tabs.direction,
+                    layers = layers,
                     surfaceInk = colors.onSurface,
                     fallbackColor = colors.secondaryContainer,
                     modifier = Modifier.testTag("nav-indicator"),
@@ -141,14 +144,21 @@ internal fun NavigationCapsuleContent(
             }
         }
         if (lensBackdrop == null) indicator()
-        else Box(Modifier.matchParentSize().then(opticsInset).navigationPressLight(tabs, motion))
+        else if (lightBackdrop != null) {
+            Box(
+                Modifier.matchParentSize().layerBackdrop(lightBackdrop)
+                    .navigationPressLight(tabs, motion, layers.light),
+            )
+        }
 
         NavigationTabs(
             items, selected, spacing, minHeight, labelPadding,
-            modifier = Modifier.fillMaxWidth().selectableGroup().then(
-                if (enabled) Modifier.dragNavigationLens(motion, geometry, { tick() }) { motion.release(navigate) }
-                else Modifier,
-            ),
+            modifier = Modifier.fillMaxWidth().then(tabInset)
+                .then(if (layers.ink) Modifier else Modifier.graphicsLayer { alpha = 0f })
+                .selectableGroup().then(
+                    if (enabled) Modifier.dragNavigationLens(motion, geometry, { tick() }) { motion.release(navigate) }
+                    else Modifier,
+                ),
             color = contentColor,
             iconTint = contentColor,
             filledIconTint = contentColor,
@@ -163,7 +173,7 @@ internal fun NavigationCapsuleContent(
             // Record the themed ink independently: no input or accessibility nodes in this row.
             NavigationTabs(
                 items, selected, spacing, minHeight, labelPadding,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier.matchParentSize().then(tabInset)
                     .clearAndSetSemantics {}
                     .graphicsLayer { alpha = 0f }
                     .layerBackdrop(inkBackdrop),
@@ -174,6 +184,7 @@ internal fun NavigationCapsuleContent(
             )
             indicator()
         }
+        layers.overlay?.invoke(this, motion, tabs)
     }
 }
 
@@ -186,7 +197,7 @@ private fun NavigationLensIndicator(
     tabs: NavigationTabGeometry,
     motion: NavigationLensMotion,
     backdrop: Backdrop?,
-    direction: Float,
+    layers: NavigationLensLayers,
     surfaceInk: Color,
     fallbackColor: Color,
     modifier: Modifier = Modifier,
@@ -197,19 +208,14 @@ private fun NavigationLensIndicator(
             Box(
                 modifier
                     .fillMaxSize()
-                    .navigationLens(backdrop, motion, direction, surfaceInk, fallbackColor),
+                    .navigationLens(backdrop, motion, tabs.direction, surfaceInk, fallbackColor, layers),
             )
         },
     ) { measurables, constraints ->
-        val lens = motion.geometry(tabs, constraints.maxHeight.toFloat())
-        val width = lens.width.roundToInt().coerceAtLeast(1)
-        val height = lens.height.roundToInt().coerceAtLeast(1)
-        val placeable = measurables.first().measure(Constraints.fixed(width, height))
+        val frame = motion.frame(tabs, constraints.maxHeight, NavigationCapsuleInset.roundToPx())
+        val placeable = measurables.first().measure(Constraints.fixed(frame.width, frame.height))
         layout(constraints.maxWidth, constraints.maxHeight) {
-            placeable.place(
-                lens.left.roundToInt(),
-                ((constraints.maxHeight - height) / 2f).roundToInt(),
-            )
+            placeable.place(frame.left, frame.top)
         }
     }
 }

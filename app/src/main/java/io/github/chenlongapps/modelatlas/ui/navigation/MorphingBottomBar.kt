@@ -53,6 +53,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -115,6 +116,8 @@ internal fun MorphingBottomBar(
     onActionAnchor: ((AssistantRevealAnchor) -> Unit)? = null,
     onNavigationHeight: ((Dp) -> Unit)? = null,
     lensSpec: NavigationLensSpec = NavigationLensSpec(),
+    lensLayers: NavigationLensLayers = NavigationLensLayers(),
+    frameDelta: (suspend () -> Float)? = null,
 ) {
     require(items.isNotEmpty())
     val spacing = if (items.size >= 5) 2.dp else 4.dp
@@ -123,7 +126,11 @@ internal fun MorphingBottomBar(
     val scope = rememberCoroutineScope()
     val lensMotion = remember(pagerState, scope, lensSpec) { NavigationLensMotion(pagerState, scope, lensSpec) }
     LaunchedEffect(lensMotion) { lensMotion.followPagerGestures() }
-    LaunchedEffect(lensMotion) { lensMotion.run() }
+    val view = LocalView.current
+    LaunchedEffect(lensMotion, frameDelta, view) {
+        val refreshHz = view.display?.refreshRate?.takeIf { it > 0f } ?: 60f
+        lensMotion.run(1f / refreshHz, frameDelta)
+    }
     val modelsDoubleClick by rememberUpdatedState {
         lensMotion.select(0, onNavigate)
         onModelsDoubleClick()
@@ -199,6 +206,7 @@ internal fun MorphingBottomBar(
             content = {
                 Spacer(
                     Modifier.testTag("glass-navigation-capsule")
+                        .then(if (lensLayers.plate) Modifier else Modifier.graphicsLayer { alpha = 0f })
                         .then(plateCapture)
                         .glassSurface(
                             backdrop = glassBackdrop,
@@ -226,6 +234,7 @@ internal fun MorphingBottomBar(
                             NavigationCapsuleContent(
                                 pagerState = pagerState,
                                 motion = lensMotion,
+                                layers = lensLayers,
                                 backdrop = glassBackdrop,
                                 materialBackdrop = plateBackdrop,
                                 onNavigate = onNavigate,

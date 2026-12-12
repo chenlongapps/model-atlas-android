@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -37,6 +39,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -47,13 +50,18 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.chenlongapps.modelatlas.testing.saveRegressionScreenshot
 import io.github.chenlongapps.modelatlas.ui.chat.ChatUiState
+import io.github.chenlongapps.modelatlas.ui.debug.LensLabBar
+import io.github.chenlongapps.modelatlas.ui.debug.LensLabClock
+import io.github.chenlongapps.modelatlas.ui.debug.LensMotionLab
 import io.github.chenlongapps.modelatlas.ui.navigation.BottomBarMode
 import io.github.chenlongapps.modelatlas.ui.navigation.GlassNavigationItem
 import io.github.chenlongapps.modelatlas.ui.navigation.MorphingBottomBar
+import io.github.chenlongapps.modelatlas.ui.navigation.NavigationLensSpec
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -65,6 +73,100 @@ import kotlin.math.roundToInt
 /** 主底栏四项胶囊与独立助手按钮的布局和交互。 */
 class GlassNavigationBarTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun labControlsKeepTheLensPausedAcrossLayerChanges() {
+        val clock = LensLabClock().apply { paused = true }
+        compose.setContent { LensMotionLab(clock) }
+        compose.onNodeWithTag("nav-settings").performClick()
+        compose.runOnIdle { repeat(5) { clock.step() } }
+        val indicator = compose.onNodeWithTag("nav-indicator")
+        val paused = indicator.fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("边界").performClick()
+        compose.waitForIdle()
+        saveRegressionScreenshot("navigation-lab-bounds")
+        compose.onNodeWithText("边界").performClick()
+        for (label in listOf("底板", "光场", "高光", "折射", "图标", "阴影", "合成")) {
+            compose.onNodeWithText(label).performClick()
+            assertEquals(paused, indicator.fetchSemanticsNode().boundsInRoot)
+            saveRegressionScreenshot("navigation-layer-$label")
+        }
+        compose.onNodeWithText("下一帧").performClick()
+        assertTrue(indicator.fetchSemanticsNode().boundsInRoot.center.x > paused.center.x)
+    }
+
+    @Test fun lensLabLightAt60Hz() = checkLabFrames(dark = false, hz = 60)
+
+    @Test fun lensLabDarkAt120Hz() = checkLabFrames(dark = true, hz = 120)
+
+    private fun checkLabFrames(dark: Boolean, hz: Int) {
+        val clock = LensLabClock().apply {
+            paused = true
+            this.hz = hz
+        }
+        compose.setContent {
+            ModelAtlasTheme(darkTheme = dark, dynamicColor = false) {
+                Box(Modifier.widthIn(max = 384.dp).fillMaxWidth()) {
+                    LensLabBar(NavigationLensSpec(), clock)
+                }
+            }
+        }
+        val lens = compose.onNodeWithTag("nav-indicator")
+        val start = lens.fetchSemanticsNode().boundsInRoot
+        fun frame(atSixty: Int, label: String): Rect {
+            compose.runOnIdle { repeat(atSixty * (hz / 60)) { clock.step() } }
+            compose.waitForIdle()
+            val bounds = lens.fetchSemanticsNode().boundsInRoot
+            saveRegressionScreenshot("navigation-lab-$hz-$label")
+            return bounds
+        }
+        val first = compose.onNodeWithTag("nav-models")
+        val last = compose.onNodeWithTag("nav-settings")
+        first.performTouchInput { down(center) }
+        val held = frame(32, "first")
+        assertTrue(held.height > start.height * 1.16f)
+        first.performTouchInput { up() }
+        frame(48, "rest")
+        compose.onNodeWithTag("nav-benchmarks").performClick()
+        val tap = frame(5, "tap")
+        assertTrue(tap.width > start.width * 1.10f)
+        assertTrue(tap.height > start.height)
+        val squeeze = frame(13, "squeeze")
+        assertTrue(squeeze.width < start.width)
+        frame(42, "settled")
+        last.performClick()
+        frame(5, "cross")
+        first.performClick()
+        frame(4, "reverse")
+        last.performClick()
+        val end = frame(60, "last-rest")
+        assertEquals(last.fetchSemanticsNode().boundsInRoot.center.x, end.center.x, 1f)
+        last.performTouchInput { down(center) }
+        val heldEnd = frame(32, "last")
+        assertEquals(held.height, heldEnd.height, 1f)
+        last.performTouchInput { up() }
+        val released = frame(48, "release")
+        assertEquals(start.height, released.height, 1f)
+        if (InstrumentationRegistry.getArguments().getString("captureLensFrames") == "true") {
+            var index = 0
+            fun record(count: Int) = repeat(count) { frame(1, "film-${index++}") }
+            record(1)
+            compose.onNodeWithTag("nav-compare").performClick()
+            record(32)
+            first.performClick()
+            record(6)
+            last.performClick()
+            record(35)
+            last.performTouchInput { down(center) }
+            record(18)
+            val distance = end.center.x - start.center.x
+            repeat(22) {
+                last.performTouchInput { moveBy(Offset(-distance / 24f, 0f), delayMillis = 17) }
+                record(1)
+            }
+            last.performTouchInput { up() }
+            record(35)
+        }
+    }
 
     @Test fun releaseNavigationAt320DpKeepsCircleAndFourTabsUsable() = assertReleaseNavigation(false)
 
@@ -112,6 +214,7 @@ class GlassNavigationBarTest {
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("nav-settings").performClick()
         compose.mainClock.advanceTimeBy(48)
+        compose.waitForIdle()
         saveRegressionScreenshot("navigation-lens-tap-early")
         compose.mainClock.advanceTimeBy(48)
         val moving = indicator.fetchSemanticsNode().boundsInRoot
@@ -248,7 +351,7 @@ class GlassNavigationBarTest {
 
     @Test fun darkBarLiftsAndBrightensUnderPress() {
         compose.setContent {
-            ModelAtlasTheme(darkTheme = true, dynamicColor = false) { ReleaseBar() }
+            ModelAtlasTheme(darkTheme = true, dynamicColor = false) { ReleaseBar(bottomMargin = 16.dp) }
         }
         val capsule = compose.onNodeWithTag("glass-navigation-capsule")
         val models = compose.onNodeWithTag("nav-models")
@@ -268,6 +371,15 @@ class GlassNavigationBarTest {
             "深色底栏按压后应整体变亮 rest=$restLuminance pressed=$pressedLuminance",
             pressedLuminance > restLuminance + 0.004f,
         )
+        // 第一、二格之间沿纵向跨过原 4 dp 裁切线，避开底板描边、图标和透镜本身。
+        val x = (pressedImage.width * 0.28f).roundToInt()
+        val outer = (pressedImage.height * 0.045f).roundToInt()
+        val inner = (pressedImage.height * 0.11f).roundToInt()
+        for (row in listOf(outer, pressedImage.height - 1 - outer)) {
+            val near = if (row == outer) inner else pressedImage.height - 1 - inner
+            val jump = pressedImage[x, near].green - pressedImage[x, row].green
+            assertTrue("光场在内缩处不应出现暗带，亮度跳变 $jump", jump < 0.05f)
+        }
         saveRegressionScreenshot("navigation-bar-press-dark")
         models.performTouchInput { up() }
     }
@@ -540,6 +652,7 @@ class GlassNavigationBarTest {
         onStop: () -> Unit = {},
         sampleBackdrop: Boolean = true,
         width: Dp = 320.dp,
+        bottomMargin: Dp = 0.dp,
     ) {
         val items = listOf(GlassNavigationItem.Models, GlassNavigationItem.Benchmarks, GlassNavigationItem.Compare, GlassNavigationItem.Settings)
         val pager = rememberPagerState(pageCount = { items.size })
@@ -564,7 +677,7 @@ class GlassNavigationBarTest {
                 onChatInput = onChatInput,
                 onSend = onSend,
                 onStop = onStop,
-                modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(bottom = bottomMargin),
             )
         }
     }

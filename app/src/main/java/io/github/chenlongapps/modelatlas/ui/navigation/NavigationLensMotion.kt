@@ -63,7 +63,9 @@ internal class NavigationLensMotion(
     private var settleFromDrag = false
     private var dragVelocity = 0f
     private var dragSampled = false
-    private var framesSinceDrag = 0
+    private var dragQuietTime = 0f
+    private var tapRemaining = 0f
+    private var travelForward = true
     /** 图标形状只在来源与目标之间交接，不因透镜飞过中间标签而逐个点亮。 */
     private var originPage = pager.currentPage
     private var targetPage = pager.currentPage
@@ -98,6 +100,13 @@ internal class NavigationLensMotion(
         get() {
             frameTick
             return liftSpring.value
+        }
+
+    private var currentOptics = NavigationLensOptics(0f)
+    val optics: NavigationLensOptics
+        get() {
+            frameTick
+            return currentOptics
         }
 
     val barLift: Float
@@ -142,8 +151,8 @@ internal class NavigationLensMotion(
     /** 领先端是否在物理右侧；RTL 下由逻辑方向镜像。 */
     fun leadsRight(direction: Float): Boolean {
         frameTick
-        val forward = forwardExtra.value
-        val backward = backwardExtra.value
+        val forward = boundedEdge(forwardExtra.value, spec.stretchLimit)
+        val backward = boundedEdge(backwardExtra.value, spec.stretchLimit)
         if (abs(forward - backward) < 0.0005f) return true
         return if (forward > backward) direction > 0f else direction < 0f
     }
@@ -152,8 +161,8 @@ internal class NavigationLensMotion(
         frameTick
         val leadRight = leadsRight(direction)
         val trailPercent = navigationLensTrailPercent(
-            forwardExtra.value,
-            backwardExtra.value,
+            boundedEdge(forwardExtra.value, spec.stretchLimit),
+            boundedEdge(backwardExtra.value, spec.stretchLimit),
             spec.stretchLimit,
         )
         val leftPercent = if (leadRight) trailPercent else 50
@@ -219,6 +228,8 @@ internal class NavigationLensMotion(
         originPage = center.value.roundToInt().coerceIn(range.start.toInt(), range.endInclusive.toInt())
         targetPage = target
         visualPageState = originPage
+        travelForward = target >= center.value
+        tapRemaining = 0.10f
         center.target = target.toFloat()
         wake()
         startRequest(target) {
@@ -248,6 +259,7 @@ internal class NavigationLensMotion(
     fun drag(position: Float, velocity: Float) {
         if (!dragging) {
             interruptRequest()
+            tapRemaining = 0f
             dragging = true
             ownsMotion = false
             pagerOffset.snapTo(0f)
@@ -258,7 +270,7 @@ internal class NavigationLensMotion(
         center.velocity = velocity.coerceIn(-8f, 8f)
         dragVelocity = center.velocity
         dragSampled = true
-        framesSinceDrag = 0
+        dragQuietTime = 0f
         val nearest = center.value.roundToInt().coerceIn(range.start.toInt(), range.endInclusive.toInt())
         originPage = nearest
         targetPage = nearest
@@ -298,35 +310,51 @@ internal class NavigationLensMotion(
     }
 
     /** 驱动所有弹簧；空闲时挂起在 [wakeSignal] 上，不占用帧回调。 */
-    suspend fun run() {
+    suspend fun run(initialFrameSeconds: Float, frameDelta: (suspend () -> Float)? = null) {
         var lastFrame = 0L
         while (true) {
+            if (frameDelta != null) {
+                // 外部时钟按序消费所有帧，包括静止帧，不能把暂停期间的步数留给下一次点击。
+                val dt = frameDelta()
+                if (wakeSignal.tryReceive().isSuccess || !isIdle()) advance(dt)
+                continue
+            }
             if (isIdle()) {
                 wakeSignal.receive()
                 lastFrame = 0L
             }
             val now = withFrameNanos { it }
             val rawDt = if (lastFrame == 0L) {
-                1f / 60f
+                initialFrameSeconds
             } else {
                 ((now - lastFrame) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
             }
             lastFrame = now
             val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
-            if (scale <= 0f) snapToTargets() else step(rawDt * scale)
+            if (scale <= 0f) snapToTargets() else advance((rawDt / scale).coerceAtMost(1f))
         }
     }
 
+    private fun advance(elapsed: Float) {
+        // 点击的边缘与中心都用解析解。短子步让随速度变化的光学驱动在不同帧率下同步。
+        val count = if (ownsMotion && !settleFromDrag) ceil(elapsed * 240f).toInt().coerceAtLeast(1) else 1
+        repeat(count) { step(elapsed / count) }
+        tick()
+    }
+
     private fun step(dt: Float) {
+        val oldPosition = center.value
+        val oldVelocity = center.velocity
+        val travelling = ownsMotion && !settleFromDrag
         if (dragging) {
             if (dragSampled) {
-                framesSinceDrag = 0
+                dragQuietTime = 0f
                 dragSampled = false
             } else {
-                framesSinceDrag++
+                dragQuietTime += dt
             }
-            if (framesSinceDrag > 2) {
-                // 手指停住两帧后，残留速度开始衰减；不用墙钟，测试和预览帧时钟同样有效。
+            if (dragQuietTime > 1f / 30f) {
+                // 手指停住约 33 ms 后，残留速度开始衰减；不用墙钟，测试和预览帧时钟同样有效。
                 dragVelocity *= exp(-dt / 0.06f)
                 center.velocity = dragVelocity
             }
@@ -376,16 +404,26 @@ internal class NavigationLensMotion(
             }
         }
 
-        val driveVelocity = when {
-            dragging -> dragVelocity
-            else -> center.velocity
+        if (travelling) {
+            forwardExtra.travelEdge(1f, oldPosition, oldVelocity, center, travelForward, spec, dt)
+            backwardExtra.travelEdge(-1f, oldPosition, oldVelocity, center, !travelForward, spec, dt)
+        } else {
+            stepShape(dt, center.velocity)
         }
-        stepShape(dt, driveVelocity)
 
         pressSpring.target = if (held) 1f else 0f
-        liftSpring.target = if (held) 1f else 0f
         pressSpring.step(dt, spec.pressStiffness, spec.pressDampingRatio)
-        liftSpring.step(dt, spec.liftStiffness, spec.liftDampingRatio)
+        // 普通点击短暂成形，随后让速度接管衰减。连续点击续期，不重置高度或速度。
+        val speed = tanh(abs(center.velocity) / spec.stretchSpeedReference)
+        liftSpring.target = when {
+            held -> 1f
+            tapRemaining > 0f -> 0.60f
+            travelling -> 0.60f * speed
+            else -> 0f
+        }
+        tapRemaining = (tapRemaining - dt).coerceAtLeast(0f)
+        val rising = liftSpring.target > liftSpring.value
+        liftSpring.step(dt, if (rising) spec.liftStiffness else spec.subsideStiffness, spec.liftDampingRatio)
         barLiftSpring.target = if (barPressed) 1f else 0f
         barLiftSpring.step(
             dt,
@@ -394,28 +432,28 @@ internal class NavigationLensMotion(
         )
         // 松手后把亚像素残量归零，避免整栏长期保留 1.0000x 的缩放。
         if (!barPressed && barLiftSpring.isSettled) barLiftSpring.snapTo(0f)
-        tick()
     }
 
     private fun stepShape(dt: Float, driveVelocity: Float) {
         val speed = abs(driveVelocity)
         val normalized = (speed / spec.stretchSpeedReference).coerceIn(0f, 4f)
-        val stretch = spec.stretchLimit * tanh(normalized * spec.velocityInfluence)
+        val stretch = spec.stretchLimit * tanh(normalized)
         val lead = stretch
         val trail = stretch * spec.trailStretchRatio
         val movingForward = driveVelocity >= 0f
         forwardExtra.target = if (movingForward) lead else trail
         backwardExtra.target = if (movingForward) trail else lead
         if (movingForward) {
-            forwardExtra.step(dt, spec.leadStiffness, spec.leadDampingRatio)
-            backwardExtra.step(dt, spec.trailStiffness, spec.trailDampingRatio)
+            forwardExtra.step(dt, 1400f, 0.85f)
+            backwardExtra.step(dt, 520f, 0.8f)
         } else {
-            forwardExtra.step(dt, spec.trailStiffness, spec.trailDampingRatio)
-            backwardExtra.step(dt, spec.leadStiffness, spec.leadDampingRatio)
+            forwardExtra.step(dt, 520f, 0.8f)
+            backwardExtra.step(dt, 1400f, 0.85f)
         }
     }
 
     private fun snapToTargets() {
+        tapRemaining = 0f
         if (dragging) {
             center.velocity = 0f
             center.target = center.value
@@ -442,7 +480,7 @@ internal class NavigationLensMotion(
     private fun isIdle(): Boolean {
         // 手指按住但没有移动时不占用帧回调；下一次 MOVE 会重新唤醒。
         if (!dragging && !ownsMotion && abs(center.value - pagerPosition) > 0.001f) return false
-        return center.isSettled &&
+        return tapRemaining <= 0f && center.isSettled &&
             forwardExtra.isSettled &&
             backwardExtra.isSettled &&
             pressSpring.isSettled &&
@@ -452,6 +490,8 @@ internal class NavigationLensMotion(
     }
 
     private fun tick() {
+        val speed = tanh(abs(center.velocity) / spec.stretchSpeedReference)
+        currentOptics = NavigationLensOptics((liftSpring.value + 0.22f * speed).coerceIn(0f, 1f))
         frameTick++
     }
 

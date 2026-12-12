@@ -6,6 +6,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NavigationLensMotionTest {
+    @Test fun tapEdgesStretchThenCompressAtTheSameTimeAcrossRefreshRates() {
+        fun trace(hz: Int, distance: Float): List<Float> {
+            val spec = NavigationLensSpec()
+            val center = NavigationLensSpring().apply { target = distance }
+            val right = NavigationLensSpring()
+            val left = NavigationLensSpring()
+            val dt = 1f / hz
+            return List(hz) {
+                val x = center.value
+                val v = center.velocity
+                center.step(dt, spec.travelStiffness, spec.travelDampingRatio)
+                right.travelEdge(1f, x, v, center, true, spec, dt)
+                left.travelEdge(-1f, x, v, center, false, spec, dt)
+                boundedEdge(right.value, spec.stretchLimit) + boundedEdge(left.value, spec.stretchLimit)
+            }
+        }
+        for (distance in listOf(1f, 3f)) {
+            val sixty = trace(60, distance)
+            val fast = trace(120, distance)
+            sixty.forEachIndexed { index, width -> assertEquals(width, fast[2 * index + 1], 0.001f) }
+            assertTrue(sixty.max() in 0.14f..0.30f)
+            assertTrue(sixty.min() in -0.065f..-0.015f)
+            assertEquals(0f, sixty.last(), 0.001f)
+        }
+    }
+
     @Test fun springResponseIsFrameRateIndependent() {
         val sixty = NavigationLensSpring(0f).apply { target = 1f }
         repeat(60) { sixty.step(1f / 60f, 340f, 0.88f) }

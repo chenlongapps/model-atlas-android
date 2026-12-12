@@ -107,6 +107,10 @@ Anthropic Messages 与 Gemini GenerateContent 分阶段验收。先定向运行�
 
 ### 视觉诊断
 
+Debug 的「原生组件示例」页可打开 LensMotionLab。可切换浅色与深色、选择 0.25×／0.5×／1×、暂停后按 60 或 120 Hz 的时间间隔步进透镜。边界模式显示透镜轮廓、光场椭圆和折射采样矩形。可分别查看底板、光场、边缘高光、折射、图标和阴影。只有设备上的硬件渲染会显示完整效果，Preview 走降级路径。
+
+`GlassNavigationBarTest` 的 `lensLabLightAt60Hz` 和 `lensLabDarkAt120Hz` 按指定时间步长检查相邻点击、跨格、反向、首尾按压和释放。加 `-e captureRegression true` 保存关键帧，再加 `-e captureLensFrames true` 可按每秒 60 张记录含拖动的序列。步进只控制透镜动画时间，不改变屏幕物理刷新率。
+
 `BenchmarkScreenTest`、`BenchmarkSharedTransitionTest`、`ModelCompareScreenTest`、`ChatNavigationTest` 支持 runner 参数 `-e captureRegression true`，截图在 Debug 应用外部专属目录 `files/regression-screenshots/`。预测性取消的像素失败证据在 `files/predictive-failures/`，日志标签为 `PredictiveCancelTest`。不要同时启动其他 UI instrumentation；截图超时与正常截图中的内容缺失分开判断。
 
 ## 核对结果

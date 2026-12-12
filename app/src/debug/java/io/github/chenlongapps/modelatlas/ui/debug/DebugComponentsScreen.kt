@@ -22,7 +22,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -48,6 +53,8 @@ internal fun DebugComponentsScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showLab by remember { mutableStateOf(false) }
+    BackHandler(enabled = showLab) { showLab = false }
     Scaffold(
         modifier = modifier.testTag("debug-components-screen"),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -59,14 +66,19 @@ internal fun DebugComponentsScreen(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = { if (showLab) showLab = false else onBack() }) {
                     Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
                 }
                 Text(
                     stringResource(R.string.debug_components_title),
-                    Modifier.semantics { heading() },
+                    Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                 )
+                if (!showLab) TextButton(onClick = { showLab = true }) { Text("LensMotionLab") }
+            }
+            if (showLab) {
+                LensMotionLab()
+                return@Column
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag("debug-components-content"),

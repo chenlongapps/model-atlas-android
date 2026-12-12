@@ -6,10 +6,11 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
  * 透镜运动参数。位置、前后边缘、抬起与光学各自独立，但共享同一套速度基准。
- * 数值按 320dp 五标签栏调校：相邻切换约 0.3 秒，跨栏切换不靠更长时长堆出距离感。
+ * 数值按 320dp 四标签栏调校：相邻切换约 0.3 秒，跨栏切换不靠更长时长堆出距离感。
  */
 internal data class NavigationLensSpec(
     /** 点击切换的主弹簧；略微欠阻尼，落位只有少量回弹。 */
@@ -18,26 +19,22 @@ internal data class NavigationLensSpec(
     /** 拖动松手后的吸附弹簧，比点击更稳，避免指尖离开后继续漂移。 */
     val settleStiffness: Float = 380f,
     val settleDampingRatio: Float = 0.94f,
-    /** 前沿先到、后沿随后；两侧刚度不同才形成流动感，而不是整体刚性平移。 */
-    val leadStiffness: Float = 1500f,
-    val leadDampingRatio: Float = 0.62f,
-    val trailStiffness: Float = 480f,
-    val trailDampingRatio: Float = 0.58f,
-    /** 速度对形变的放大倍数；0.5 到 1.5 之间适合克制地试调。 */
-    val velocityInfluence: Float = 1f,
-    /** 达到 63% 峰值拉伸所需的速度（单位：标签／秒）。 */
-    val stretchSpeedReference: Float = 1.6f,
-    /** 前沿最大额外长度（标签宽度的比例）；后沿按 [trailStretchRatio] 跟随。 */
-    val stretchLimit: Float = 0.085f,
-    val trailStretchRatio: Float = 0.34f,
-    /** 按压光学与抬起的弹簧。 */
-    val pressStiffness: Float = 700f,
+    /** 点击时两条边分别追逐同一个目标槽，后沿略晚越过目标，形成落位挤压。 */
+    val leadStiffness: Float = 530f,
+    val leadDampingRatio: Float = 0.87f,
+    val trailStiffness: Float = 238f,
+    val trailDampingRatio: Float = 0.74f,
+    val stretchLimit: Float = 0.15f,
+    /** 跟手时没有远端目标，改由指速驱动。 */
+    val stretchSpeedReference: Float = 5f,
+    val trailStretchRatio: Float = 0.55f,
+    val pressStiffness: Float = 850f,
     val pressDampingRatio: Float = 0.9f,
-    val liftStiffness: Float = 260f,
-    val liftDampingRatio: Float = 0.72f,
-    /** 按住时的高度膨胀和每侧轻微加宽。 */
-    val pressExpansion: Float = 0.07f,
-    val pressWidthExpansion: Float = 0.007f,
+    val liftStiffness: Float = 1450f,
+    val subsideStiffness: Float = 410f,
+    val liftDampingRatio: Float = 0.86f,
+    val pressExpansion: Float = 0.22f,
+    val pressWidthExpansion: Float = 0.075f,
     /** Pager 手势接管在途点击时，让透镜以弹簧追平页面偏移，而不是瞬间归位。 */
     val pagerHandoffStiffness: Float = 260f,
     val pagerHandoffDampingRatio: Float = 0.95f,
@@ -89,6 +86,42 @@ internal class NavigationLensSpring(initial: Float = 0f) {
     }
 }
 
+/** 相对中心存储两端的位置和速度。积分时还原到标签坐标，改向只更换目标和阻尼。 */
+internal fun NavigationLensSpring.travelEdge(
+    sign: Float,
+    oldPosition: Float,
+    oldVelocity: Float,
+    center: NavigationLensSpring,
+    leading: Boolean,
+    spec: NavigationLensSpec,
+    dt: Float,
+) {
+    value = oldPosition + sign * value
+    velocity = oldVelocity + sign * velocity
+    target = center.target
+    step(
+        dt,
+        if (leading) spec.leadStiffness else spec.trailStiffness,
+        if (leading) spec.leadDampingRatio else spec.trailDampingRatio,
+    )
+    value = sign * (value - center.value)
+    velocity = sign * (velocity - center.velocity)
+    target = 0f
+}
+
+/** 长距离跳转只限制显示形变，保留弹簧动量。收缩比拉伸更克制。 */
+internal fun boundedEdge(extra: Float, limit: Float): Float {
+    val bound = if (extra < 0f) limit * 0.36f else limit
+    return if (bound > 0f) bound * tanh(extra / bound) else 0f
+}
+
+internal data class NavigationLensOptics(val activity: Float) {
+    val band get() = 5f + 5f * activity
+    val displacement get() = 2.2f + 2.6f * activity
+    val highlight get() = 0.45f + 0.55f * activity
+    val tint get() = 0.10f - 0.073f * activity
+}
+
 /** 透镜占据的物理矩形；两端的圆角半径由 [NavigationLensMotion.lensShape] 处理。 */
 internal data class NavigationLensGeometry(
     val left: Float,
@@ -115,16 +148,14 @@ internal fun navigationLensGeometry(
 ): NavigationLensGeometry {
     val centerX = tabs.logicalX(tabs.center(position))
     val halfWidth = tabs.itemWidth / 2f
-    // 允许弹簧落位时短暂越过零，形成挤压；上限防止极端甩动把胶囊拉成条。
-    val ceiling = spec.stretchLimit * 1.15f
-    val floor = -spec.stretchLimit * 0.5f
-    val forwardPx = forwardExtra.coerceIn(floor, ceiling) * tabs.step
-    val backwardPx = backwardExtra.coerceIn(floor, ceiling) * tabs.step
+    val forwardPx = boundedEdge(forwardExtra, spec.stretchLimit) * tabs.step
+    val backwardPx = boundedEdge(backwardExtra, spec.stretchLimit) * tabs.step
     val rightExtra = if (tabs.direction > 0f) forwardPx else backwardPx
     val leftExtra = if (tabs.direction > 0f) backwardPx else forwardPx
     val pressWidth = (spec.pressWidthExpansion * press.coerceIn(0f, 1f) +
-        0.0035f * lift.coerceIn(0f, 1f)) * tabs.step
-    val height = baseHeight * (1f + spec.pressExpansion * lift.coerceIn(0f, 1f))
+        0.016f * lift.coerceIn(0f, 1f)) * minOf(tabs.step, baseHeight * 1.5f)
+    val stretch = (forwardPx + backwardPx) / tabs.step.coerceAtLeast(1f)
+    val height = baseHeight * (1f + spec.pressExpansion * lift.coerceIn(0f, 1f) - 0.32f * stretch)
     var left = centerX - halfWidth - leftExtra - pressWidth
     var right = centerX + halfWidth + rightExtra + pressWidth
     // 极端欠阻尼压缩也不能让形状反转；保留最小的可绘制宽度。
@@ -154,5 +185,5 @@ internal fun navigationLensTrailPercent(
     } else {
         (abs(forwardExtra - backwardExtra) / stretchLimit).coerceIn(0f, 1f)
     }
-    return (50f - 13f * asymmetry).roundToInt().coerceIn(36, 50)
+    return (50f - 8f * asymmetry).roundToInt().coerceIn(36, 50)
 }
