@@ -10,6 +10,7 @@
 | 模型、评测、报价与存储 | [Atlas 发布契约](atlas-data.md) · [Models.dev 与报价](data-source.md) · [本地数据](local-data.md) |
 | AI 助手 | [聊天与配置存储](chat.md) · [LLM 请求协议](llm-api.md) · [多协议审计](llm-audit.md) |
 | 构建、安装和发布 | [GitHub Actions 发布](release.md) · [Debug / Release](debug-release-coexistence.md) · [分级测试](testing.md) |
+| 本地工具 | [Android CLI 与 Agent 技能更新](tooling.md) |
 | 评测品牌素材 | [Logo 来源与维护](benchmark-logos.md) |
 | 首页素材 | [应用截图](assets/screenshots/) |
 
