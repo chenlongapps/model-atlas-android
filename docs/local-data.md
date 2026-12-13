@@ -52,7 +52,7 @@
 - `FavoriteDao.add()` 事务校验当前模型及 LLM 收录，以 IGNORE 插入；重复不改时间，删除幂等，重新收藏记新时间。
 - 目录事务只更新仍可用收藏身份、保留收藏时间；下架、空包不删收藏。投影按收藏时间倒序、同时间规范 ID 兜底，模型目录对可用收藏改用目录发布时间顺序。
 - `observeFavorites()` 同事务 Relation 读收藏、可选模型及服务，复用收录／报价映射；不存在或不收录只返历史身份，同 ID 恢复后显示当前卡片。
-- 这里只保证本地持久化，不承诺卸载重装／跨设备恢复；操作／转场边界见[收藏状态](architecture.md#收藏的数据与状态)。
+- 备份范围见[本地聊天历史](#本地聊天历史)，操作与转场见[收藏状态](architecture.md#收藏的数据与状态)。
 
 ## 本地聊天历史
 
@@ -62,10 +62,9 @@
 
 ## 独立评测成绩
 
-- `benchmark_scores` 的 `modelId`／`benchmarkId` 非空，无模型外键，分别建索引；一个模型／评测允许多个配置，ID 按模型路径＋来源数组下标生成，保留原身份。
-- 原数值 `score` 为可空 REAL／Double，文本 `scoreText` 原样保存、导入二选一；不提取文本中心值或补零。Debug 至少填写一种，有限数值才合法。
-- 元数据可空，`cost` 为 REAL／Double，口径与币种未定，不计算或显示。
-- 新成绩名称取 name、旧记录回退 benchmarkId；唯一匹配才关联定义，否则 `unmapped:` 隔离，不套单位／方向／中文。定义为 `unspecified` 的版本例外及其余匹配规则见[接入契约](atlas-data.md#成绩及本地化)。
+- `benchmark_scores` 的 `modelId` 和 `benchmarkId` 非空，各有索引，无模型外键。同一模型和评测可有多条配置。ID 生成、定义匹配和未匹配隔离见 [Atlas 成绩契约](atlas-data.md#成绩及本地化)。
+- 导入时按原值类型写入可空的 `score`（REAL／Double）或 `scoreText`。Debug 至少填写一种，数值必须有限。
+- 元数据可空。新成绩用 `name`，旧记录回退到 `benchmarkId`。`cost` 为 REAL／Double，口径与币种未定，不计算或显示。
 - 详情或榜单开始观察时，`reconcileUnspecifiedBenchmarkScores()` 在有正式 release 的库内离线重算命中 `unspecified` 定义的 `atlas:` 成绩关联。只事务更新变化的 `benchmarkId`、`unit`、`higherIsBetter`，不改原成绩、手工记录或发布身份。
 
 ## 列与本地 JSON

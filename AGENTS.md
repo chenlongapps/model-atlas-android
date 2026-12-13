@@ -1,60 +1,56 @@
 # 仓库协作指南
 
-本文件只保留常用执行规则；功能细节在 `docs/` 按主题维护，不在此重复。
-
 ## 开始任务
 
-- 先读 [文档索引](docs/README.md)，再按任务阅读专题，不必通读全部文档。
-- 修改结构、状态、数据流或导航前，读 [架构说明](docs/architecture.md)；修改数据接入、字段映射或计价前，读 [Atlas 契约](docs/atlas-data.md)及[数据源说明](docs/data-source.md)。
-- Kotlin 源码根目录：`app/src/main/java/io/github/chenlongapps/modelatlas/`。入口为 `MainActivity` → `ModelAtlasTheme` → `ModelAtlasApp`；目录与职责见架构文档。
-- 文档使用中文，区分当前实现、规划与实际验证。每项规则只在一个主文档维护；实现变化时同步对应专题，未闭环进度放在 [TODO.md](TODO.md)。
+先读[文档索引](docs/README.md)，再按任务查阅专题。修改前必读的文档如下。
+
+| 改动范围 | 必读文档 |
+| --- | --- |
+| 结构、状态、数据流、导航 | [架构说明](docs/architecture.md) |
+| 数据接入、字段映射、计价 | [Atlas 契约](docs/atlas-data.md)、[数据源说明](docs/data-source.md) |
+| AI 助手 | [请求契约](docs/llm-api.md)、[聊天与配置存储](docs/chat.md) |
+| 界面、动画、交互 | 按本文的 [UI 修改](#ui-修改)流程执行 |
+
+Kotlin 源码位于 `app/src/main/java/io/github/chenlongapps/modelatlas/`，入口为 `MainActivity` → `ModelAtlasTheme` → `ModelAtlasApp`。
+
+文档用中文，区分当前实现、规划和实际验证。每项规则只在一个专题维护，随实现同步更新。未完成事项记入 [TODO.md](TODO.md)。
 
 ## 工程约束
 
-- 单模块 `:app`，使用 `./gradlew`。Gradle 守护进程需 **JDK 25**，Java 源码／目标兼容性为 **17**；compileSdk／targetSdk 为 **37**，minSdk 为 **33**。
-- 插件与依赖版本统一放在 `gradle/libs.versions.toml`。AGP 9 内置 Kotlin，**不要添加 `org.jetbrains.kotlin.android`**。
-- Hilt、Room3 使用 **KSP**，不用 kapt。Room 使用 `androidx.room3` 及 `@ColumnTypeConverter`／`@ColumnTypeConverters`，不用 Room2 包名和注解；不另建重复测试数据库或 Room `kspTest`。
-- Release 优化使用 `app/build.gradle.kts` 的 `optimization` DSL；R8 规则放在 `app/src/main/keepRules/*.keep`，不新建 `proguard-rules.pro`。
-- Debug 功能通过 `src/debug/`／`src/release/` 同名入口隔离，专用资源仅放 `src/debug/res/`，不以 `BuildConfig.DEBUG` 代替打包隔离。
-- 主题涉及两层：Compose 的 `ui/theme/Theme.kt`，以及窗口的 `app/src/main/res/values/themes.xml`、`values-night/themes.xml`；按影响同步检查。
+- 单模块 `:app`，使用 `./gradlew`。Gradle Daemon 用 **JDK 25**，Java 源码和目标版本为 **17**，compileSdk 和 targetSdk 为 **37**，minSdk 为 **33**。
+- 插件和依赖版本集中在 `gradle/libs.versions.toml`。AGP 9 内置 Kotlin，禁止添加 `org.jetbrains.kotlin.android`。
+- Hilt 和 Room3 用 KSP，禁用 kapt。使用 `androidx.room3` 和 `@ColumnTypeConverter`／`@ColumnTypeConverters`，不用 Room2 包名和注解。不另建重复测试数据库或 Room `kspTest`。
+- Release 优化用 `app/build.gradle.kts` 的 `optimization` DSL。R8 规则放在 `app/src/main/keepRules/*.keep`，不新建 `proguard-rules.pro`。
+- Debug 功能用 `src/debug/` 和 `src/release/` 同名入口隔离，专用资源仅放 `src/debug/res/`。禁止用 `BuildConfig.DEBUG` 替代打包隔离。
 
 ## 开发边界
 
-- **分层**：DTO、Entity／本地 JSON、应用模型独立。Route 获取 ViewModel 并感知生命周期收集；`Screen(uiState, callbacks)` 不依赖注入，保持可预览、可独立测试。
-- **来源**：规范模型／评测／中文来自 Atlas，服务商／价格来自 Models.dev；仅按显式 `canonical_model_id` 关联。规范模型和服务字段不互补，不猜关联、不推算缺失值，区分 null、false、零与空集合。
-- **快照**：目录／成绩／定义／发布状态同事务提交，收藏不参与远端替换。列表展示快照与后台缓存分离，后台写库不得自动改变当前列表；详情见[数据与状态流转](docs/architecture.md#数据与状态流转)。
-- **存储**：当前 Schema 及显式迁移见[本地数据](docs/local-data.md)。保留已有用户数据，禁止破坏性重建或清数据。修改列时同步导出 Schema，并检查 Debug 字段白名单及校验。
-- **导航**：助手是 Navigation 3 独立路由，不属于主 Pager；既有详情／榜单／设置子页仍在 Main 外壳。局部修改不得附带迁移导航或改写共享转场。
-- **AI 安全**：配置独立 DataStore／Keystore 加密，读取／保存失败不自动覆盖；凭据不进日志、SavedState 或备份，应用运行时不读 `local.properties`。会话和聊天草稿仅存本机，配置草稿仅留内存；禁止自动重发付费请求、重定向或重放 POST。修改前读[请求契约](docs/llm-api.md)和[聊天与配置存储](docs/chat.md)。
+- **分层**　DTO、Entity／本地 JSON 与应用模型分离。Route 获取 ViewModel 并按生命周期收集状态。`Screen(uiState, callbacks)` 不依赖注入，可预览、可独立测试。
+- **数据来源**　规范模型、评测和中文来自 Atlas，服务商和价格来自 Models.dev。仅按显式 `canonical_model_id` 关联，规范模型和服务字段不互补，不推算缺失值。区分 null、false、零和空集合。
+- **快照**　目录、成绩、定义和发布状态在同一事务提交。远端替换不动收藏，后台写库不得自动改变当前列表的[展示快照](docs/architecture.md#数据与状态流转)。
+- **迁移**　按[本地数据](docs/local-data.md)显式迁移并保留用户数据，禁止破坏性重建或清数据。修改列时同步导出 Schema，检查 Debug 字段白名单和校验逻辑。
+- **导航**　助手使用独立的 Navigation 3 路由，不进主 Pager。详情、榜单和设置子页保留在 Main 外壳。局部改动不得附带迁移导航或改写共享转场。
+- **AI 存储**　配置用独立 DataStore 和 Keystore 加密，读写失败不自动覆盖。凭据不得进入日志、SavedState 或备份。运行时不读 `local.properties`。会话和聊天草稿仅存本机，配置草稿仅留内存。
+- **AI 请求**　禁止自动重发付费请求、重定向或重放 POST。
 
 ## UI 修改
 
-凡涉及 Compose UI、布局、视觉样式、组件、动画或交互，必须先读规范、再实现：
-
-1. **修改前**：先读[全局设计规范](docs/Design.md)和[目标页面的设计约束](docs/page-design.md)，再检查 `ui/theme/Theme.kt`、目标实现及已有相似组件的实现。理解现有设计语言后才能动手；展示字段另查[页面字段](docs/page-information.md)，涉及共享组件还须检查所有使用位置。
-2. **修改中**：遵循现有规范，优先复用 Material 3、项目组件和 `ModelAtlasTheme` 的 Token。不随意新增颜色、圆角或视觉风格，不借局部需求重构无关页面或改变全局外观。规范是约束，不是模板；可按功能选不同布局，不机械套用同一种卡片或页面结构。
-   - 新增或修改 Compose UI 时，按布局用途优先使用 `ui/theme/` 的 `Spacing`、`Dimensions` 和 `Layout`。通用间距、图标和触摸区使用已有令牌，共用组件和骨架保持相同的内容边界与布局节奏。专用尺寸按实际布局、绘制或交互需求留在所属组件。选择规则见[间距与尺寸](docs/Design.md#间距与尺寸)。
-3. **遇到冲突**：先判断是否为规范允许的局部差异，能在规范内解决就不改全局规范。确需突破时，修改前说明冲突、理由和影响范围，明确例外。禁止先实现、再反向修改规范使实现合规。
-4. **修改后**：核对是否符合全局原则、同类组件是否一致、是否引入无意义的新模式、是否还有可复用的组件、适配与无障碍是否满足。按影响验证浅色／深色／动态色／自定义色、窄屏／宽屏／大字号／RTL、触摸区与换行、键盘／读屏及加载／空／失败／正常态；按[分级测试](docs/testing.md)选测，如实区分已检查和未验证项。
-
-不得把新增的局部实现自动提升为全局规范。只有设计体系本身发生经明确确认的变化，才可修改全局设计原则；页面规则只在对应章节维护，不把开发流水或主题 Token 数值抄进文档。
+1. 先读[全局设计规范](docs/Design.md)和[目标页面约束](docs/page-design.md)，再检查 `ui/theme/Theme.kt`、目标实现和同类组件。涉及展示字段时查[页面字段](docs/page-information.md)，修改共享组件前检查所有调用方。主题改动还要检查 `app/src/main/res/` 下的 `values/themes.xml` 和 `values-night/themes.xml`。
+2. 优先复用 Material 3、项目组件和 `ModelAtlasTheme`。按功能选布局，按[间距与尺寸](docs/Design.md#间距与尺寸)选用 `Spacing`、`Dimensions` 和 `Layout`。组件与骨架保持相同的内容边界和布局节奏，专用尺寸留在组件内。勿随意新增颜色、圆角或视觉风格，勿改动无关页面或全局外观。
+3. 优先在规范内解决差异。确需例外时，**实现前**说明冲突、理由和影响范围。仅在设计体系变更获明确确认后修改全局原则，禁止事后改规范迁就实现。页面规则只写入对应章节，不抄录开发流水或主题令牌数值。
+4. 完成后复查规范、组件一致性和复用机会。按影响验证浅色、深色、动态色、自定义色，窄屏、宽屏、大字号、RTL，触摸区、换行、键盘和读屏，以及加载、空、失败和正常状态。
 
 ### 文案与信息披露
 
-- **禁止过度解释**：不主动添加免责声明、预防性辩解、重复提醒或与当前操作无关的限制性说明。
-- **优先展示核心信息**：页面以数据、状态和用户操作为中心，不用大段文字解释显而易见的功能。
-- **按需提供解释**：仅在缺少说明可能导致实质性误解、错误操作或风险时，才添加必要提示。
-- **采用渐进式披露**：复杂规则、技术细节、数据口径和次要限制优先放入信息弹窗、帮助页面或可展开区域，避免长期占据主界面。
-- **避免重复文案**：同一信息不在标题、卡片、提示栏和详情中反复说明。
-- **使用自然、简短的表达**：避免频繁使用「需要注意的是」「需要说明的是」「不代表」「不能保证」「可能存在差异」等防御性措辞；确有必要时允许使用。
-- **不新增无意义的副标题**：标题、字段标签或界面结构已表达清楚时，不再补充解释。
-- **保留重要信息**：不得删除法律要求、安全警告、关键数据口径或影响用户决策的必要说明，也不得为了简洁而掩盖不确定性。
+- 突出数据、状态和操作。用自然短句，省去无意义的副标题、重复提醒、预防性辩解和无关免责声明。
+- 仅在省略说明可能引起实质性误解、误操作或风险时提示。复杂规则、技术细节和次要限制放入信息弹窗、帮助页或可展开区域。
+- 保留法定信息、安全警告、关键数据口径和影响决策的说明，明确必要的不确定性。
 
 ## 构建与验证
 
-每轮修改后，**先分析 Git Diff，再选测**：包含暂存、未暂存及相关新增文件，按实际受影响行为和调用方确定用例。具体选择和命令见 [分级测试](docs/testing.md)。
+每轮修改后，**先审查暂存、未暂存和相关新增文件，再按受影响的行为和调用方[选测](docs/testing.md)**。
 
-- 纯文档只做静态检查。代码改动默认只跑受影响的 JVM 单元测试，不启动模拟器；仅在涉及 UI、导航、数据库或系统行为时补对应的 Instrumentation。
-- 同轮设备用例合并执行；优先复用已就绪设备、匹配当前改动的 APK 和已有安装。保留 Gradle Daemon 与缓存，不为日常验证执行 `clean`、清数据、卸载或重建模拟器，也不默认调用付费 API。
-- 仅重大架构调整、发布前或明确要求时做完整回归。需要扩大覆盖时先补受影响范围，不因耗时删除必要测试。
-- 核对实际执行的类／方法和结果；交付简报测试范围、通过／失败／跳过数及未验证项。
+- 纯文档只做静态检查。代码默认只跑相关 JVM 测试，不启动模拟器。涉及 UI、导航、数据库或系统行为时补对应的 Instrumentation。
+- 同轮设备用例合并执行，优先复用就绪设备、匹配的 APK 和已有安装。保留 Gradle Daemon 和缓存。日常验证不执行 `clean`、清数据、卸载或重建模拟器，不默认调用付费 API。
+- 仅重大架构调整、发布前或明确要求时做完整回归。优先补足受影响范围，不因耗时删减必要测试。
+- 核对实际执行的类、方法和结果。交付时说明测试范围、通过／失败／跳过数及未验证项。

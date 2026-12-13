@@ -39,13 +39,13 @@
 
 ## 报价选取与展示
 
-列表及对比的默认报价只取一条显式关联服务，不拼成无条件通用价。`PriceProviderPolicy` 与 `selectPriceFor` 负责选择：
+列表和对比通过 `PriceProviderPolicy` 与 `selectPriceFor` 选一条显式关联服务，所有价格取自同一服务。
 
-1. LAB→第一方对应表中有可用报价则优先；没列入不将 LAB 自身当官方认定。
-2. 否则按第三方顺序：OpenRouter、Together AI、Fireworks AI、Deep Infra、SiliconFlow、Novita AI、Hugging Face、Amazon Bedrock、Google Vertex、Azure；其余按服务商 ID。这不是质量、速度、可用性或最低价排名。
-3. 同服务商多服务按输入价最低、其次输出价、最后服务稳定键选取，不把不同服务参数拼接。
+1. **筛选报价**。基础价或 `tiers` 至少有一项输入或输出价，零价有效。仅有旧 `context_over_200k`、空 cost 或 null 时不选。
+2. **选择服务商**。优先使用 LAB 对应表中有报价的第一方，未列入时不自行认定。第三方依次为 OpenRouter、Together AI、Fireworks AI、Deep Infra、SiliconFlow、Novita AI、Hugging Face、Amazon Bedrock、Google Vertex、Azure，其余按服务商 ID。该顺序不评价质量、速度、可用性或最低价。
+3. **选择服务**。同一服务商先选输入价最低的服务，再比较输出价，最后按服务稳定键排序。
 
-可用报价至少有一项基础或 `tiers` 输入／输出价，0 有效；仅有旧 `context_over_200k`、全空 cost 或 null 不展示默认报价。详情显示全部显式关联服务（含无价），按第一方／第三方优先级、服务商 ID 和服务 ID 排序，不筛最低价。可见字段见[页面字段](page-information.md)。
+[模型详情](page-information.md#模型详情页)列出全部显式关联服务，含无价服务。按第一方／第三方优先级、服务商 ID、服务 ID 排序，不筛最低价。
 
 ### 报价范围与适用条件
 
