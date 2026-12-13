@@ -21,7 +21,6 @@ jobs:
       pull-requests: write
     env:
       SYNC_BRANCH: automation/google-android-skills
-      SYNC_REPORT: ${{ runner.temp }}/android-skills-report.md
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -34,6 +33,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          SYNC_REPORT="$RUNNER_TEMP/android-skills-report.md"
           if ! python3 scripts/update-skills.py > "$SYNC_REPORT"; then
             printf '## Google Android Skills sync\n\n- Result: failed before publication; see log.\n' >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -54,6 +54,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          SYNC_REPORT="$RUNNER_TEMP/android-skills-report.md"
           outcome='failed; see log (main was not changed)'
           pr_url='not available'
           trap 'printf "\n- Result: %s\n- Pull request: %s\n" "$outcome" "$pr_url" >> "$GITHUB_STEP_SUMMARY"' EXIT
