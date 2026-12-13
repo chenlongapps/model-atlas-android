@@ -2,16 +2,10 @@
 
 ## Android CLI 与 Agent 技能
 
-[`.agents/skills/`](../.agents/skills/) 存放 Android 官方 agent 技能，由 Android CLI 安装和维护，随仓库一起提交。
+[`.agents/skills/`](../.agents/skills/) 随仓库提交。Google 官方技能由 [Update Google Android Skills](https://github.com/chenlongapps/model-atlas-android/actions/workflows/update-skills.yml) 在北京时间每天 04:30 从 [android/skills](https://github.com/android/skills) 默认分支同步。也可在 Actions 中选该工作流，点击 **Run workflow** 并选择 `main`。GitHub 的排队可能使实际启动时间稍晚。
 
-更新全部已安装技能（只作用于本仓库，不动 `~/.android-studio/skills`、`~/Workspace/收集的skills` 等其他副本）：
-
-```bash
-android skills update --all --project=.
-```
-
-- 首次运行需要联网拉取技能仓库，可能超过两分钟，建议放后台执行，别中途打断（写入会在终止后才落地，容易只更新一部分）。
-- 更新直接改写 `.agents/skills/` 下的文件，并已进入 git 暂存区；提交前用 `git diff --cached --stat` 核对范围。
-- `styles` 不在上游仓库中，更新不会改动它。
-- 只装某一个技能用 `android skills add <name> --project=.`，查看可装列表用 `android skills list`。
+- 官方 Skill 以目录名平铺，文件按原样同步，不执行其脚本。上游已删除的 Skill 留在本地；本地专用 Skill（如 `styles`）和同名但有本地修改的 Skill 保留，并在有冲突时列入摘要。首次同步只自动认领与上游一致的已有文件。
+- `.android-skills-sync.json` 记录已管理文件的指纹和最后一次实际同步的上游 SHA；官方许可证放在 `ANDROID-SKILLS-LICENSE.txt`。没有实际文件变化就不提交；发生变化只更新 `automation/google-android-skills` 上的一个 PR，不自动合并，不触发 APK 发布。
+- 若创建 PR 遇到 GitHub 权限拒绝，仓库管理员需在 **Settings → Actions → General → Workflow permissions** 勾选 **Allow GitHub Actions to create and approve pull requests**。只给该任务 `contents: write`、`pull-requests: write`，不配置 PAT，也不执行批准操作。
+- 需本地检查时，从仓库根目录运行 `python3 scripts/update-skills.py`，用 `git diff -- .agents/skills` 审阅；脚本不提交或暂存。建议在干净的工作区运行，不再用 Android CLI 批量更新同一份受管理目录。
 - CLI 自身升级用 `android update`。
