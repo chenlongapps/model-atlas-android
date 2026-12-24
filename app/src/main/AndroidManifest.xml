@@ -17,6 +17,7 @@
         android:theme="@style/Theme.ModelAtlas">
         <activity
             android:name=".MainActivity"
+            android:configChanges="locale|layoutDirection|screenLayout"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>

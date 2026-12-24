@@ -54,13 +54,20 @@ class LanguageNavigationTest {
 
     @Test fun inAppSelectionUpdatesResourcesAndSurvivesRelaunch() {
         setPlatformLanguage("zh-Hans", R.string.language_title, "语言")
-        withActivity {
-            val preference = AppLanguagePreference(manager)
-            assertEquals(AppLanguage.SimplifiedChinese, preference.selected)
-            preference.select(AppLanguage.English)
+        val initial = activity()
+        val preference = withActivity { AppLanguagePreference(manager) }
+        assertEquals(AppLanguage.SimplifiedChinese, preference.selected)
+
+        fun switchTo(language: AppLanguage, title: String) {
+            withActivity { preference.select(language) }
+            waitForLocale(R.string.language_title, title)
+            assertEquals(language, preference.selected)
+            assertSame(initial, activity())
+            assertEquals(language.tag, manager.applicationLocales.toLanguageTags())
         }
-        waitForLocale(R.string.language_title, "Language")
-        assertEquals("en", manager.applicationLocales.toLanguageTags())
+        switchTo(AppLanguage.English, "Language")
+        switchTo(AppLanguage.SimplifiedChinese, "语言")
+        switchTo(AppLanguage.English, "Language")
 
         scenario.close()
         scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -78,7 +85,7 @@ class LanguageNavigationTest {
         val preference = withActivity { AppLanguagePreference(manager) }
 
         setPlatformLanguage("en-GB", R.string.chat_title, "AI assistant")
-        assertNotSame(oldActivity, activity())
+        assertSame(oldActivity, activity())
         withActivity {
             val models = ViewModelProvider.create(it)
             assertSame(chat, models[ChatViewModel::class])
@@ -91,7 +98,7 @@ class LanguageNavigationTest {
         assertEquals(LocaleList.getEmptyLocaleList(), manager.applicationLocales)
     }
 
-    @Test fun localeRecreationKeepsAnActivityScopedStreamingRequest() {
+    @Test fun localeChangeAndRecreationKeepAnActivityScopedStreamingRequest() {
         setPlatformLanguage("zh-Hans", R.string.chat_title, "AI 助手")
         val calls = AtomicInteger()
         val finish = CompletableDeferred<Unit>()
@@ -131,6 +138,8 @@ class LanguageNavigationTest {
         }
 
         setPlatformLanguage("en", R.string.chat_title, "AI assistant")
+        assertSame(before, activity())
+        scenario.recreate()
         val after = activity()
         assertNotSame(before, after)
         withActivity {

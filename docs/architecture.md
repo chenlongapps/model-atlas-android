@@ -65,7 +65,7 @@ Release 的 `UpdateHost` 在首帧后延迟启动，不参与开屏和目录加�
 
 ### 应用语言
 
-Android 13 起由 `LocaleManager` 保存应用语言，应用内与系统设置共用。跟随系统对应空语言列表。Android 自动重建 Activity，语言子页和导航沿用既有恢复机制。目录快照、对比和进行中的聊天仍由 Activity 作用域 ViewModel 持有。
+Android 13 起由 `LocaleManager` 保存应用语言，应用内与系统设置共用。跟随系统对应空语言列表。语言、布局方向或屏幕布局配置（screenLayout）变化时，MainActivity 在当前窗口接收配置变化，Compose 就地更新本地化资源和布局方向，保留当前页面与导航状态。目录快照、对比和进行中的聊天仍由 Activity 作用域 ViewModel 持有。
 
 简体中文默认资源在打包时同时生成 `zh-Hans` 限定资源，使显式简体中文优先于设备语言列表中的英文。新增语言时应补齐对应的 `values-*` 资源，并同步 `locales_config.xml` 和语言列表。
 
