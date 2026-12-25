@@ -47,7 +47,7 @@ jobs:
             echo 'changed=true' >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish or refresh the single pull request
+      - name: Create or refresh the skills pull request and merge it
         if: steps.sync.outputs.changed == 'true'
         shell: bash
         env:
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           SYNC_REPORT="$RUNNER_TEMP/android-skills-report.md"
-          outcome='failed; see log (main was not changed)'
+          outcome='failed; see log'
           pr_url='not available'
           trap 'printf "\n- Result: %s\n- Pull request: %s\n" "$outcome" "$pr_url" >> "$GITHUB_STEP_SUMMARY"' EXIT
           gh auth setup-git --hostname github.com
@@ -80,7 +80,8 @@ jobs:
             git diff --quiet "$old^1" "$old" -- . ':(exclude).agents/skills/**'
             parents+=(-p "$old")
           fi
-          if [[ -z "$old" ]] || [[ "$(git rev-parse "$old^{tree}")" != "$tree" ]]; then
+          commit=$old
+          if [[ -z "$old" ]] || [[ "$(git rev-parse "$old^1")" != "$base" ]] || [[ "$(git rev-parse "$old^{tree}")" != "$tree" ]]; then
             export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
             export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
             export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
@@ -99,12 +100,14 @@ jobs:
               pr_url='not created; check Actions permission to create pull requests'
               exit 1
             fi
-            outcome='pull request created; not merged'
           else
             pr_url=$(gh api "$api/$number" --jq .html_url)
             current_body=$(gh api "$api/$number" --jq .body)
             if [[ "$current_body" != "$(cat "$SYNC_REPORT")" ]]; then
               gh api -X PATCH "$api/$number" -F "body=@$SYNC_REPORT" --silent
             fi
-            outcome='existing pull request refreshed; not merged'
           fi
+
+          outcome='automatic merge failed; see pull request'
+          gh pr merge "$pr_url" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$commit"
+          outcome='squash merged into main'
