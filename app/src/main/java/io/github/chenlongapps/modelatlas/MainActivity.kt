@@ -20,18 +20,22 @@ import androidx.core.view.WindowCompat
 import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.chenlongapps.modelatlas.data.remote.atlas.AtlasLogoStore
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasApp
+import io.github.chenlongapps.modelatlas.ui.components.LocalLogoCatalog
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListViewModel
 import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
 import io.github.chenlongapps.modelatlas.ui.startup.StartupTransition
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceScreen
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceViewModel
+import javax.inject.Inject
 
 private const val LARGE_SCREEN_SMALLEST_WIDTH_DP = 600
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var logos: AtlasLogoStore
     private val appearance: AppearanceViewModel by viewModels()
     private var startup: StartupTransition? = null
     private var lastOrientationRequest: Int? = null
@@ -77,7 +81,11 @@ class MainActivity : ComponentActivity() {
                     message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
                 }
                 if (state.startupComplete) {
-                    CompositionLocalProvider(LocalStartup provides startup?.takeIf { it.active }) {
+                    val logoCatalog by logos.catalog.collectAsStateWithLifecycle()
+                    CompositionLocalProvider(
+                        LocalLogoCatalog provides logoCatalog,
+                        LocalStartup provides startup?.takeIf { it.active },
+                    ) {
                         ModelAtlasApp(
                             modelListViewModel = catalog,
                             navigationAutoHideEnabled = state.appearance.navigationAutoHideEnabled,

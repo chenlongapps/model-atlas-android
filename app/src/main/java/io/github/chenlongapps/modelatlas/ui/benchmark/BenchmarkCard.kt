@@ -47,10 +47,8 @@ import androidx.compose.ui.unit.Dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
-import io.github.chenlongapps.modelatlas.ui.components.BrandLogo
 import io.github.chenlongapps.modelatlas.ui.modeldetail.BenchmarkLogo
-import io.github.chenlongapps.modelatlas.ui.modeldetail.benchmarkLogoResource
-import io.github.chenlongapps.modelatlas.ui.modeldetail.benchmarkLogoWidth
+import io.github.chenlongapps.modelatlas.ui.modeldetail.BenchmarkLogoSize
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import java.math.BigDecimal
@@ -62,8 +60,8 @@ internal fun BenchmarkCard(board: BenchmarkBoard, onClick: () -> Unit, modifier:
     val range = remember(top, board.minScore, board.maxScore) {
         benchmarkChartRange(top.mapNotNull { it.score }, board.minScore, board.maxScore)
     }
-    val metadata = listOf(
-        stringResource(R.string.benchmark_version, board.version),
+    val metadata = listOfNotNull(
+        board.version?.let { stringResource(R.string.benchmark_version, it) },
         stringResource(R.string.benchmark_metric, board.metric),
     ).joinToString(stringResource(R.string.spoken_separator))
     Card(
@@ -76,8 +74,8 @@ internal fun BenchmarkCard(board: BenchmarkBoard, onClick: () -> Unit, modifier:
     ) {
         Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-                BenchmarkCatalogLogo(board.benchmarkId, Modifier.benchmarkSharedElement(board.id, BenchmarkIdentityRole.LOGO))
-                Text(if (showVersion) stringResource(R.string.benchmark_name_version, board.name, board.version) else board.name,
+                BenchmarkLogo(board.benchmarkId, Modifier.benchmarkSharedElement(board.id, BenchmarkIdentityRole.LOGO), catalog = true)
+                Text(if (showVersion && board.version != null) stringResource(R.string.benchmark_name_version, board.name, board.version) else board.name,
                     style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).wrapContentWidth(Alignment.Start)
                         .benchmarkSharedElement(board.id, BenchmarkIdentityRole.NAME).semantics { heading() })
             }
@@ -89,18 +87,6 @@ internal fun BenchmarkCard(board: BenchmarkBoard, onClick: () -> Unit, modifier:
             }
         }
     }
-}
-
-/** 总览与模型列表共用品牌底座；宽字标保留宽底座，详情和全榜不变。 */
-@Composable
-private fun BenchmarkCatalogLogo(benchmarkId: String, modifier: Modifier = Modifier) {
-    val width = maxOf(benchmarkLogoWidth(benchmarkId), Dimensions.BrandLogo)
-    BrandLogo(
-        resourceId = benchmarkLogoResource(benchmarkId),
-        imageModifier = Modifier.fillMaxSize().padding(6.dp).testTag("benchmark-catalog-logo-image:$benchmarkId"),
-        modifier = modifier.testTag("benchmark-catalog-logo:$benchmarkId"),
-        width = width,
-    )
 }
 
 /** 每项名称/分数在上、通栏柱条在下；完整文字实测放不下时才将分数下移。 */
@@ -173,13 +159,13 @@ private fun BenchmarkResultBar(entry: BenchmarkBoardEntry, range: BenchmarkChart
 internal fun BenchmarkIdentity(board: BenchmarkBoard, onInfo: (() -> Unit)? = null, sharedElementsEnabled: Boolean = true) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val version = stringResource(R.string.benchmark_version, board.version)
+    val version = board.version?.let { stringResource(R.string.benchmark_version, it) }.orEmpty()
     val nameStyle = MaterialTheme.typography.titleMedium
     val metadataStyle = MaterialTheme.typography.bodySmall
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("benchmark-introduction").heightIn(min = 64.dp).padding(vertical = Spacing.Small)) {
         val infoWidth = if (onInfo == null) 0.dp else Dimensions.MinTouchTarget + Spacing.RelatedGroupGap
         val textWidth = with(density) {
-            (maxWidth - benchmarkLogoWidth(board.benchmarkId) - Spacing.RelatedGroupGap - infoWidth).toPx()
+            (maxWidth - BenchmarkLogoSize - Spacing.RelatedGroupGap - infoWidth).toPx()
         }
         val longestWord = board.name.split(Regex("\\s+")).maxOfOrNull { measurer.measure(it, nameStyle).size.width } ?: 0
         val inline = maxOf(longestWord, measurer.measure(version, metadataStyle).size.width) <= textWidth
@@ -191,7 +177,7 @@ internal fun BenchmarkIdentity(board: BenchmarkBoard, onInfo: (() -> Unit)? = nu
                 BenchmarkInfoButton(onInfo)
             }
         } else {
-            // 不让宽字标与 48dp 信息入口挤窄长名称／版本，文字独占整行。
+            // 不让标识与信息入口挤窄长名称／版本，文字独占整行。
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +192,7 @@ internal fun BenchmarkIdentity(board: BenchmarkBoard, onInfo: (() -> Unit)? = nu
 
 @Composable
 private fun BenchmarkIdentityText(board: BenchmarkBoard, modifier: Modifier, sharedElementsEnabled: Boolean) {
-    val version = stringResource(R.string.benchmark_version, board.version)
+    val version = board.version?.let { stringResource(R.string.benchmark_version, it) }
     val category = benchmarkCategory(board.category)
     val style = MaterialTheme.typography.bodySmall
     val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -215,7 +201,9 @@ private fun BenchmarkIdentityText(board: BenchmarkBoard, modifier: Modifier, sha
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
         Text(board.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier
             .benchmarkSharedElement(board.id, BenchmarkIdentityRole.NAME, sharedElementsEnabled).semantics { heading() })
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (version == null) {
+            Text(category, style = style, color = color)
+        } else BoxWithConstraints(Modifier.fillMaxWidth()) {
             val fits = measurer.measure(version, style).size.width + measurer.measure(category, style).size.width +
                 with(density) { Spacing.ComponentGap.toPx() } <= with(density) { maxWidth.toPx() }
             if (fits) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {

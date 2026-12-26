@@ -7,6 +7,7 @@ import io.github.chenlongapps.modelatlas.data.remote.dto.ModalitiesDto
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 internal val AtlasJson = Json { ignoreUnknownKeys = true }
@@ -60,7 +61,7 @@ data class AtlasSupportDto(val supported: Boolean? = null)
 @Serializable
 data class AtlasBenchmarkDto(
     val name: String,
-    val version: String,
+    val version: String? = null,
     val metric: String,
     val description: String? = null,
     val category: String? = null,
@@ -94,6 +95,8 @@ data class AtlasManifest(
     @SerialName("git_commit") val gitCommit: String,
     @SerialName("published_at") val publishedAt: String,
     val files: Map<String, AtlasFile>,
+    // 独立扩展，延迟解码，Logo 元数据格式变化不能拒绝核心发布。
+    @SerialName("logo_files") val logoFiles: JsonElement? = null,
 )
 
 @Serializable

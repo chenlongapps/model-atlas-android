@@ -79,9 +79,7 @@
 
 ### Logo 映射与维护
 
-- LAB 源为 Models.dev `/logos/labs/{lab}.svg` 或同图本地彩色变体；`LabLogo.kt` 按 LAB 前缀映射。
-- 服务商源为 Models.dev `/logos/{provider-ID}.svg`；`ProviderLogo.kt` 按稳定 ID 精确映射。只有原 SVG 相同才复用资源。
-- 不在运行时下载。库中通用图、无法完整转换或未知 ID 用各自兜底，不互借 Logo。用 Svg2Vector 转换时保留比例和品牌原色，更新须同步映射、测试和资源来源注释。评测素材另见[评测 Logo](benchmark-logos.md)。
+品牌资源及映射统一来自 ModelAtlas Data，详见[品牌 Logo](logos.md)。
 
 ## 核实依据与时效
 

@@ -52,7 +52,7 @@ internal fun List<BenchmarkRankingRecord>.toBenchmarkBoards(limit: Int = Int.MAX
     }
     BenchmarkBoard(
         id = definition.benchmarkBoardId(),
-        benchmarkId = definition.id, name = definition.name, version = definition.version,
+        benchmarkId = definition.id, name = definition.name, version = definition.version.ifEmpty { null },
         metric = definition.metric, unit = definition.unit, category = definition.category,
         description = definition.description?.takeIf(String::isNotBlank),
         descriptionZhCn = definition.descriptionZhCn?.takeIf(String::isNotBlank),

@@ -45,7 +45,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
-import io.github.chenlongapps.modelatlas.ui.modellist.LabLogo
+import io.github.chenlongapps.modelatlas.ui.modellist.ModelLogo
 import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
 import io.github.chenlongapps.modelatlas.ui.preview.AtlasPreviewTheme
 import io.github.chenlongapps.modelatlas.ui.preview.AtlasScreenPreview
@@ -113,7 +113,7 @@ internal fun ModelComparePicker(
                         ) {
                             Row(Modifier.padding(Spacing.CompactCardPadding), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-                                LabLogo(model.lab, size = 40.dp)
+                                ModelLogo(model.id, size = 40.dp)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                                     Text(model.name, style = MaterialTheme.typography.titleMedium)
                                     Text(model.lab?.let(::labDisplayName) ?: stringResource(R.string.no_data),

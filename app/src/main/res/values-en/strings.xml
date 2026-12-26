@@ -36,7 +36,7 @@
     <string name="appearance_write_error">Unable to save. Restored your previous settings.</string>
     <string name="appearance_loading">Loading appearance settings…</string>
     <string name="model_list_scroll_to_top">Back to top of model list</string>
-    <string name="model_list_source_notice">Model and Chinese-language data come from ModelAtlas Data (https://github.com/chenlongapps/model-atlas-data), published at https://chenlongapps.github.io/model-atlas-data/. Model data is based on Models.dev (https://models.dev/), which also provides API providers and pricing. This is an independent app. See each model’s license for its open-weight terms.</string>
+    <string name="model_list_source_notice">Model data, Chinese translations and brand logos come from ModelAtlas Data (https://github.com/chenlongapps/model-atlas-data), published at https://chenlongapps.github.io/model-atlas-data/. Model data is based on Models.dev (https://models.dev/), which also provides API providers and pricing. This is an independent app. See each model’s license for its open-weight terms.\n\nLogos identify their respective brands. All trademarks belong to their owners. Gemma is a trademark of Google LLC. Sources and licenses: https://github.com/chenlongapps/model-atlas-data/tree/main/logos</string>
     <string name="model_list_lab">Lab · %1$s</string>
     <plurals name="model_list_count">
         <item quantity="one">Model catalog · %1$d model</item>

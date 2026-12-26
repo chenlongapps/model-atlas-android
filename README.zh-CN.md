@@ -122,10 +122,10 @@ cd model-atlas-android
 
 ## 路线图
 
-[当前优先事项](TODO.md)是解决应用更新问题。后续计划包括改进大屏适配、扩展语言支持、补齐研发机构 Logo，并探索在模型详情页顶部栏使用玻璃效果。
+[当前优先事项](TODO.md)是解决应用更新问题。后续计划包括改进大屏适配、扩展语言支持，并探索在模型详情页顶部栏使用玻璃效果。
 
 ## 许可与致谢
 
 [chenlongapps](https://github.com/chenlongapps) 尚未确定项目许可证。
 
-感谢 ModelAtlas Data、Models.dev、[评测维护者](docs/benchmark-logos.md)和 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)。ModelAtlas 是独立第三方应用，与 Models.dev 及各模型提供商无官方隶属关系。第三方许可和署名见应用内「设置 → 数据来源与许可」。
+感谢 ModelAtlas Data、Models.dev、评测维护者和 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)。ModelAtlas 是独立第三方应用，与 Models.dev 及各模型提供商无官方隶属关系。第三方许可和署名见应用内「设置 → 数据来源与许可」及[品牌 Logo 声明](docs/logos.md#权利与署名)。

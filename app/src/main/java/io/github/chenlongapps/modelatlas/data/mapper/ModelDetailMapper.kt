@@ -117,7 +117,7 @@ fun ModelDetailRecord.toModelDetail(forComparison: Boolean = false): ModelDetail
                 descriptionZhCn = record.definition?.descriptionZhCn.nonBlank(),
                 scoreText = s.scoreText, benchmarkId = s.benchmarkId,
                 benchmarkDefinitionVersion = record.definition
-                    ?.takeIf { it.version != "unspecified" && it.acceptsVersion(s.version) }?.version,
+                    ?.takeIf { it.version != "unspecified" && it.acceptsVersion(s.version) }?.version.nonBlank(),
             )
         },
     )

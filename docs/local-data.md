@@ -62,6 +62,8 @@
 
 ## 独立评测成绩
 
+`benchmark_definitions.version` 保留原有非空列，空字符串仅在本地编码上游省略的版本，投影为 `null`。与旧发布的 `unspecified` 区分，见[版本匹配](atlas-data.md#成绩及本地化)。
+
 - `benchmark_scores` 的 `modelId` 和 `benchmarkId` 非空，各有索引，无模型外键。同一模型和评测可有多条配置。ID 生成、定义匹配和未匹配隔离见 [Atlas 成绩契约](atlas-data.md#成绩及本地化)。
 - 导入时按原值类型写入可空的 `score`（REAL／Double）或 `scoreText`。Debug 至少填写一种，数值必须有限。
 - 元数据可空。新成绩用 `name`，旧记录回退到 `benchmarkId`。`cost` 为 REAL／Double，口径与币种未定，不计算或显示。

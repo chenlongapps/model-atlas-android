@@ -15,6 +15,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AtlasCatalogMapperTest {
+    @Test fun omittedDefinitionVersionMatchesOnlyUnversionedScores() = runTest {
+        val release = atlasRelease(atlasFiles(
+            definitions = """{"bench-v1":{"name":"Bench","metric":"accuracy","higher_is_better":true}}""",
+        ))
+        val model = release.models.values.single()
+        val score = model.benchmarks!!.single()
+        val snapshot = CatalogMapper().mapAtlas(release.copy(
+            models = mapOf("lab/model" to model.copy(benchmarks = listOf(score.copy(version = null), score))),
+        ), emptyMap(), 1, 1)
+        assertNull(release.benchmarks.getValue("bench-v1").version)
+        assertEquals("bench-v1", snapshot.scores!!.first().benchmarkId)
+        assertTrue(snapshot.scores.last().benchmarkId.startsWith("unmapped:"))
+        val definition = snapshot.definitions!!.single()
+        assertNull(listOf(BenchmarkRankingRecord(definition, emptyList())).toBenchmarkBoards().single().version)
+    }
+
     @Test fun unspecifiedDefinitionAcceptsAnyScoreVersionWithoutChangingRawRecords() = runTest {
         val base = atlasRelease()
         val model = base.models.values.single()

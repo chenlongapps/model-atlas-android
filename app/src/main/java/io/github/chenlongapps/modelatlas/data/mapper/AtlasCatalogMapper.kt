@@ -29,7 +29,8 @@ fun CatalogMapper.mapAtlas(
     }, providers, modelsFetchedAt, providersFetchedAt)
     val definitions = release.benchmarks.map { (id, b) ->
         BenchmarkDefinitionEntity(
-            id, b.name, b.version, b.metric, b.description, release.translations.benchmark.description[id],
+            // 现有 NOT NULL 列以空串编码缺失；远端显式空串在发布校验时拒绝。
+            id, b.name, b.version.orEmpty(), b.metric, b.description, release.translations.benchmark.description[id],
             b.compatibleVersions, b.category, b.organization, b.url, b.methodology, b.unit, b.higherIsBetter,
             b.minScore, b.maxScore, popularity = b.popularity,
         )

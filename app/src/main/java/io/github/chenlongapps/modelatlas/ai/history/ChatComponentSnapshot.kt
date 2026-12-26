@@ -257,7 +257,7 @@ internal data class BenchmarkBoardSnapshot(
     val id: String,
     val benchmarkId: String,
     val name: String,
-    val version: String,
+    val version: String? = null,
     val metric: String,
     val unit: String?,
     val category: String?,
