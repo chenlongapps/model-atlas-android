@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
-import io.github.chenlongapps.modelatlas.ui.modellist.LabLogo
+import io.github.chenlongapps.modelatlas.ui.modellist.ModelLogo
 import io.github.chenlongapps.modelatlas.ui.modellist.formatCompactTokenCount
 import io.github.chenlongapps.modelatlas.ui.modellist.formatModality
 import io.github.chenlongapps.modelatlas.ui.modellist.formatTokenCount
@@ -72,7 +72,7 @@ internal fun ModelIdentity(
     val weights = weightsModifier.then(modelSharedModifier(modelId, ModelIdentityRole.WEIGHTS, sharedElementsEnabled))
     if (centered) {
         Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-            LabLogo(lab, logo, size = 88.dp)
+            ModelLogo(modelId, logo, size = 88.dp)
             Text(name, Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
                 .then(nameModifier).then(nameElement).testTag("model-name").semantics { heading() },
                 style = nameStyle, textAlign = TextAlign.Center)
@@ -82,7 +82,7 @@ internal fun ModelIdentity(
         return
     }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalAlignment = Alignment.Top) {
-        LabLogo(lab, logo)
+        ModelLogo(modelId, logo)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
             val previous = modelId?.let { update?.previous(it) }
             update.CrossfadeField(previous != null && previous.name != name) { old ->

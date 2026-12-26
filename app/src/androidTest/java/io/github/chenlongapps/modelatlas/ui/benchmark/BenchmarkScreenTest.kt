@@ -48,7 +48,7 @@ import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListScreen
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListUiState
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelCard
-import io.github.chenlongapps.modelatlas.ui.modellist.LabLogoTag
+import io.github.chenlongapps.modelatlas.ui.modellist.ModelLogoFallbackTag
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
 import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingModel
@@ -110,12 +110,11 @@ class BenchmarkScreenTest {
             // 顶边中点为同色 surface，无描边；圆角外侧与背景一致，无独立阴影。
             assertEquals(modelImage[modelImage.width / 2, 1], benchmarkImage[benchmarkImage.width / 2, 1])
             assertEquals(modelImage[1, 1], benchmarkImage[1, 1])
-            val modelLogo = compose.onNodeWithTag(LabLogoTag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val modelLogo = compose.onNodeWithTag(ModelLogoFallbackTag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val card = compose.onNodeWithTag("benchmark-card:${board.id}").fetchSemanticsNode().boundsInRoot
             val logo = compose.onNodeWithTag("benchmark-catalog-logo:${board.benchmarkId}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val logoImage = compose.onNodeWithTag("benchmark-catalog-logo-image:${board.benchmarkId}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            // 模型与总览共用 56dp 品牌底座和 6dp 图形留白。
-            // 使用实际密度，不能用已取整的 44dp 图形高度反推，否则会放大为 88dp 的 1px 误差。
+            // 未取得索引时底座尺寸也保持不变。
             val dp = pixelsPerDp
             assertEquals(56f * dp, logo.height, 1f)
             assertEquals(56f * dp, logo.width, 1f)
@@ -128,7 +127,7 @@ class BenchmarkScreenTest {
             val insideCorner = (8f * dp).roundToInt()
             val cornerRow = (3f * dp).roundToInt()
             val surface = benchmarkImage[benchmarkImage.width / 2, 1]
-            // 同样的白底和圆角；宽字标不能按长边放大圆角。
+            // 通用图使用同样的白底和圆角。
             val modelInsetTop = (12f * dp).roundToInt()
             assertEquals(surface, modelImage[inset + corner, modelInsetTop + corner])
             assertEquals(Color.White, modelImage[inset + insideCorner, modelInsetTop + cornerRow])
@@ -139,14 +138,14 @@ class BenchmarkScreenTest {
             val wordmarkNode = compose.onNodeWithTag("benchmark-catalog-logo:${wide.benchmarkId}", useUnmergedTree = true)
             val wordmark = wordmarkNode.fetchSemanticsNode().boundsInRoot
             assertEquals(56f * dp, wordmark.height, 1f)
-            assertEquals(88f * dp, wordmark.width, 1f)
+            assertEquals(56f * dp, wordmark.width, 1f)
             val wordmarkPixels = wordmarkNode.captureToImage().toPixelMap()
             assertEquals(surface, wordmarkPixels[corner, corner])
             assertEquals(Color.White, wordmarkPixels[insideCorner, cornerRow])
             val wordmarkImage = compose.onNodeWithTag("benchmark-catalog-logo-image:${wide.benchmarkId}", useUnmergedTree = true)
                 .fetchSemanticsNode().boundsInRoot
-            assertEquals(76f * dp, wordmarkImage.width, 1f)
-            assertEquals(44f * dp, wordmarkImage.height, 1f)
+            assertEquals(logoImage.width, wordmarkImage.width, 1f)
+            assertEquals(logoImage.height, wordmarkImage.height, 1f)
             val priceLayouts = mutableListOf<TextLayoutResult>()
             val scoreLayouts = mutableListOf<TextLayoutResult>()
             compose.onNodeWithText("$1", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(priceLayouts) }

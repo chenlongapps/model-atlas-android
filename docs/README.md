@@ -14,7 +14,7 @@
 | 开发 AI 助手 | [会话、工具与配置](chat.md) · [LLM 请求协议](llm-api.md) |
 | 配置环境与验证改动 | [本地工具与技能](tooling.md) · [分级测试](testing.md) |
 | 构建、安装和发布 | [Debug / Release 共存](debug-release-coexistence.md) · [GitHub Actions 发布](release.md) |
-| 维护素材 | [评测 Logo](benchmark-logos.md) · [首页截图](assets/screenshots/) |
+| 维护素材 | [品牌 Logo](logos.md) · [首页截图](assets/screenshots/) |
 
 ## 审计、草稿与历史
 

@@ -29,11 +29,13 @@ class HttpAtlasDataSource @Inject constructor(
     @ApplicationContext private val context: Context,
     client: OkHttpClient,
     @IoDispatcher private val dispatcher: CoroutineDispatcher,
+    private val logos: AtlasLogoStore? = null,
 ) : AtlasDataSource {
     private val http = AtlasHttpSource(client)
 
     override suspend fun fetch(): AtlasRelease = withContext(dispatcher) {
-        AtlasReleaseLoader { path, limit -> http.download(ATLAS_BASE_URL + path, limit) }.load()
+        AtlasReleaseLoader { path, limit -> http.download(ATLAS_BASE_URL + path, limit) }
+            .load { manifest -> logos?.refresh(manifest.logoFiles) }
     }
 
     override suspend fun bundled(): AtlasRelease = withContext(dispatcher) {

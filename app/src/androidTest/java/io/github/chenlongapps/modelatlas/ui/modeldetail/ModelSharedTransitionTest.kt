@@ -81,7 +81,7 @@ class ModelSharedTransitionTest {
         compose.mainClock.advanceTimeBy(160)
         val middlePixels = compose.onRoot().captureToImage().toPixelMap()
         val middle = changedBounds(before, middlePixels)
-        val middleLogo = drawnLogoBounds(container = middle)
+        val middleLogo = detectDrawnLogoBounds(middlePixels, middle)
         assertEquals("共享 Logo 不能再叠加容器的非等比拉伸", middleLogo.width, middleLogo.height, 2f)
         compose.mainClock.advanceTimeBy(600)
         val target = compose.onRoot().fetchSemanticsNode().boundsInRoot
@@ -111,8 +111,9 @@ class ModelSharedTransitionTest {
 
         compose.onNodeWithContentDescription("返回").performClick()
         compose.mainClock.advanceTimeBy(160)
-        val returning = changedBounds(before, compose.onRoot().captureToImage().toPixelMap())
-        val returningLogo = drawnLogoBounds(container = returning)
+        val returnPixels = compose.onRoot().captureToImage().toPixelMap()
+        val returning = changedBounds(before, returnPixels)
+        val returningLogo = detectDrawnLogoBounds(returnPixels, returning)
         val returningProgress = (returning.height - source.height) / (target.height - source.height)
         assertRectNear(lerp(sourceLogo, targetLogo, returningProgress), returningLogo)
         assertTrue("返回也应收缩整卡: $returning", returning.width > source.width + 1f && returning.width < target.width - 1f)
@@ -708,6 +709,7 @@ class ModelSharedTransitionTest {
         var largestArea = 0
         var largestBounds = Rect.Zero
         var logosInContainer = 0
+        val minSide = 48f * compose.density.density
         for (start in white.indices) {
             if (!white[start]) continue
             var head = 0
@@ -738,7 +740,10 @@ class ModelSharedTransitionTest {
                 if (y < height - 1) visit(point + width)
             }
             val bounds = Rect(left.toFloat(), top.toFloat(), (right + 1).toFloat(), (bottom + 1).toFloat())
-            if (tail > 1_000 && container?.contains(bounds.center) == true) logosInContainer++
+            // 兜底星形内部也有大块白色。只计入能容纳列表底座的连通区域，排除图案内孔。
+            if (bounds.width >= minSide && bounds.height >= minSide && container?.contains(bounds.center) == true) {
+                logosInContainer++
+            }
             if (tail > largestArea) {
                 largestArea = tail
                 largestBounds = bounds

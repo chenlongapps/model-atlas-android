@@ -58,7 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
-import io.github.chenlongapps.modelatlas.ui.modellist.LabLogo
+import io.github.chenlongapps.modelatlas.ui.modellist.ModelLogo
 import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
@@ -78,7 +78,6 @@ private const val SelectionDurationMillis = 220
 internal data class CompareSelectionSlot(
     val state: CompareModelState,
     val name: String?,
-    val lab: String?,
     val labName: String,
 )
 
@@ -89,7 +88,7 @@ internal fun compareSelectionSlots(state: ModelCompareUiState): List<CompareSele
         val name = slot.detail?.name ?: summary?.name
             ?: slot.modelId?.let { stringResource(R.string.compare_unknown_model, index + 1) }
         val lab = slot.detail?.lab ?: summary?.lab
-        CompareSelectionSlot(slot, name, lab, lab?.let(::labDisplayName) ?: stringResource(R.string.no_data))
+        CompareSelectionSlot(slot, name, lab?.let(::labDisplayName) ?: stringResource(R.string.no_data))
     }
 
 internal data class CompareSelectionLayout(
@@ -301,7 +300,7 @@ private fun CompareSlot(
                 if (displayedModel != null) {
                     val liveText = if (selected) Modifier else Modifier.clearAndSetSemantics {}
                     Box(Modifier.testTag("compare-logo-$index"), contentAlignment = Alignment.Center) {
-                        LabLogo(displayedModel.lab)
+                        ModelLogo(displayedModel.state.modelId)
                     }
                     Text(requireNotNull(displayedModel.name), Modifier.testTag("compare-name-$index").then(liveText),
                         style = compareNameStyle(compact), color = colors.onSurface,

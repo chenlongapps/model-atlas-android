@@ -103,7 +103,7 @@ private fun BenchmarkHeader(benchmark: ModelBenchmark) {
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= benchmarkLogoWidth(benchmark.benchmarkId) + Spacing.RelatedGroupGap + nameWidth + Spacing.SectionGap + scoreWidth) {
+        if (maxWidth >= BenchmarkLogoSize + Spacing.RelatedGroupGap + nameWidth + Spacing.SectionGap + scoreWidth) {
             Row(Modifier.fillMaxWidth().testTag("benchmark-header:inline"), horizontalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                 verticalAlignment = Alignment.CenterVertically) {
                 identity(Modifier.weight(1f))

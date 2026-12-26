@@ -10,15 +10,15 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.doubleOrNull
 
 internal const val ATLAS_BASE_URL = "https://chenlongapps.github.io/model-atlas-data/"
-internal const val ATLAS_MANIFEST_LIMIT = 64 * 1024
+internal const val ATLAS_MANIFEST_LIMIT = 2 * 1024 * 1024
 internal const val ATLAS_FILE_LIMIT = 16 * 1024 * 1024
 internal val ATLAS_FILES = listOf("models.json", "benchmarks.json", "i18n/zh-CN.json", "LICENSE.models-dev")
 
 /** 同一 manifest 下全部校验成功才交付；发布中途换包会校验失败，不提交半份数据。 */
 internal class AtlasReleaseLoader(private val read: suspend (path: String, limit: Int) -> ByteArray) {
-    suspend fun load(): AtlasRelease {
+    suspend fun load(onManifest: (AtlasManifest) -> Unit = {}): AtlasRelease {
         try {
-            return loadValidated()
+            return loadValidated(onManifest)
         } catch (error: IllegalArgumentException) {
             throw SerializationException("Invalid ModelAtlas Data release", error)
         } catch (error: CharacterCodingException) {
@@ -26,7 +26,7 @@ internal class AtlasReleaseLoader(private val read: suspend (path: String, limit
         }
     }
 
-    private suspend fun loadValidated(): AtlasRelease {
+    private suspend fun loadValidated(onManifest: (AtlasManifest) -> Unit): AtlasRelease {
         val header = read("manifest.json", ATLAS_MANIFEST_LIMIT)
         require(header.size <= ATLAS_MANIFEST_LIMIT)
         val manifest = decodeAtlasJson<AtlasManifest>(header)
@@ -44,6 +44,7 @@ internal class AtlasReleaseLoader(private val read: suspend (path: String, limit
             buildJsonObject { put("sha256", JsonPrimitive(file.sha256)); put("size", file.size) }
         }).toString()
         require(manifest.dataVersion == "sha256:${canonicalFiles.toByteArray().sha256()}")
+        onManifest(manifest)
         val bytes = ATLAS_FILES.associateWith { path ->
             val expected = manifest.files.getValue(path)
             read(path, expected.size.toInt()).also {

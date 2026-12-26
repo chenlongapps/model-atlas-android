@@ -254,34 +254,34 @@ class ModelListScreenTest {
         compose.onNodeWithText("本地示例数据", substring = true).assertDoesNotExist()
     }
 
-    @Test fun labLogoUsesBundledAssetForKnownLab() {
+    @Test fun knownModelsRemainVisibleBeforeFirstIndexSync() {
         show(ModelListUiState(listOf(
             ModelSummary(id = "openai/gpt-5", name = "有素材模型"),
             ModelSummary(id = "meta/llama-5", name = "另一个有素材模型"),
         ), isLoading = false))
         mapOf("openai/gpt-5" to "OpenAI", "meta/llama-5" to "Meta").forEach { (id, labName) ->
             compose.onNodeWithTag("model-list").performScrollToNode(hasTestTag("model:$id"))
-            compose.onNode(hasTestTag(LabLogoTag) and hasAnyAncestor(hasTestTag("model:$id")), useUnmergedTree = true)
+            compose.onNode(hasTestTag(ModelLogoFallbackTag) and hasAnyAncestor(hasTestTag("model:$id")), useUnmergedTree = true)
                 .performScrollTo().assertIsDisplayed()
             assertField("model:$id", labName)
         }
-        compose.onNodeWithTag(LabLogoFallbackTag).assertDoesNotExist()
+        compose.onNodeWithTag(ModelLogoTag).assertDoesNotExist()
     }
 
-    @Test fun labLogoFallsBackWhenNoBundledAsset() {
+    @Test fun unknownModelUsesFallback() {
         show(ModelListUiState(listOf(ModelSummary(
             id = "acme/atlas-mini",
             name = "无素材模型",
         )), isLoading = false))
-        compose.onNodeWithTag(LabLogoFallbackTag, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag(LabLogoTag).assertDoesNotExist()
+        compose.onNodeWithTag(ModelLogoFallbackTag, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(ModelLogoTag).assertDoesNotExist()
         assertField("model:acme/atlas-mini", "acme")
     }
 
     @Test fun labLogoFallsBackWhenLabIsMissing() {
         show(ModelListUiState(listOf(ModelSummary("unlinked", "未关联模型")), isLoading = false))
-        compose.onNodeWithTag(LabLogoFallbackTag, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag(LabLogoTag).assertDoesNotExist()
+        compose.onNodeWithTag(ModelLogoFallbackTag, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(ModelLogoTag).assertDoesNotExist()
         compose.onNode(hasTestTag("model-lab") and hasText("暂无数据"), useUnmergedTree = true).assertIsDisplayed()
     }
 

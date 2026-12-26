@@ -122,10 +122,10 @@ The Debug APK at `app/build/outputs/apk/debug/app-debug.apk` can be installed al
 
 ## Roadmap
 
-The current [priority](TODO.md) is to resolve app update issues. Further plans include better large-screen layouts, broader language support, missing lab logos and exploring a glass top bar for model details.
+The current [priority](TODO.md) is to resolve app update issues. Further plans include better large-screen layouts, broader language support and exploring a glass top bar for model details.
 
 ## License & Acknowledgements
 
 [chenlongapps](https://github.com/chenlongapps) has not selected a project license yet.
 
-Thanks to ModelAtlas Data, Models.dev, the [benchmark maintainers](docs/benchmark-logos.md) and [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass). ModelAtlas is independent of Models.dev and the model providers. See **Settings → Data sources and licenses** for third-party notices.
+Thanks to ModelAtlas Data, Models.dev, the benchmark maintainers and [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass). ModelAtlas is independent of Models.dev and the model providers. See **Settings → Data sources and licenses** and the [logo notices](https://chenlongapps.github.io/model-atlas-data/third-party-notices.txt).

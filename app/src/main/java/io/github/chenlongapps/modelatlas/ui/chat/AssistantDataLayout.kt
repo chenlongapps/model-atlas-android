@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
-import io.github.chenlongapps.modelatlas.ui.modellist.LabLogo
+import io.github.chenlongapps.modelatlas.ui.modellist.ModelLogo
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
@@ -76,7 +76,7 @@ internal fun AssistantDataIdentity(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
     ) {
-        LabLogo(modelId.substringBefore('/', "").takeIf(String::isNotBlank), size = IdentityLogoSize)
+        ModelLogo(modelId, size = IdentityLogoSize)
         Column {
             Text(modelName, style = MaterialTheme.typography.titleSmall)
             if (provider != null) {

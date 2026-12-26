@@ -414,12 +414,13 @@ class ModelDetailScreenTest {
             val ancestor = hasAnyAncestor(hasTestTag("model-service:10:openrouter$service"))
             compose.onNode(hasTestTag("provider-logo:openrouter") and ancestor, useUnmergedTree = true)
                 .assertIsDisplayed()
-            compose.onNode(hasTestTag("provider-logo") and ancestor, useUnmergedTree = true).assertIsDisplayed()
+            compose.onNode(hasTestTag("provider-logo-fallback") and ancestor, useUnmergedTree = true).assertIsDisplayed()
             compose.onNode(hasText("OpenAI") and ancestor, useUnmergedTree = true).assertIsDisplayed()
         }
         scrollTo("service-c")
         compose.onNodeWithTag("provider-logo:not-collected", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithTag("provider-logo-fallback", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNode(hasTestTag("provider-logo-fallback") and hasAnyAncestor(hasTestTag("provider-logo:not-collected")),
+            useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag("provider-logo:deepseek", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("provider-logo:openai", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("provider-logo:google", useUnmergedTree = true).assertDoesNotExist()
@@ -445,7 +446,7 @@ class ModelDetailScreenTest {
             compose.onNodeWithText("来自规范模型的描述").assertIsDisplayed()
             compose.onNodeWithText("2026-10-01").assertDoesNotExist()
             val sharedHeader = hasAnyAncestor(hasTestTag("model-detail-summary"))
-            val logo = compose.onNode(hasTestTag("lab-logo") and sharedHeader, useUnmergedTree = true)
+            val logo = compose.onNode(hasTestTag("model-logo-fallback") and sharedHeader, useUnmergedTree = true)
                 .fetchSemanticsNode().boundsInRoot
             val name = compose.onNodeWithTag("model-name").fetchSemanticsNode().boundsInRoot
             val lab = compose.onNodeWithTag("model-lab").fetchSemanticsNode().boundsInRoot
