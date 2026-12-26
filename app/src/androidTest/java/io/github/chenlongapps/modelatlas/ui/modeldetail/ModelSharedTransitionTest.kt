@@ -805,7 +805,8 @@ class ModelSharedTransitionTest {
         navigationBand = runCatching {
             val bar = compose.onNodeWithTag("glass-navigation").fetchSemanticsNode().boundsInRoot
             val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-            Rect(bar.left, bar.top, bar.right, root.bottom)
+            // 玻璃底栏边缘抗锯齿可能在语义边界外多占一个像素，不能算入共享卡片高度。
+            Rect(bar.left - 1f, bar.top - 1f, bar.right + 1f, root.bottom)
         }.getOrNull()
     }
 }

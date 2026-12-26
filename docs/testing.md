@@ -61,6 +61,8 @@ Anthropic Messages 与 Gemini GenerateContent 分阶段验收。先定向运行�
   --tests '*KoogGeminiCompatibilityTest'
 ```
 
+`BrandLogoTest` 的全量发布样本与截图见[品牌 Logo 核验](logos.md#核验)。`LogoLiveSmokeTest` 仅在 runner 显式传入 `-e liveLogos true` 时访问 Atlas，校验线上发布、索引和代表性 SVG、PNG、深色变体；默认离线测试不依赖当前发布状态。
+
 ## 执行与复用
 
 保留默认 Gradle Daemon（JDK 25）和仓库已启用的配置缓存；以下命令用 `--build-cache` 复用可缓存的任务输出。多个目标尽量在同一次 `./gradlew` 调用中执行，不默认用 `--rerun-tasks`、`--no-daemon`，也不执行 `clean`、清数据、卸载应用、重建模拟器或关闭全局动画。

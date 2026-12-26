@@ -61,7 +61,7 @@ data class AtlasSupportDto(val supported: Boolean? = null)
 @Serializable
 data class AtlasBenchmarkDto(
     val name: String,
-    val version: String,
+    val version: String? = null,
     val metric: String,
     val description: String? = null,
     val category: String? = null,

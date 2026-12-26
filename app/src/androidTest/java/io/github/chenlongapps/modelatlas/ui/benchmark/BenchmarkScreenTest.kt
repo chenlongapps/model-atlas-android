@@ -87,6 +87,16 @@ class BenchmarkScreenTest {
         compose.runOnIdle { assertEquals(boards.first().id, opened) }
     }
 
+    @Test fun unversionedDefinitionRetainsLogoWithoutInventingVersion() {
+        compose.setContent { ModelAtlasTheme(dynamicColor = false) {
+            val unversioned = board.copy(benchmarkId = "modeldial-writing", version = null, name = "ModelDial Writing")
+            BenchmarkIdentity(unversioned)
+        } }
+        compose.onNodeWithText("ModelDial Writing").assertIsDisplayed()
+        compose.onNodeWithTag("benchmark-logo:modeldial-writing").assertIsDisplayed()
+        compose.onNodeWithText("版本：", substring = true).assertDoesNotExist()
+    }
+
     @Test fun matchesModelCardSurfaceLogoAndPriceTypographyInBothThemes() {
         val dark = mutableStateOf(false)
         var pixelsPerDp = 0f

@@ -66,7 +66,8 @@ internal class AtlasReleaseLoader(private val read: suspend (path: String, limit
             }
         }
         benchmarks.forEach { (id, definition) ->
-            require(id.isNotBlank() && definition.name.isNotBlank() && definition.version.isNotBlank() && definition.metric.isNotBlank())
+            require(id.isNotBlank() && definition.name.isNotBlank() && definition.metric.isNotBlank())
+            require(definition.version == null || definition.version.isNotBlank())
             require(definition.minScore == null || definition.minScore.isFinite())
             require(definition.maxScore == null || definition.maxScore.isFinite())
             require(definition.popularity == null || definition.popularity.isFinite())
