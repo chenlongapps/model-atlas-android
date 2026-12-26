@@ -113,7 +113,7 @@ internal fun ModelComparePicker(
                         ) {
                             Row(Modifier.padding(Spacing.CompactCardPadding), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-                                LabLogo(model.lab, size = 40.dp)
+                                LabLogo(model.lab, size = 40.dp, modelId = model.id)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                                     Text(model.name, style = MaterialTheme.typography.titleMedium)
                                     Text(model.lab?.let(::labDisplayName) ?: stringResource(R.string.no_data),

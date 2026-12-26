@@ -7,14 +7,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.components.atlasProviders
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,14 +23,13 @@ import org.junit.Test
 class ProviderLogoRenderingTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun allBundledProviderVectorsLoadInCompose() {
-        val resources = R.drawable::class.java.fields.filter { it.name.startsWith("ic_provider_") }
-        assertEquals("187 supplier vectors and one neutral fallback", 188, resources.size)
+    @Test fun allBundledProvidersLoadInCompose() {
+        val resources = atlasProviders.values.toSet()
+        assertTrue(resources.isNotEmpty())
         compose.setContent {
-            resources.forEach { resource ->
-                val image = ImageVector.vectorResource(resource.getInt(null))
-                assertTrue(resource.name, image.viewportWidth > 0f && image.viewportHeight > 0f)
-                assertTrue("${resource.name} must not be empty", image.root.size > 0)
+            resources.forEach { id ->
+                val size = painterResource(id).intrinsicSize
+                assertTrue("Invalid logo $id", size.width > 0f && size.height == size.width)
             }
         }
         compose.waitForIdle()

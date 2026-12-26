@@ -1,25 +1,17 @@
-# 评测 Logo 素材
+# ModelAtlas 离线 Logo
 
-## 资源与来源
+当前快照来自 [model-atlas-data c11f1fe](https://github.com/chenlongapps/model-atlas-data/tree/c11f1fe9ac29414814e23a6f3a268bceedc40b0c/logos)。原始文件、授权说明、来源和变体以该版本的 logos.toml 为准。对外分发时须核对上游的使用条件。商标归各权利人所有，展示仅用于识别。Gemma is a trademark of Google LLC.
 
-素材来源记录在 `model-atlas/res/benchmark-logo/` 的 `README.md` 和 `sources.json`。用 Android SDK `Svg2Vector` 转为 `app/src/main/res/drawable/ic_benchmark_*.xml`，不在运行时下载；底座和留白见[评测榜单设计](page-design.md#评测榜单)。
+## 更新资源
 
-| 评测定义 ID | 资源后缀（`ic_benchmark_`） | 官方素材来源 | 原 SVG SHA-256 |
-| --- | --- | --- | --- |
-| `artificial-analysis-intelligence-index-v5`、`gdpval-aa-v2.1` | `artificial_analysis` | [Artificial Analysis 主办方图标](https://artificialanalysis.ai/img/logo-icon.svg) | `132ad19b4ea8ac29a754e86f37c9b3451ca3a2f4a999c5969d4ef47e32c778aa` |
-| `automationbench-v1.0.6` | `automationbench` | [Zapier 官网页头字标](https://zapier.com/) | `8a9258f321cb099f07377374597112ae5128d638ab009dbd75b678b33a32db6c` |
-| `chartography` | `chartography` | [Surge AI 字标](https://cdn.prod.website-files.com/68dc970bd6e945ea3fb0f426/68e340b3dfa20e2c97749a3a_Logo.svg) | `3de51ea915c0fc41b1bf57b1f0d24bc58a81667ecc157d8de757dd288b5307fe` |
-| `deepswe-v1.1` | `deepswe` | [DeepSWE favicon（Datacurve 标识）](https://deepswe.datacurve.ai/favicon.svg) | `b25c9ac39910579ceb0273edd74691efa93824fe720da7683900cd2578ab3968` |
-| `humanitys-last-exam` | `humanitys_last_exam` | [HLE 原版 Logo](https://lastexam.ai/_next/static/media/hle_logo.42325f6d.svg) | `395c09a86fed4c2e3842a72ca09c0abdeadc7a8193fd344314e72ef29190690d` |
-| `osworld-v2.1` | `osworld` | [OSWorld 官网 PNG favicon，本地描摹](https://osworld-v2.xlang.ai/static/images/favicon.png) | `2194636c20eb254a601a56043c76158325b72f43207616fe00b39623bc9e11ed` |
-| `swe-bench-pro-v2` | `swe_bench_pro` | [Scale Labs 主办方字标](https://labs.scale.com/images/logo-scale-labs.svg?v=2) | `2e3e087c3928df0dbf5b76190ea2ca93d441b37bb18e1ccda2100d330e191a85` |
-| `terminal-bench-science-v0.1` | `terminal_bench_science` | [Terminal-Bench-Science 官网 SVG favicon](https://terminal-bench-science.ai/favicon.svg?v=7) | `b0de02ced5a65d67f5ba0d35910a72654f641c27a02ded022694899cd7d15c39` |
-| `terminal-bench-v4` | `terminal_bench` | [Terminal-Bench 官网 PNG favicon，本地描摹](https://www.tbench.ai/fav.png) | `ef9da853ea56a78eaf1e01c9c99fa0d25c87890eb781bafb58a15b4dbcb10c19` |
-| `vals-index-v2.2` | `vals_index` | [Vals AI 主办方字标](https://www.vals.ai/Logos/vals-full.svg) | `8fec037b8b2336bc54b0ad80a42adcdf2777fa900f39ec51c9518708c9790bf1` |
+在数据仓库运行 `python3 scripts/build.py`，然后在 Android 仓库根目录执行以下命令。同步机需要 Python 3.10+、librsvg 的 rsvg-convert 和支持 WebP 的 ImageMagick 7。
 
-OSWorld、Terminal-Bench 由官方 PNG 用 VTracer 0.6.15 描摹，并非官方矢量。标识归原权利方，不能推定适用 Models.dev MIT 授权，不表示主办方背书；使用条款仍待复核。
+```sh
+python3 scripts/sync_atlas_logos.py ../model-atlas-data/dist
+```
 
-## 匹配与维护
+一起提交生成的 `app/atlas-logos.zip`、`AtlasLogos.kt` 并更新本文的来源提交。Gradle 将归档解压为各变体的生成资源，包含 drawable-nodpi 无损 WebP 和 raw/atlas_logo_notices.txt。日常构建和运行无需访问上游或安装转换工具。
 
-- `BenchmarkLogo.kt` 按定义 ID 精确映射，不猜名称或剥离版本。未知、无 ID 或 `unmapped:` 成绩用中性兜底图，不借用 LAB 或服务商 Logo。
-- 新增素材时同步更新映射和来源，选测 `BenchmarkLogoTest`、`ModelBenchmarkCardTest`。
+- 解析规则见[数据源](data-source.md#logo-映射与维护)。生成器省略与 LAB 图标相同的模型映射。评测表包含上游已解析的主办方回退和归档 ID，不在客户端剥离版本号。
+- 所有主题保留白色底座，优先选择浅底变体。只有默认图要求深底且无浅底变体时才在图内加深色衬底。模型与机构使用 288 px，其他图标使用 160 px，等比居中。
+- 检查 LabLogoTest、ProviderLogoTest、BenchmarkLogoTest 和对应设备用例。检查新增及撤销的映射，尤其是模型品牌与机构不同的情况。

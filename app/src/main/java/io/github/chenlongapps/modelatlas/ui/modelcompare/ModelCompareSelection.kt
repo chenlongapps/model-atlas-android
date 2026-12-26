@@ -301,7 +301,7 @@ private fun CompareSlot(
                 if (displayedModel != null) {
                     val liveText = if (selected) Modifier else Modifier.clearAndSetSemantics {}
                     Box(Modifier.testTag("compare-logo-$index"), contentAlignment = Alignment.Center) {
-                        LabLogo(displayedModel.lab)
+                        LabLogo(displayedModel.lab, modelId = displayedModel.state.modelId)
                     }
                     Text(requireNotNull(displayedModel.name), Modifier.testTag("compare-name-$index").then(liveText),
                         style = compareNameStyle(compact), color = colors.onSurface,

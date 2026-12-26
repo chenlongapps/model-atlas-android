@@ -50,7 +50,6 @@ import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
 import io.github.chenlongapps.modelatlas.ui.components.BrandLogo
 import io.github.chenlongapps.modelatlas.ui.modeldetail.BenchmarkLogo
 import io.github.chenlongapps.modelatlas.ui.modeldetail.benchmarkLogoResource
-import io.github.chenlongapps.modelatlas.ui.modeldetail.benchmarkLogoWidth
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import java.math.BigDecimal
@@ -91,10 +90,10 @@ internal fun BenchmarkCard(board: BenchmarkBoard, onClick: () -> Unit, modifier:
     }
 }
 
-/** 总览与模型列表共用品牌底座；宽字标保留宽底座，详情和全榜不变。 */
+/** 总览与模型列表共用品牌底座；统一使用正方形图标，详情和全榜不变。 */
 @Composable
 private fun BenchmarkCatalogLogo(benchmarkId: String, modifier: Modifier = Modifier) {
-    val width = maxOf(benchmarkLogoWidth(benchmarkId), Dimensions.BrandLogo)
+    val width = Dimensions.BrandLogo
     BrandLogo(
         resourceId = benchmarkLogoResource(benchmarkId),
         imageModifier = Modifier.fillMaxSize().padding(6.dp).testTag("benchmark-catalog-logo-image:$benchmarkId"),
@@ -179,7 +178,7 @@ internal fun BenchmarkIdentity(board: BenchmarkBoard, onInfo: (() -> Unit)? = nu
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("benchmark-introduction").heightIn(min = 64.dp).padding(vertical = Spacing.Small)) {
         val infoWidth = if (onInfo == null) 0.dp else Dimensions.MinTouchTarget + Spacing.RelatedGroupGap
         val textWidth = with(density) {
-            (maxWidth - benchmarkLogoWidth(board.benchmarkId) - Spacing.RelatedGroupGap - infoWidth).toPx()
+            (maxWidth - 40.dp - Spacing.RelatedGroupGap - infoWidth).toPx()
         }
         val longestWord = board.name.split(Regex("\\s+")).maxOfOrNull { measurer.measure(it, nameStyle).size.width } ?: 0
         val inline = maxOf(longestWord, measurer.measure(version, metadataStyle).size.width) <= textWidth

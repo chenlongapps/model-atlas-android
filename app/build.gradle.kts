@@ -101,7 +101,34 @@ abstract class GenerateSimplifiedChineseResources : DefaultTask() {
     }
 }
 
+@DisableCachingByDefault(because = "Only unpacks the checked-in offline logo snapshot")
+abstract class ExtractAtlasLogos : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val resources: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @get:javax.inject.Inject
+    abstract val fileSystem: FileSystemOperations
+
+    @TaskAction
+    fun extract() {
+        fileSystem.sync {
+            from(resources)
+            into(outputDirectory)
+        }
+    }
+}
+
 androidComponents.onVariants { variant ->
+    val logoFiles = zipTree("atlas-logos.zip")
+    val logos = tasks.register<ExtractAtlasLogos>("extract${variant.name.replaceFirstChar(Char::uppercaseChar)}AtlasLogos") {
+        resources.from(logoFiles)
+    }
+    variant.sources.res?.addGeneratedSourceDirectory(logos, ExtractAtlasLogos::outputDirectory)
+
     val generateChinese = tasks.register<GenerateSimplifiedChineseResources>(
         "generate${variant.name.replaceFirstChar(Char::uppercaseChar)}SimplifiedChineseResources",
     ) {

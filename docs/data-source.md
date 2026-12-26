@@ -79,9 +79,8 @@
 
 ### Logo 映射与维护
 
-- LAB 源为 Models.dev `/logos/labs/{lab}.svg` 或同图本地彩色变体；`LabLogo.kt` 按 LAB 前缀映射。
-- 服务商源为 Models.dev `/logos/{provider-ID}.svg`；`ProviderLogo.kt` 按稳定 ID 精确映射。只有原 SVG 相同才复用资源。
-- 不在运行时下载。库中通用图、无法完整转换或未知 ID 用各自兜底，不互借 Logo。用 Svg2Vector 转换时保留比例和品牌原色，更新须同步映射、测试和资源来源注释。评测素材另见[评测 Logo](benchmark-logos.md)。
+- 使用 [ModelAtlas Data](https://github.com/chenlongapps/model-atlas-data) 的 logos.json 与同次发布的素材，按[离线资源维护流程](benchmark-logos.md)同步。
+- 模型按完整稳定 ID 使用上游解析的模型覆盖或家族图标，缺失时按 LAB 精确回退。服务商和评测分别按自己的稳定 ID 查找。各类未知 ID 使用各自的兜底图，不按显示名、前缀相似度或版本推测。
 
 ## 核实依据与时效
 

@@ -76,7 +76,7 @@ internal fun AssistantDataIdentity(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
     ) {
-        LabLogo(modelId.substringBefore('/', "").takeIf(String::isNotBlank), size = IdentityLogoSize)
+        LabLogo(modelId.substringBefore('/', "").takeIf(String::isNotBlank), size = IdentityLogoSize, modelId = modelId)
         Column {
             Text(modelName, style = MaterialTheme.typography.titleSmall)
             if (provider != null) {

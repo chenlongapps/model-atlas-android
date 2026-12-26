@@ -72,7 +72,7 @@ internal fun ModelIdentity(
     val weights = weightsModifier.then(modelSharedModifier(modelId, ModelIdentityRole.WEIGHTS, sharedElementsEnabled))
     if (centered) {
         Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-            LabLogo(lab, logo, size = 88.dp)
+            LabLogo(lab, logo, size = 88.dp, modelId = modelId)
             Text(name, Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
                 .then(nameModifier).then(nameElement).testTag("model-name").semantics { heading() },
                 style = nameStyle, textAlign = TextAlign.Center)
@@ -82,7 +82,7 @@ internal fun ModelIdentity(
         return
     }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalAlignment = Alignment.Top) {
-        LabLogo(lab, logo)
+        LabLogo(lab, logo, modelId = modelId)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
             val previous = modelId?.let { update?.previous(it) }
             update.CrossfadeField(previous != null && previous.name != name) { old ->
