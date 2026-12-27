@@ -14,6 +14,8 @@ internal fun interface UpdateProvider {
     suspend fun latest(): AppRelease?
 }
 
+private const val PAGES = "https://chenlongapps.github.io/model-atlas-android/"
+
 @Serializable
 internal data class AppRelease(
     val code: Long,
@@ -23,12 +25,13 @@ internal data class AppRelease(
     val published: String?,
     val notes: String,
 ) {
-    val url get() = "https://github.com/chenlongapps/model-atlas-android/releases/download/v$name/ModelAtlas-v$name.apk"
+    val pagesUrl get() = "${PAGES}ModelAtlas-v$name.apk"
+    val releaseUrl get() = "https://github.com/chenlongapps/model-atlas-android/releases/download/v$name/ModelAtlas-v$name.apk"
 }
 
 internal interface PagesApi {
     @Streaming
-    @GET("model-atlas-android/update.json")
+    @GET("update.json")
     suspend fun manifest(): ResponseBody
 }
 
@@ -55,7 +58,7 @@ internal val stableName = Regex("""\d+\.\d+\.\d+""")
 internal val shaPattern = Regex("[0-9a-f]{64}")
 internal const val MAX_APK_BYTES = 512L * 1024 * 1024
 
-internal fun updateClient(client: OkHttpClient): OkHttpClient = client.newBuilder()
+internal fun releaseDownloadClient(client: OkHttpClient): OkHttpClient = client.newBuilder()
     .followSslRedirects(false)
     .addNetworkInterceptor { chain ->
         val url = chain.request().url
@@ -70,7 +73,7 @@ internal fun updateClient(client: OkHttpClient): OkHttpClient = client.newBuilde
 private val releaseJson = Json { ignoreUnknownKeys = true }
 
 internal class PagesUpdateProvider(client: OkHttpClient, private val device: Device) : UpdateProvider {
-    private val api = Retrofit.Builder().baseUrl("https://chenlongapps.github.io/")
+    private val api = Retrofit.Builder().baseUrl(PAGES)
         .client(client.newBuilder().followRedirects(false).callTimeout(30, TimeUnit.SECONDS).build())
         .build().create(PagesApi::class.java)
 

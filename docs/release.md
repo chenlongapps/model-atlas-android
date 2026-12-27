@@ -62,7 +62,7 @@
 
 `pages` 作业用 `.github/scripts/update_pages.py` 获取最新公开正式版，核对 Tag、清单与 APK 的大小及 GitHub 附件摘要，补入 `published` 和 `notes`，生成不超过 256 KiB 的 `update.json`。仅允许更高 versionCode 或同一版本号且 APK 摘要相同的更新。Pages 来源为本仓库 `gh-pages` 分支根目录，保留 `.nojekyll`。作业下载原签名包，复核大小和摘要，将最新的 `ModelAtlas-vX.Y.Z.apk` 和清单一起提交，移除旧版镜像。受 Git 单文件限制，镜像仅接受小于 100 MiB 的 APK，超限时停止同步并保留旧站点。工作流显式请求 Pages 构建并逐字节比对线上清单与 APK。同步失败或编辑正文后，在 Android Release → Run workflow 选择 main、`pages-only` 和最新正式 Tag，可单独重发站点。
 
-正式版与调试版检查时只请求 [GitHub Pages 清单](https://chenlongapps.github.io/model-atlas-android/update.json)，不跟随重定向。客户端检查包名、正式版本格式、文件名、大小、摘要格式、发布时间和设备兼容性。正式版按固定仓库路径从 GitHub Releases 下载 APK，安装前校验实际大小、摘要、应用签名等信息。旧版客户端仍依赖 Release 附件，保留原发布文件。
+正式版与调试版检查时只请求 [GitHub Pages 清单](https://chenlongapps.github.io/model-atlas-android/update.json)，不跟随重定向。客户端检查包名、正式版本格式、文件名、大小、摘要格式、发布时间和设备兼容性。正式版优先从清单同目录下载对应版本的 APK，不跟随重定向。连接、读取失败或 HTTP 状态非 200 时，进度归零并从固定的 GitHub Releases 路径重试一次。取消、本地写入失败或校验不符时不切换来源。安装前校验实际大小、摘要、应用签名等信息。旧版客户端仍依赖 Release 附件，保留原发布文件。
 
 缺清单的历史版本无法用于客户端检查。版本比较只用 versionCode。当前支持单个通用 APK，限制为 512 MiB 以内。分包、变更签名证书或改变 GitHub 下载域名时需要先审查更新路径。
 

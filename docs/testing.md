@@ -79,6 +79,8 @@ Anthropic Messages 与 Gemini GenerateContent 分阶段验收。先定向运行�
 
 ### Instrumentation：按需批跑
 
+更新下载的在线验收使用 `io.github.chenlongapps.modelatlas.update.PagesApkLiveSmokeTest`，显式传入 `-e liveUpdate true`，可附加 `-e expectedSigner <正式签名证书的小写SHA-256>`。该测试会下载一次完整 APK，确认只请求 Pages 清单和安装包、校验摘要和包信息，最后删除临时文件，不启动安装器。
+
 1. 先用 `adb devices -l` 查找已就绪设备，选择实际需要的目标（API 33+）。优先复用已连接真机或已启动的模拟器；没有合适设备且确需测试时才启动一个既有 AVD，等待就绪后复用。多类测试不重复启动；不同设备／API 有覆盖要求时，各目标复用同一对 APK。
 
    ```sh

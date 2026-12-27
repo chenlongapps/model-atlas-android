@@ -24,35 +24,54 @@ import okio.ByteString.Companion.toByteString
 
 internal class ApkDownloader(client: OkHttpClient) {
     private val http = client.newBuilder().callTimeout(15, TimeUnit.MINUTES).build()
+    private val pages = http.newBuilder().followRedirects(false).build()
+    private class SourceUnavailable(cause: IOException) : IOException(cause)
 
-    suspend fun download(release: AppRelease, file: File, progress: (Long) -> Unit) =
+    suspend fun download(release: AppRelease, file: File, progress: (Long) -> Unit) {
+        try {
+            fetch(pages, release.pagesUrl, release.size, file, progress)
+        } catch (_: SourceUnavailable) {
+            // 仅网络故障切换来源。取消、文件写入失败和校验失败均不重试。
+            currentCoroutineContext().ensureActive()
+            progress(0)
+            fetch(releaseDownloadClient(http), release.releaseUrl, release.size, file, progress)
+        }
+    }
+
+    private suspend fun fetch(
+        source: OkHttpClient, url: String, size: Long, file: File, progress: (Long) -> Unit,
+    ): Unit =
         suspendCancellableCoroutine { continuation ->
-            val call = http.newCall(Request.Builder().url(release.url).build())
+            val call = source.newCall(Request.Builder().url(url).build())
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
+                override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(SourceUnavailable(e))
 
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         response.use {
-                            require(it.code == 200)
+                            if (it.code != 200) throw SourceUnavailable(IOException("HTTP ${it.code}"))
                             val length = it.body.contentLength()
-                            require(length == -1L || length == release.size)
+                            require(length == -1L || length == size)
                             it.body.byteStream().use { input ->
                                 // 取消时管理器立即删除占位文件，迟到的回调不能重新创建它。
-                                Files.newOutputStream(file.toPath(), StandardOpenOption.WRITE).use { output ->
+                                Files.newOutputStream(file.toPath(), StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { output ->
                                     val buffer = ByteArray(64 * 1024)
                                     var count = 0L
                                     while (true) {
                                         continuation.context.ensureActive()
-                                        val read = input.read(buffer)
+                                        val read = try {
+                                            input.read(buffer)
+                                        } catch (e: IOException) {
+                                            throw SourceUnavailable(e)
+                                        }
                                         if (read < 0) break
                                         count += read
-                                        require(count <= release.size)
+                                        require(count <= size)
                                         output.write(buffer, 0, read)
                                         progress(count)
                                     }
-                                    require(count == release.size)
+                                    require(count == size)
                                 }
                             }
                         }

@@ -74,7 +74,8 @@ class AppUpdateTest {
         val result = runBlocking { PagesUpdateProvider(client, device).latest() }
         assertEquals(release, result)
         assertEquals(listOf("https://chenlongapps.github.io/model-atlas-android/update.json"), requests)
-        assertEquals("https://github.com/chenlongapps/model-atlas-android/releases/download/v1.0.0/ModelAtlas-v1.0.0.apk", result?.url)
+        assertEquals("https://chenlongapps.github.io/model-atlas-android/ModelAtlas-v1.0.0.apk", result?.pagesUrl)
+        assertEquals("https://github.com/chenlongapps/model-atlas-android/releases/download/v1.0.0/ModelAtlas-v1.0.0.apk", result?.releaseUrl)
     }
 
     @Test fun reportsUnavailablePagesAndMalformedJson() {
@@ -87,6 +88,46 @@ class AppUpdateTest {
         assertThrows(kotlinx.serialization.SerializationException::class.java) {
             runBlocking { PagesUpdateProvider(client(200, "{"), device).latest() }
         }
+    }
+
+    @Test fun prefersPagesAndRetriesOnlyUnavailableSourcesOnce() = runBlocking {
+        for (status in listOf(200, 404, 503, 0)) {
+            val requests = mutableListOf<String>()
+            val progress = mutableListOf<Long>()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                requests.add(chain.request().url.toString())
+                val code = if (requests.size == 1) status else 200
+                if (code == 0) throw IOException("offline")
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("test")
+                    .code(code).body("abc".toResponseBody()).build()
+            }.build()
+            val file = folder.newFile().apply { writeText("partial download") }
+            ApkDownloader(client).download(release, file) { progress.add(it) }
+            verifyDigest(file, release)
+            if (status == 200) {
+                assertEquals(listOf(release.pagesUrl), requests)
+                assertEquals(listOf(3L), progress)
+            } else {
+                assertEquals(listOf(release.pagesUrl, release.releaseUrl), requests)
+                assertEquals(listOf(0L, 3L), progress)
+            }
+        }
+    }
+
+    @Test fun neverFallsBackOnSizeMismatchOrLocalWriteFailure() {
+        val requests = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            requests.add(chain.request().url.toString())
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("ok")
+                .code(200).body("abc".toResponseBody()).build()
+        }.build()
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { ApkDownloader(client).download(release.copy(size = 4), folder.newFile()) {} }
+        }
+        assertThrows(IOException::class.java) {
+            runBlocking { ApkDownloader(client).download(release, folder.root) {} }
+        }
+        assertEquals(listOf(release.pagesUrl, release.pagesUrl), requests)
     }
 
     @Test fun streamsBoundedBytesAndDetectsDamage() {

@@ -24,7 +24,7 @@ internal class AppUpdateRepository(
         installed = { installedDevice(context) },
         provider = { PagesUpdateProvider(client, it) },
         download = { release, file, progress ->
-            ApkDownloader(updateClient(client)).download(release, file, progress)
+            ApkDownloader(client).download(release, file, progress)
         },
         verify = { file, release ->
             ApkVerifier(context.packageManager, installedDevice(context)).verify(file, release)
