@@ -16,7 +16,7 @@ val releaseStoreFile = providers.gradleProperty("modelAtlas.release.storeFile").
 android {
     namespace = "io.github.chenlongapps.modelatlas"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
@@ -208,6 +208,10 @@ dependencies {
     implementation(libs.hilt.android)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     ksp(libs.hilt.compiler)
+    // Hilt 2.61 的处理器依赖旧版元数据读取器，无法解析 Kotlin 2.5。
+    constraints {
+        add("ksp", libs.kotlin.metadata.jvm)
+    }
 
     // Networking and asynchronous work
     implementation(libs.retrofit)
@@ -229,12 +233,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
-    // Koog 多协议验证，仅使用已发布的客户端。
-    testImplementation(libs.koog.anthropic)
-    testImplementation(libs.koog.google)
-    testImplementation(libs.koog.http.ktor)
-    testImplementation(libs.koog.openai)
-    testImplementation(libs.ktor.client.okhttp)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.kotlinx.coroutines.test)

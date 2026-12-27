@@ -98,7 +98,7 @@ Gradle 守护进程使用 JDK 25。先安装 Android SDK Command-line Tools（la
 ```sh
 git clone https://github.com/chenlongapps/model-atlas-android.git
 cd model-atlas-android
-"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"
 ./gradlew :app:assembleDebug
 ```
 

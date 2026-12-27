@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -326,11 +328,12 @@ private fun HuePickerContent(hue: Float, onHue: (Float) -> Unit, onFlush: () -> 
                 Text(stringResource(R.string.appearance_picker_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
             }
+            val sliderState = remember { SliderState(value = hue, trackRange = 0f..360f) }
+            sliderState.value = hue
             Slider(
-                value = hue,
+                state = sliderState,
                 onValueChange = onHue,
                 onValueChangeFinished = onFlush,
-                valueRange = 0f..360f,
                 modifier = Modifier.fillMaxWidth().testTag("hue-slider").semantics { contentDescription = description },
                 thumb = {
                     Box(Modifier.size(36.dp).shadow(3.dp, CircleShape).background(hueColor(hue), CircleShape).border(3.dp, Color.White, CircleShape))

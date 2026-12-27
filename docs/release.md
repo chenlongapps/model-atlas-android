@@ -6,7 +6,7 @@
 
 [CI](../.github/workflows/ci.yml) 在推送到 main 和以 main 为目标的 PR 上执行 Debug JVM 单测、Lint 和 APK 构建，不上传 Debug APK。[发布工作流](../.github/workflows/release.yml) 处理新建的 `v*` Tag，先校验版本，再跑 Debug JVM 单测、Debug 和 Release Lint，通过后签名构建 Release。任一步失败均阻止后续草稿创建。
 
-两者在 Ubuntu 24.04 上使用 Temurin 25、项目 Wrapper 和版本目录，优先使用预装 SDK，缺失时通过 `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager` 安装 `platforms;android-37.0` 与 AGP 当前默认的 `build-tools;36.0.0`。升级 SDK 或 AGP 时同步检查工作流和[验包脚本](../.github/scripts/release.py)。默认不运行线上付费测试。
+两者在 Ubuntu 24.04 上使用 Temurin 25、项目 Wrapper 和版本目录，优先使用预装 SDK，缺失时通过 `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager` 安装 `platforms;android-37.2` 与 AGP 当前默认的 `build-tools;36.0.0`。升级 SDK 或 AGP 时同步检查工作流和[验包脚本](../.github/scripts/release.py)。默认不运行线上付费测试。
 
 ## 首次准备
 

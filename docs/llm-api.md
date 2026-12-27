@@ -79,10 +79,6 @@
 
 四个协议客户端使用 MockWebServer 和真实 OkHttp 验证请求与 SSE，覆盖终止、取消、防重放、用量、签名和两批工具回传。用例与命令见[分级测试](testing.md#ai)，兼容性矩阵和轨迹验证见[协议审计](llm-audit.md)。
 
-### Koog 可行性验证
-
-生产使用自研客户端。Koog 仅用于 JVM 复现，评估版本、阻塞问题和测试结果见[历史验证记录](archive/koog-evaluation.md)。
-
 ### 线上冒烟
 
 `LlmLiveTest` 显式启用后发两次请求（普通响应和多轮流式），**可能计费**。逐字段优先读同名环境变量，缺失或空白回退仓库根的 `local.properties`。保留原有 `sdk.dir` 等配置，以下仅为占位示例：
