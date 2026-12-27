@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import io.github.chenlongapps.modelatlas.update.AppRelease
 import io.github.chenlongapps.modelatlas.update.AppUpdateState
+import io.github.chenlongapps.modelatlas.update.CheckError
 import io.github.chenlongapps.modelatlas.update.Stage
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -21,6 +22,20 @@ class AppUpdateDialogTest {
 
     @Test fun lightChinese() = exercise(Locale.SIMPLIFIED_CHINESE, false)
     @Test fun darkEnglish() = exercise(Locale.US, true)
+
+    @Test fun undatedReleaseAndNetworkError() {
+        val release = AppRelease(2, "1.1.0", 1000, "a".repeat(64), null, "")
+        val state = mutableStateOf(AppUpdateState("1.0.0", Stage.Available, release))
+        compose.setContent {
+            ModelAtlasTheme { AppUpdateDialog(state.value, {}, {}, {}, {}, {}, {}) }
+        }
+        compose.onNodeWithTag("update-primary").assertExists()
+        compose.onNodeWithText(" · ", substring = true).assertDoesNotExist()
+        compose.runOnIdle {
+            state.value = AppUpdateState("1.0.0", Stage.CheckFailed, checkError = CheckError.Network)
+        }
+        compose.onNode(hasText("网络连接失败，请重试") or hasText("Connection failed. Please try again.")).assertExists()
+    }
 
     @Test fun checkingAndCurrentKeepTheOpeningHeightAndDismissOnce() {
         val state = mutableStateOf(AppUpdateState())

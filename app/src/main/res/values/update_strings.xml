@@ -5,6 +5,10 @@
     <string name="update_current">已是最新版本</string>
     <string name="update_available">发现新版本</string>
     <string name="update_error">检查失败</string>
+    <string name="update_network_error">网络连接失败，请重试</string>
+    <string name="update_service_error">更新服务暂时不可用</string>
+    <string name="update_rate_limit">请求过于频繁，请稍后重试</string>
+    <string name="update_metadata_error">更新信息校验失败</string>
     <string name="update_downloading">正在下载…</string>
     <string name="update_failed">下载失败</string>
     <string name="update_verifying">正在校验安装包…</string>

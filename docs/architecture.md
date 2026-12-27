@@ -21,7 +21,9 @@ DTO、本地 Entity／JSON 和应用模型独立。Repository 不触发导航；
 
 ## 应用更新
 
-Release 的 `UpdateHost` 在首帧后延迟启动，不参与开屏和目录加载条件。Debug 同名入口透传内容，未声明安装权限和文件提供程序。Activity 的 ViewModel 引用进程单例 `AppUpdateManager`，由 StateFlow 发布检查、下载、校验与待安装状态。自动检查按尝试时间间隔 24 小时，失败静默保留缓存。手动操作复用在途任务。检查时间、发现的版本和稍后提醒时间按独立键写入现有偏好 DataStore。
+Release 的 `UpdateHost` 在首帧后延迟启动，不参与开屏和目录加载条件。Activity 的 ViewModel 引用进程单例 `AppUpdateManager`，由 StateFlow 发布检查、下载、校验与待安装状态。自动检查成功后间隔 24 小时，失败静默保留缓存，1 小时后再次启动可重试。手动检查不受间隔限制，复用在途任务。检查成功和失败时间、发现的版本和稍后提醒时间按独立键写入现有偏好 DataStore。
+
+Debug 的 `UpdateHost` 仅在首次打开或手动重新检查时调用 `PagesUpdateProvider`。检查时去掉包名的 `.debug` 后缀，以版本号 0 查询，保留设备 SDK 和 ABI 限制。结果只留在 Activity 的 ViewModel 中，不启动更新管理器、不下载 APK，也不声明安装权限和文件提供程序。
 
 `AppUpdateRepository` 通过 `UpdateProvider` 访问 [GitHub 发布清单](release.md#应用内更新)。下载只写私有缓存，校验摘要、包名、签名集合、版本、SDK、ABI 和必需特性后移入只读分享子目录。进程结束会中断下载，下次启动清理临时与过期文件，并重新校验保留的完整包。用户点击安装后检查来源授权，授权返回后重新查询。只给系统安装器临时授予对应 URI 读取权。
 

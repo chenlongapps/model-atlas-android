@@ -37,6 +37,7 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import io.github.chenlongapps.modelatlas.update.AppUpdateState
+import io.github.chenlongapps.modelatlas.update.CheckError
 import io.github.chenlongapps.modelatlas.update.Stage
 import java.text.NumberFormat
 import java.time.Instant
@@ -44,10 +45,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-internal class UpdateEntry(source: State<AppUpdateState>, val open: () -> Unit) {
-    // 进度只驱动弹窗重组。
-    val state = derivedStateOf(structuralEqualityPolicy()) { source.value.copy(bytes = 0) }
-    val badge = derivedStateOf(structuralEqualityPolicy()) { source.value.badge }
+internal data class UpdateRow(val title: Int, val summary: Int, val current: String, val badge: Boolean = false)
+
+internal class UpdateEntry(val state: State<UpdateRow>, val open: () -> Unit) {
+    val badge = derivedStateOf(structuralEqualityPolicy()) { state.value.badge }
 }
 internal val LocalUpdate = staticCompositionLocalOf<UpdateEntry?> { null }
 
@@ -142,14 +143,23 @@ internal fun AppUpdateDialog(
                     )
                     if (release != null) {
                         val date = remember(release.published, locale) {
-                            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                                .withLocale(locale).withZone(ZoneId.systemDefault()).format(Instant.parse(release.published))
+                            release.published?.let {
+                                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                                    .withLocale(locale).withZone(ZoneId.systemDefault()).format(Instant.parse(it))
+                            }
                         }
-                        Text("${Formatter.formatFileSize(context, release.size)} · $date",
+                        Text(listOfNotNull(Formatter.formatFileSize(context, release.size), date).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     AnimatedContent(stage, transitionSpec = { (fadeIn(tween(130)) togetherWith fadeOut(tween(90))).using(null) }, label = "Update status") {
-                        Text(stringResource(it.label), color = MaterialTheme.colorScheme.primary,
+                        val label = if (it != Stage.CheckFailed) it.label else when (state.checkError) {
+                            CheckError.Network -> R.string.update_network_error
+                            CheckError.Service -> R.string.update_service_error
+                            CheckError.RateLimit -> R.string.update_rate_limit
+                            CheckError.InvalidMetadata -> R.string.update_metadata_error
+                            null -> it.label
+                        }
+                        Text(stringResource(label), color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.titleMedium)
                     }
                     if (stage == Stage.Downloading && release != null) {

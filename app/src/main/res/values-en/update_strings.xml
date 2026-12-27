@@ -5,6 +5,10 @@
     <string name="update_current">Up to date</string>
     <string name="update_available">Update available</string>
     <string name="update_error">Could not check for updates</string>
+    <string name="update_network_error">Connection failed. Please try again.</string>
+    <string name="update_service_error">Update service temporarily unavailable</string>
+    <string name="update_rate_limit">Too many requests. Try again later.</string>
+    <string name="update_metadata_error">Could not verify update information</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_failed">Download failed</string>
     <string name="update_verifying">Verifying APK…</string>

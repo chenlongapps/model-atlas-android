@@ -1,8 +1,7 @@
 package io.github.chenlongapps.modelatlas.ui.settings
 
-import io.github.chenlongapps.modelatlas.ui.update.label
+import io.github.chenlongapps.modelatlas.ui.update.UpdateRow
 import io.github.chenlongapps.modelatlas.ui.update.updateBadge
-import io.github.chenlongapps.modelatlas.update.AppUpdateState
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +63,7 @@ internal fun SettingsScreen(
     canEdit: Boolean = true,
     hasReadError: Boolean = false,
     onRetry: () -> Unit = {},
-    update: AppUpdateState? = null,
+    update: UpdateRow? = null,
     onShowUpdate: () -> Unit = {},
     debugEntry: SettingsActionEntry? = null,
     onShowDebug: () -> Unit = {},
@@ -148,9 +147,9 @@ internal fun SettingsScreen(
             }
             if (update != null) item {
                 SettingsActionRow(
-                    R.string.update_title, R.drawable.ic_catalog_sync, onShowUpdate,
+                    update.title, R.drawable.ic_catalog_sync, onShowUpdate,
                     modifier = Modifier.testTag("settings-update"),
-                    summary = update.stage.label,
+                    summary = update.summary,
                     version = update.current,
                     badge = update.badge,
                 )

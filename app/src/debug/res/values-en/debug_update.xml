@@ -1,0 +1,10 @@
+<resources>
+    <string name="debug_update_title">App updates (debug)</string>
+    <string name="debug_update_check">Check service</string>
+    <string name="debug_update_retry">Check again</string>
+    <string name="debug_update_ok">Service available</string>
+    <string name="debug_update_verified">GitHub Pages update manifest verified.</string>
+    <string name="debug_update_latest">Latest stable release: %1$s</string>
+    <string name="debug_update_time">Last checked: %1$s</string>
+    <string name="debug_update_empty">No compatible stable release found for this device</string>
+</resources>

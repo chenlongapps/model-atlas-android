@@ -17,11 +17,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
+import retrofit2.HttpException
 
 internal enum class Stage {
     Idle, Checking, Current, CheckFailed, Available, Downloading, DownloadFailed,
     Verifying, Invalid, ReadyToInstall, PermissionDenied, InstallFailed,
 }
+
+internal enum class CheckError { Network, RateLimit, InvalidMetadata, Service }
 
 internal data class AppUpdateState(
     val current: String = "",
@@ -29,9 +32,11 @@ internal data class AppUpdateState(
     val release: AppRelease? = null,
     val bytes: Long = 0,
     val badge: Boolean = false,
+    val checkError: CheckError? = null,
 )
 
 private val lastCheck = longPreferencesKey("update_checked")
+private val failedAt = longPreferencesKey("update_failed_at")
 private val discovered = stringPreferencesKey("update_release")
 private val remindedCode = longPreferencesKey("update_later_code")
 private val remindedAt = longPreferencesKey("update_later_at")
@@ -80,7 +85,7 @@ internal class AppUpdateManager @Inject constructor(
                         Json.decodeFromString<AppRelease>(raw).also {
                             require(it.code > device.code && stableName.matches(it.name) && shaPattern.matches(it.sha256))
                             require(it.size in 1..MAX_APK_BYTES)
-                            Instant.parse(it.published)
+                            it.published?.let(Instant::parse)
                         }
                     }.getOrNull()
                 }
@@ -97,13 +102,16 @@ internal class AppUpdateManager @Inject constructor(
                     root.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
                     cleanExcept(restored.release)
                 }
-                if (!manual && recent(now, prefs?.get(lastCheck))) {
+                val coolingDown = prefs?.get(failedAt)?.let { now - it in 0 until DAY / 24 }
+                    ?: recent(now, prefs?.get(lastCheck))
+                if (!manual && coolingDown) {
                     restored
                 } else {
                     mutable.value = restored.copy(stage = Stage.Checking)
-                    save { it[lastCheck] = now }
                     val latest = withContext(io) { repository.source.latest() }
                     save {
+                        it[lastCheck] = now
+                        it.remove(failedAt)
                         if (latest == null) it.remove(discovered)
                         else it[discovered] = Json.encodeToString(latest)
                     }
@@ -112,7 +120,17 @@ internal class AppUpdateManager @Inject constructor(
                 }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
-                if (manual) restored.copy(stage = Stage.CheckFailed) else restored
+                save { it[failedAt] = clock.millis() }
+                val reason = when (failure) {
+                    is HttpException -> if (failure.code() == 429 ||
+                        failure.response()?.headers()?.get("X-RateLimit-Remaining") == "0"
+                    ) CheckError.RateLimit else CheckError.Service
+                    is java.io.IOException -> CheckError.Network
+                    is IllegalArgumentException, is NoSuchElementException,
+                    is java.time.format.DateTimeParseException -> CheckError.InvalidMetadata
+                    else -> null
+                }
+                if (manual) restored.copy(stage = Stage.CheckFailed, checkError = reason) else restored
             }
             val release = result.release
             if (release != null && !result.badge) scheduleReminder(release, reminderDelay)

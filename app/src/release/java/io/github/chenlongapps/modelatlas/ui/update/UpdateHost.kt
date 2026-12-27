@@ -9,6 +9,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.update.ApkInstaller
 import io.github.chenlongapps.modelatlas.update.AppUpdateManager
 import io.github.chenlongapps.modelatlas.update.AppUpdateState
@@ -31,7 +32,10 @@ internal fun UpdateHost(firstDraw: State<Boolean>, content: @Composable () -> Un
         updates.start()
     }
     val entry = remember(updates, state) {
-        UpdateEntry(state) {
+        val row = derivedStateOf(structuralEqualityPolicy()) {
+            with(state.value) { UpdateRow(R.string.update_title, stage.label, current, badge) }
+        }
+        UpdateEntry(row) {
             show = true
             if (state.value.release == null) updates.checkNow()
         }

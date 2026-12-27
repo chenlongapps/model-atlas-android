@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Upload an existing Release or rebuild and publish a tag
+        description: Upload to PGYER, sync the latest Pages manifest, or publish a tag
         type: choice
         required: true
         default: pgyer-only
-        options: [pgyer-only, publish]
+        options: [pgyer-only, pages-only, publish]
       tag:
         description: Existing release tag on main
         required: true
@@ -178,6 +178,56 @@ jobs:
           id=$(jq -r .id <<< "$draft")
           gh api --method PATCH "$repo/releases/$id" -F draft=false |
             jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .prerelease == false'
+
+  pages:
+    needs: publish
+    if: >-
+      !cancelled() && (needs.publish.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.mode == 'pages-only' && needs.publish.result == 'skipped'))
+    concurrency: android-update-pages
+    permissions:
+      contents: write
+      pages: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Verify latest release and publish update.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          python3 .github/scripts/update_pages.py "$GITHUB_REPOSITORY" update.json
+          jq -e --arg tag "$RELEASE_TAG" '("v" + .versionName) == $tag' update.json >/dev/null
+          previous=$(gh api "$repo/contents/update.json?ref=gh-pages")
+          sha=$(jq -r .sha <<< "$previous")
+          jq -r .content <<< "$previous" | base64 -d > previous.json
+          jq -e --slurpfile old previous.json '
+            .versionCode > $old[0].versionCode or
+            (.versionCode == $old[0].versionCode and .sha256 == $old[0].sha256)
+          ' update.json >/dev/null
+          if ! cmp -s previous.json update.json; then
+            jq -n --rawfile data update.json --arg sha "$sha" --arg tag "$RELEASE_TAG" \
+              '{branch:"gh-pages", message:("Publish Android update manifest for " + $tag),
+                sha:$sha, content:($data | @base64)}' |
+              gh api --method PUT "$repo/contents/update.json" --input - --silent
+          fi
+          # GITHUB_TOKEN commits do not trigger a branch-based Pages build.
+          gh api --method POST "$repo/pages/builds" --silent
+          for attempt in {1..30}; do
+            if curl -fsS --max-time 10 "https://chenlongapps.github.io/model-atlas-android/update.json?build=$GITHUB_RUN_ID-$attempt" |
+              cmp -s - update.json; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Pages manifest not live. Retry with pages-only."
+          exit 1
 
   pgyer:
     needs: publish

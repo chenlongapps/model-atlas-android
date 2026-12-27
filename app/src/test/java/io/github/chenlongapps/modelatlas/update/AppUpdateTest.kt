@@ -24,16 +24,13 @@ class AppUpdateTest {
     private val device = Device("app", 5, 33, listOf("arm64-v8a"), "2.0.0")
     private val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     private val release = AppRelease(6, "1.0.0", 3, hash, "2026-02-01T00:00:00Z", "Notes")
-    private val manifest = UpdateManifest("app", 6, release.name, 33, device.abis, "ModelAtlas-v1.0.0.apk", 3, hash)
-    private val apk = ReleaseAsset(manifest.apk, 3, "uploaded", "sha256:$hash", release.url)
-    private val json = ReleaseAsset("update.json", 200, "uploaded", null, release.url.substringBeforeLast('/') + "/update.json")
-    private val latest = GitHubRelease("v1.0.0", false, false, release.published, release.notes, listOf(apk, json))
+    private val manifest = UpdateManifest(
+        "app", 6, release.name, 33, device.abis, "ModelAtlas-v1.0.0.apk", 3, hash,
+        requireNotNull(release.published), release.notes,
+    )
 
-    private fun fetch(info: UpdateManifest = manifest, result: GitHubRelease = latest) = runBlocking {
-        GitHubProvider(object : GitHubReleaseApi {
-            override suspend fun latest() = result
-            override suspend fun manifest(url: String) = info.also { assertEquals(json.url, url) }
-        }, device).latest()
+    private fun fetch(info: UpdateManifest = manifest) = runBlocking {
+        PagesUpdateProvider(client(200, kotlinx.serialization.json.Json.encodeToString(info)), device).latest()
     }
 
     @Test fun comparesCodesEvenWhenVersionNamesSortDifferently() {
@@ -42,19 +39,19 @@ class AppUpdateTest {
         assertNull(fetch(manifest.copy(versionCode = 4)))
     }
 
-    @Test fun skipsDraftPrereleaseAndIncompatibleBuilds() {
-        assertNull(fetch(result = latest.copy(draft = true)))
-        assertNull(fetch(result = latest.copy(prerelease = true)))
+    @Test fun skipsIncompatibleBuilds() {
         assertNull(fetch(manifest.copy(minSdk = 34)))
         assertNull(fetch(manifest.copy(abis = listOf("x86"))))
     }
 
-    @Test fun rejectsWrongDigestHostAndMissingAssets() {
-        assertThrows(IllegalArgumentException::class.java) { fetch(manifest.copy(sha256 = "0".repeat(64))) }
-        assertThrows(IllegalArgumentException::class.java) {
-            fetch(result = latest.copy(assets = listOf(apk, json.copy(url = "http://example.org"))))
-        }
-        assertThrows(NoSuchElementException::class.java) { fetch(result = latest.copy(assets = emptyList())) }
+    @Test fun rejectsInvalidManifestFieldsAndOversize() {
+        for (bad in listOf(
+            manifest.copy(sha256 = "xyz"), manifest.copy(packageName = "other"),
+            manifest.copy(versionName = "1.0.0-beta"), manifest.copy(apk = "other.apk"),
+            manifest.copy(size = MAX_APK_BYTES + 1), manifest.copy(versionCode = 0),
+            manifest.copy(notes = "a".repeat(256 * 1024)),
+        )) assertThrows(IllegalArgumentException::class.java) { fetch(bad) }
+        assertThrows(java.time.format.DateTimeParseException::class.java) { fetch(manifest.copy(published = "")) }
     }
 
     private fun client(status: Int, body: String) = OkHttpClient.Builder().addInterceptor {
@@ -62,38 +59,33 @@ class AppUpdateTest {
             .code(status).body(body.toResponseBody()).build()
     }.build()
 
-    @Test fun parsesGitHubAndWorkflowPayloadsWithoutCredentials() {
+    @Test fun checksOnlyPagesAndBuildsFixedReleaseDownloadUrl() {
         val requests = mutableListOf<String>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             check(request.header("Authorization") == null)
             requests.add(request.url.toString())
-            val payload = if (request.url.host == "api.github.com") {
-                """{"tag_name":"v1.0.0","draft":false,"prerelease":false,"body":"Notes","extra":true,
-                    "published_at":"${release.published}","assets":[
-                    {"name":"update.json","size":201,"state":"uploaded","browser_download_url":"${json.url}"},
-                    {"name":"${apk.name}","size":3,"state":"uploaded","digest":"sha256:$hash",
-                     "browser_download_url":"${apk.url}"}]}"""
-            } else {
-                """{"packageName":"app","versionCode":6,"versionName":"1.0.0","minSdk":33,
-                    "abis":["arm64-v8a"],"size":3,"sha256":"$hash","apk":"${apk.name}"}"""
-            }
+            val payload = """{"packageName":"app","versionCode":6,"versionName":"1.0.0","minSdk":33,
+                "abis":["arm64-v8a"],"size":3,"sha256":"$hash","apk":"${manifest.apk}",
+                "published":"${release.published}","notes":"Notes","url":"https://example.org"}"""
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("ok")
                 .code(200).body(payload.toResponseBody()).build()
         }.build()
-        assertEquals(release, runBlocking { GitHubProvider(client, device).latest() })
-        assertEquals(listOf("https://api.github.com/repos/chenlongapps/model-atlas-android/releases/latest", json.url), requests)
+        val result = runBlocking { PagesUpdateProvider(client, device).latest() }
+        assertEquals(release, result)
+        assertEquals(listOf("https://chenlongapps.github.io/model-atlas-android/update.json"), requests)
+        assertEquals("https://github.com/chenlongapps/model-atlas-android/releases/download/v1.0.0/ModelAtlas-v1.0.0.apk", result?.url)
     }
 
-    @Test fun reportsRateLimitServerFailureAndMalformedJson() {
-        for (code in listOf(403, 429, 503)) {
+    @Test fun reportsUnavailablePagesAndMalformedJson() {
+        for (code in listOf(302, 403, 429, 503)) {
             val error = assertThrows(HttpException::class.java) {
-                runBlocking { GitHubProvider(client(code, ""), device).latest() }
+                runBlocking { PagesUpdateProvider(client(code, ""), device).latest() }
             }
             assertEquals(code, error.code())
         }
         assertThrows(kotlinx.serialization.SerializationException::class.java) {
-            runBlocking { GitHubProvider(client(200, "{"), device).latest() }
+            runBlocking { PagesUpdateProvider(client(200, "{"), device).latest() }
         }
     }
 
@@ -136,7 +128,7 @@ class AppUpdateTest {
     private var corrupt = false
     private val repository = AppUpdateRepository(
         { folder.root }, { device },
-        { UpdateProvider { checks++; if (offline) throw IOException() else release } },
+        { UpdateProvider { checks++; if (offline) throw IOException() else available } },
         { _, file, progress ->
             file.writeText(if (corrupt) "bad" else "abc")
             progress(2)
@@ -147,11 +139,14 @@ class AppUpdateTest {
         }, ::verifyDigest,
     )
 
+    private var available = release
+    private var clock = Clock.systemUTC()
+
     private fun scenario(block: TestScope.(manager: () -> AppUpdateManager) -> Unit) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         try {
-            block { AppUpdateManager(repository, store, Clock.systemUTC(), dispatcher) }
+            block { AppUpdateManager(repository, store, clock, dispatcher) }
         } finally {
             Dispatchers.resetMain()
         }
@@ -191,7 +186,27 @@ class AppUpdateTest {
         manager.checkNow()
         runCurrent()
         assertEquals(Stage.CheckFailed, manager.state.value.stage)
+        assertEquals(CheckError.Network, manager.state.value.checkError)
         assertNull(manager.installFile())
+    }
+
+    @Test fun failedCheckRetriesAfterOneHourAndRestoresUndatedRelease() = scenario { create ->
+        offline = true
+        create().start()
+        runCurrent()
+        offline = false
+        available = release.copy(published = null, notes = "")
+        create().start()
+        runCurrent()
+        assertEquals(1, checks)
+        clock = Clock.offset(clock, java.time.Duration.ofHours(1))
+        create().start()
+        runCurrent()
+        val restored = create()
+        restored.start()
+        runCurrent()
+        assertEquals(2, checks)
+        assertEquals(available, restored.state.value.release)
     }
 
     @Test fun cancelRetryValidationPermissionAndCacheRecovery() = scenario { create ->

@@ -22,7 +22,7 @@ internal class AppUpdateRepository(
     @Inject constructor(@ApplicationContext context: Context, client: OkHttpClient) : this(
         directory = { File(context.cacheDir, "updates") },
         installed = { installedDevice(context) },
-        provider = { GitHubProvider(updateClient(client), it) },
+        provider = { PagesUpdateProvider(client, it) },
         download = { release, file, progress ->
             ApkDownloader(updateClient(client)).download(release, file, progress)
         },
