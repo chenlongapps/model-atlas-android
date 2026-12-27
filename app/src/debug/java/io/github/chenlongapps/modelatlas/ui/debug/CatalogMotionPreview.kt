@@ -1,28 +1,36 @@
 package io.github.chenlongapps.modelatlas.ui.debug
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.*
 import io.github.chenlongapps.modelatlas.ui.ModelAtlasScaffold
-import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
-import io.github.chenlongapps.modelatlas.ui.startup.StartupTransition
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoriteActionState
 import io.github.chenlongapps.modelatlas.ui.favorites.FavoritesUiState
 import io.github.chenlongapps.modelatlas.ui.modeldetail.*
 import io.github.chenlongapps.modelatlas.ui.modellist.*
+import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
+import io.github.chenlongapps.modelatlas.ui.startup.StartupTransition
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 只在内存中模拟发布和写入时序，列表和详情沿用应用的共享转场。 */
 @Composable
-internal fun CatalogMotionPreview(close: () -> Unit) {
+internal fun CatalogMotionPreview() {
     fun sample(i: Int) = ModelSummary("lab/$i", "Atlas $i", contextLimitTokens = 32000,
         openWeights = i % 2 == 0, price = ModelPriceSummary("demo", "Demo", false, 1.0, 2.0))
     val seed = remember { List(40, ::sample) }
@@ -39,60 +47,71 @@ internal fun CatalogMotionPreview(close: () -> Unit) {
     fun insert(count: Int) {
         state = state.copy(models = List(count) { sample(next++) } + state.models)
     }
-    fun refresh(result: String) {
+    fun refresh(result: Int) {
         task?.cancel()
         task = scope.launch {
-            if (result == "冷启动") {
+            if (result == R.string.debug_cold) {
                 if (enabled) startup = StartupTransition()
                 state = ModelListUiState(showSkeleton = true)
                 delay(450)
                 state = ModelListUiState(seed, isLoading = false)
             }
             state = state.copy(refreshMode = RefreshMode.AUTOMATIC, message = null, refreshError = null)
-            delay(if (result == "冷启动") 80 else 1800)
+            delay(if (result == R.string.debug_cold) 80 else 1800)
             state = state.copy(refreshMode = RefreshMode.IDLE)
             when (result) {
-                "失败" -> state = state.copy(refreshError = ModelListError.NETWORK)
-                "无变化" -> state = state.copy(message = ModelListMessage.UP_TO_DATE)
+                R.string.debug_failure -> state = state.copy(refreshError = ModelListError.NETWORK)
+                R.string.debug_same -> state = state.copy(message = ModelListMessage.UP_TO_DATE)
                 else -> insert(1)
             }
         }
     }
-    Column(Modifier.statusBarsPadding()) {
-        LazyRow {
-            item { TextButton(onClick = close) { Text("返回") } }
-            item { TextButton(onClick = { insert(1) }) { Text("新增") } }
-            item { TextButton(onClick = { insert(3) }) { Text("批量新增") } }
-            item { TextButton(onClick = { state = state.copy(models = state.models.drop(1)) }) { Text("下架") } }
-            item { TextButton(onClick = {
-                val first = state.models.firstOrNull() ?: return@TextButton
-                state = state.copy(models = listOf(first.copy(
-                    price = first.price?.copy(input = (first.price.input ?: 0.0) + .5),
-                    contextLimitTokens = first.contextLimitTokens?.plus(16000),
-                )) + state.models.drop(1))
-            }) { Text("更新") } }
-            item { TextButton(onClick = {
-                state = state.copy(models = state.models.take(2).reversed() + state.models.drop(2))
-            }) { Text("交换") } }
-            item { TextButton(onClick = {
-                save(if (saved == null) state.models.getOrNull(1) else null)
-            }) { Text(if (saved == null) "收藏" else "取消收藏") } }
-            item { TextButton(onClick = {
-                scope.launch {
-                    repeat(8) {
-                        save(if (saved == null) state.models.getOrNull(1) else null)
-                        delay(85)
-                    }
-                }
-            }) { Text("快速切换") } }
-            for (result in listOf("刷新", "冷启动", "无变化", "失败")) {
-                item { TextButton(onClick = { refresh(result) }) { Text(result) } }
+    Column {
+        Row(Modifier.padding(horizontal = Spacing.PageGutter)) {
+            TextButton(onClick = { insert(1) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.debug_insert)) }
+            TextButton(onClick = { state = state.copy(models = state.models.drop(1)) }, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.debug_remove))
             }
-            item { TextButton(onClick = {
-                state = state.copy(query = if (state.query.isActive) ModelListQuery()
-                    else ModelListQuery(weights = WeightFilter.OPEN))
-            }) { Text("筛选") } }
-            item { TextButton(onClick = { enabled = !enabled }) { Text(if (enabled) "关闭目录动画" else "开启目录动画") } }
+            Box(Modifier.weight(1f)) {
+                var menu by remember { mutableStateOf(false) }
+                TextButton(onClick = { menu = true }) { Text(stringResource(R.string.debug_more)) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    @Composable fun option(label: Int, action: () -> Unit) {
+                        DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { menu = false; action() })
+                    }
+                    option(R.string.debug_batch) { insert(3) }
+                    option(R.string.debug_change) {
+                        val first = state.models.firstOrNull() ?: return@option
+                        state = state.copy(models = listOf(first.copy(
+                            price = first.price?.copy(input = (first.price.input ?: 0.0) + .5),
+                            contextLimitTokens = first.contextLimitTokens?.plus(16000),
+                        )) + state.models.drop(1))
+                    }
+                    option(R.string.debug_swap) { state = state.copy(models = state.models.take(2).reversed() + state.models.drop(2)) }
+                    option(if (state.query.isActive) R.string.debug_clear_filter else R.string.debug_filter) {
+                        state = state.copy(query = if (state.query.isActive) ModelListQuery() else ModelListQuery(weights = WeightFilter.OPEN))
+                    }
+                    HorizontalDivider()
+                    option(if (saved == null) R.string.debug_star else R.string.debug_unstar) {
+                        save(if (saved == null) state.models.getOrNull(1) else null)
+                    }
+                    option(R.string.debug_rapid) {
+                        scope.launch {
+                            repeat(8) {
+                                save(if (saved == null) state.models.getOrNull(1) else null)
+                                delay(85)
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text(stringResource(R.string.debug_simulate), Modifier.padding(Spacing.CardPadding), style = MaterialTheme.typography.labelLarge)
+                    for (result in listOf(R.string.debug_new, R.string.debug_cold, R.string.debug_same, R.string.debug_failure)) {
+                        option(result) { refresh(result) }
+                    }
+                    HorizontalDivider()
+                    option(if (enabled) R.string.debug_disable else R.string.debug_enable) { enabled = !enabled }
+                }
+            }
         }
         ModelAtlasScaffold(detailContent = { id, back ->
             val model = state.models.find { it.id == id }
@@ -110,7 +129,7 @@ internal fun CatalogMotionPreview(close: () -> Unit) {
             CompositionLocalProvider(LocalStartup provides entrance) {
                 entrance?.Play(list)
                 ModelListScreen(state, windowInsets = WindowInsets(0), listState = list, bottomOverlayPadding = padding,
-                    onQueryChange = { state = state.copy(query = it) }, onRefresh = { refresh("刷新") },
+                    onQueryChange = { state = state.copy(query = it) }, onRefresh = { refresh(R.string.debug_new) },
                     onDismissNotice = { state = state.copy(message = null, refreshError = null) },
                     favoritesState = FavoritesUiState(false, listOfNotNull(saved)), onModelClick = open,
                     motionEnabled = enabled)

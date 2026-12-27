@@ -72,17 +72,29 @@ class DebugComponentsScreenTest {
 
     @After fun clearViewModels() { viewModels.clear() }
 
-    @Test fun catalogMotionPreviewUsesLocalRowsAndReturnsToSamples() {
+    @Test fun catalogMotionPreviewUsesLocalRowsAndReturnsToLab() {
         compose.setContent {
-            ModelAtlasTheme(dynamicColor = false) { DebugComponentsScreen(loaded, onBack = {}, onRetry = {}) }
+            ModelAtlasTheme(dynamicColor = false) { DebugScreen(DebugUiState(), info, {}, {}, {}) }
         }
-        compose.onNodeWithText("Catalog Motion Preview").performClick()
+        compose.onNodeWithTag("debug-motion-entry").performClick()
+        compose.onNodeWithText("目录动效").performClick()
         compose.onNodeWithText("新增").performClick()
         compose.onNodeWithTag("model:lab/40").assertIsDisplayed()
         compose.onNodeWithText("下架").performClick()
         compose.onNodeWithTag("model:lab/40").assertDoesNotExist()
         pressBack()
-        compose.onNodeWithText("Catalog Motion Preview").assertIsDisplayed()
+        compose.onNodeWithText("目录动效").assertIsDisplayed()
+        // 透镜时钟会持续请求下一帧，手动推进到实验室完成布局。
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("透镜动效").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithTag("lens-lab").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("动画实验室").assertIsDisplayed()
+        pressBack()
+        compose.onNodeWithTag("debug-motion-entry").assertIsDisplayed()
     }
 
     @Test fun allNativeComponentTypesRenderFromLoadedSamples() {

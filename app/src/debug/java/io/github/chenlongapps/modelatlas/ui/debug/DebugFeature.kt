@@ -20,6 +20,7 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.model.ModelInfoBadge
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListViewModel
 import io.github.chenlongapps.modelatlas.ui.settings.SettingsActionEntry
+import io.github.chenlongapps.modelatlas.ui.update.DebugUpdateViewModel
 
 internal object DebugFeature {
     val settingsEntry: SettingsActionEntry? = SettingsActionEntry(
@@ -43,6 +44,8 @@ internal object DebugFeature {
         onOpenComponents: () -> Unit,
     ) {
         val viewModel: DebugViewModel = hiltViewModel()
+        val updateModel: DebugUpdateViewModel = hiltViewModel()
+        val update by updateModel.state.collectAsStateWithLifecycle()
         val catalogViewModel: ModelListViewModel = hiltViewModel()
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val context = LocalContext.current
@@ -68,6 +71,10 @@ internal object DebugFeature {
             onOpenDatabase = onOpenDatabase,
             onOpenComponents = onOpenComponents,
             onMeasureLatency = viewModel::measureLatency,
+            update = update,
+            onCheckUpdate = updateModel::check,
+            onDownloadUpdate = updateModel::download,
+            onCancelDownload = updateModel::cancelDownload,
         )
     }
 

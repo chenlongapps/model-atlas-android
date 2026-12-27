@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -196,7 +197,7 @@ class DebugFeatureTest {
         assertEquals(before, compose.onNodeWithText("测试模型 12").fetchSemanticsNode().boundsInRoot.top, 1f)
     }
 
-    @Test fun lastDiagnosticActionIsReachableWithBottomBarHidden() {
+    @Test fun copyStaysInHeaderWhenScrolledToLastAction() {
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelAtlasScaffold(debugContent = { _, back, open, _ ->
@@ -205,9 +206,9 @@ class DebugFeatureTest {
             }
         }
         openDebug()
-        val content = compose.onNodeWithTag("debug-content").performScrollToNode(hasText("复制诊断信息"))
-        val action = compose.onNodeWithText("复制诊断信息").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(action.bottom <= content.fetchSemanticsNode().boundsInRoot.bottom)
+        val content = compose.onNodeWithTag("debug-content").performScrollToNode(hasTestTag("debug-latency-test"))
+        val action = compose.onNodeWithContentDescription("复制诊断信息").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(action.bottom <= content.fetchSemanticsNode().boundsInRoot.top)
         compose.onNodeWithTag("glass-navigation").assertIsNotDisplayed()
     }
 
@@ -254,9 +255,8 @@ class DebugFeatureTest {
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) { DebugScreen(state, info, {}, {}, onBack = {}) }
         }
-        compose.onNodeWithTag("debug-content").performScrollToNode(hasText("复制诊断信息"))
-        compose.onNodeWithText("复制诊断信息").performClick()
-        compose.onNodeWithText("诊断信息已复制").assertIsDisplayed()
+        compose.onNodeWithContentDescription("复制诊断信息").performClick()
+        compose.onNodeWithContentDescription("诊断信息已复制").assertIsDisplayed()
         compose.runOnIdle {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -288,6 +288,9 @@ class DebugFeatureTest {
         compose.onNodeWithText("Atlas 数据").assertIsDisplayed()
         compose.onNodeWithTag("debug-content").performScrollToNode(hasText("已响应 · HTTP 200 · 总计 812 ms"))
         compose.onNodeWithText("已响应 · HTTP 200 · 总计 812 ms").assertIsDisplayed()
+        compose.onNodeWithText("12 ms").assertDoesNotExist()
+        compose.onNodeWithText("Atlas 数据").performClick()
+        compose.onNodeWithText("Models.dev").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithTag("debug-content").performScrollToNode(hasText("12 ms"))
         compose.onNodeWithText("12 ms").assertIsDisplayed()
         // Atlas 缺 TLS、Models.dev 缺 TCP/TLS/等待响应，共 4 个阶段显示“—”。
@@ -335,7 +338,9 @@ class DebugFeatureTest {
         openDebug()
         compose.onNodeWithTag("glass-navigation").assertIsNotDisplayed()
         compose.onNodeWithContentDescription("返回").assertIsDisplayed()
-        for (text in listOf(info.applicationId, "手动刷新目录", "复制诊断信息")) {
+        compose.onNodeWithContentDescription("复制诊断信息").assertIsDisplayed()
+        compose.onNodeWithTag("debug-environment").performClick()
+        for (text in listOf(info.applicationId, "手动刷新目录")) {
             compose.onNodeWithTag("debug-content").performScrollToNode(hasText(text))
             val layouts = mutableListOf<TextLayoutResult>()
             compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }

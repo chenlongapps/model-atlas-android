@@ -29,6 +29,16 @@ private fun DebugToolsPreview() = AtlasPreviewTheme {
 
 @AtlasScreenPreview
 @Composable
+private fun DebugFailurePreview() = AtlasPreviewTheme {
+    DebugScreen(
+        DebugUiState(statisticsError = true, refreshResult = DebugRefreshResult.RATE_LIMITED),
+        DebugDeviceInfo("1.0-debug", 1, "io.github.chenlongapps.modelatlas.debug", true, "Google", "Pixel", "17", 37),
+        onReadStatistics = {}, onRefresh = {}, onBack = {},
+    )
+}
+
+@AtlasScreenPreview
+@Composable
 private fun DebugComponentsPreview() = AtlasPreviewTheme {
     DebugComponentsScreen(DebugPreviewData.components, onBack = {}, onRetry = {})
 }
