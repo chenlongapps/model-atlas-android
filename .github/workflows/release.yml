@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Upload to PGYER, sync the latest Pages manifest, or publish a tag
+        description: Upload to PGYER, sync the latest Pages manifest and APK, or publish a tag
         type: choice
         required: true
         default: pgyer-only
@@ -196,7 +196,11 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: Verify latest release and publish update.json
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: gh-pages
+          path: site
+      - name: Verify and publish the latest manifest and signed APK together
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -204,29 +208,40 @@ jobs:
           repo="repos/$GITHUB_REPOSITORY"
           python3 .github/scripts/update_pages.py "$GITHUB_REPOSITORY" update.json
           jq -e --arg tag "$RELEASE_TAG" '("v" + .versionName) == $tag' update.json >/dev/null
-          previous=$(gh api "$repo/contents/update.json?ref=gh-pages")
-          sha=$(jq -r .sha <<< "$previous")
-          jq -r .content <<< "$previous" | base64 -d > previous.json
-          jq -e --slurpfile old previous.json '
+          jq -e --slurpfile old site/update.json '
             .versionCode > $old[0].versionCode or
             (.versionCode == $old[0].versionCode and .sha256 == $old[0].sha256)
           ' update.json >/dev/null
-          if ! cmp -s previous.json update.json; then
-            jq -n --rawfile data update.json --arg sha "$sha" --arg tag "$RELEASE_TAG" \
-              '{branch:"gh-pages", message:("Publish Android update manifest for " + $tag),
-                sha:$sha, content:($data | @base64)}' |
-              gh api --method PUT "$repo/contents/update.json" --input - --silent
+          apk="ModelAtlas-$RELEASE_TAG.apk"
+          jq -e '.size < 104857600' update.json >/dev/null || {
+            echo "::error::APK exceeds the Pages mirror limit"
+            exit 1
+          }
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" -p "$apk" -O "$apk"
+          [[ "$(stat -c %s "$apk")" == "$(jq -r .size update.json)" ]]
+          hash=$(jq -r .sha256 update.json)
+          echo "$hash  $apk" | sha256sum --check -
+          git -C site rm -q --ignore-unmatch -- 'ModelAtlas-v*.apk'
+          cp update.json "$apk" site/
+          git -C site add -f -- update.json "$apk"
+          if ! git -C site diff --cached --quiet; then
+            git -C site -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Publish Android update $RELEASE_TAG"
+            git -C site push origin HEAD:gh-pages
           fi
           # GITHUB_TOKEN commits do not trigger a branch-based Pages build.
           gh api --method POST "$repo/pages/builds" --silent
-          for attempt in {1..30}; do
-            if curl -fsS --max-time 10 "https://chenlongapps.github.io/model-atlas-android/update.json?build=$GITHUB_RUN_ID-$attempt" |
-              cmp -s - update.json; then
+          base=https://chenlongapps.github.io/model-atlas-android
+          for attempt in {1..20}; do
+            query="build=$GITHUB_RUN_ID-$attempt"
+            if curl -fsS --max-time 10 "$base/update.json?$query" | cmp -s - update.json &&
+              curl -fsS --max-time 60 "$base/$apk?$query" | cmp -s - "$apk"; then
               exit 0
             fi
             sleep 10
           done
-          echo "::error::Pages manifest not live. Retry with pages-only."
+          echo "::error::Pages manifest or APK not live. Retry with pages-only."
           exit 1
 
   pgyer:
