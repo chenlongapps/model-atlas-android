@@ -58,7 +58,7 @@ class ModelAtlasAppTest {
         compose.onNodeWithTag("nav-models").assertIsSelected()
         compose.onNodeWithText("测试模型 0").assertIsDisplayed()
         compose.onNodeWithTag("nav-settings").performClick().assertIsSelected()
-        compose.onNodeWithText("数据来源与许可").assertIsDisplayed()
+        compose.onNodeWithText("关于").assertIsDisplayed()
         compose.onNodeWithTag("model-list").assertIsNotDisplayed()
         compose.onNodeWithTag("nav-models").performClick().assertIsSelected()
         compose.onNodeWithText("测试模型 0").assertIsDisplayed()
@@ -310,7 +310,7 @@ class ModelAtlasAppTest {
         compose.onNodeWithTag("nav-settings").performClick()
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("nav-settings").assertIsSelected()
-        compose.onNodeWithText("数据来源与许可").assertIsDisplayed()
+        compose.onNodeWithText("关于").assertIsDisplayed()
         compose.onNodeWithTag("nav-models").performClick()
         compose.onNodeWithText("$0.1").assertIsDisplayed()
     }
@@ -324,10 +324,17 @@ class ModelAtlasAppTest {
         assertTrue("Last model must remain readable above navigation's shown position", lastModel.bottom <= navigationTop)
     }
 
+    private fun openSourceFromSettings() {
+        compose.onNodeWithTag("settings-content").performScrollToNode(hasText("关于"))
+        compose.onNodeWithText("关于").performClick()
+        compose.onNodeWithTag("about-content").performScrollToNode(hasText("数据来源与许可"))
+        compose.onNodeWithText("数据来源与许可").performClick()
+    }
+
     @Test fun settingsOpensStandaloneSourcePageWithPricesAndBundledLicense() {
         show()
         compose.onNodeWithTag("nav-settings").performClick()
-        compose.onNodeWithText("数据来源与许可").performClick()
+        openSourceFromSettings()
         compose.onNodeWithTag("data-source-screen").assertIsDisplayed()
         compose.onNodeWithTag("main-pager").assertIsNotDisplayed()
         compose.onNodeWithTag("glass-navigation").assertIsNotDisplayed()
@@ -352,6 +359,8 @@ class ModelAtlasAppTest {
         assertFalse(assets.list("").orEmpty().contains("benchmark-attributions.json"))
         assertTrue(assets.list("third_party/deepseek-r1").orEmpty().isEmpty())
         compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("数据来源与许可").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("nav-settings").assertIsSelected()
         compose.onNodeWithTag("settings-screen").assertIsDisplayed()
         compose.onNodeWithTag("data-source-screen").assertDoesNotExist()
@@ -362,8 +371,10 @@ class ModelAtlasAppTest {
         scrollCatalogToModel12()
         val before = compose.onNodeWithText("测试模型 12").fetchSemanticsNode().boundsInRoot.top
         compose.onNodeWithTag("nav-settings").performClick()
-        compose.onNodeWithText("数据来源与许可").performClick()
+        openSourceFromSettings()
         compose.onNodeWithTag("data-source-screen").assertIsDisplayed()
+        pressBack()
+        compose.onNodeWithTag("about-content").assertIsDisplayed()
         pressBack()
         compose.onNodeWithTag("nav-settings").assertIsSelected()
         compose.onNodeWithTag("nav-models").performClick()
@@ -385,7 +396,7 @@ class ModelAtlasAppTest {
             }
         }
         compose.onNodeWithTag("nav-settings").performClick()
-        compose.onNodeWithText("数据来源与许可").performClick()
+        openSourceFromSettings()
         compose.onNodeWithTag("data-source-content").performScrollToNode(hasText("Models.dev MIT 许可"))
         val before = compose.onNodeWithText("Models.dev MIT 许可").fetchSemanticsNode().boundsInRoot.top
         restoration.emulateSavedInstanceStateRestore()
@@ -393,13 +404,15 @@ class ModelAtlasAppTest {
         val after = compose.onNodeWithText("Models.dev MIT 许可").fetchSemanticsNode().boundsInRoot.top
         assertEquals(before, after, 1f)
         compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithTag("about-content").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("nav-settings").assertIsSelected()
     }
 
     @Test fun sourcePageSupportsDarkThemeLargeFontAndRtl() {
         show(darkTheme = true, fontScale = 2f, direction = LayoutDirection.Rtl)
         compose.onNodeWithTag("nav-settings").performClick()
-        compose.onNodeWithText("数据来源与许可").performClick()
+        openSourceFromSettings()
         compose.onNodeWithContentDescription("返回").assertIsDisplayed()
         for (text in listOf("数据来源与许可", priceNotice)) {
             if (text == priceNotice) {
@@ -416,6 +429,8 @@ class ModelAtlasAppTest {
             }
             assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1))
         }
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithTag("about-content").assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("nav-settings").assertIsSelected()
     }
@@ -474,7 +489,7 @@ class ModelAtlasAppTest {
         }
         compose.onNodeWithTag("nav-settings").performClick().assertIsSelected()
         assertIndicatorMatches("nav-settings")
-        compose.onNodeWithText("数据来源与许可").assertIsDisplayed()
+        compose.onNodeWithText("关于").assertIsDisplayed()
     }
 
     @Test fun darkThemeKeepsBothTabsUsable() {
@@ -482,7 +497,7 @@ class ModelAtlasAppTest {
         compose.onNodeWithTag("nav-models").assertIsSelected()
         compose.onNodeWithTag("nav-settings").performClick().assertIsSelected()
         assertIndicatorMatches("nav-settings")
-        compose.onNodeWithText("数据来源与许可").assertIsDisplayed()
+        compose.onNodeWithText("关于").assertIsDisplayed()
     }
 
     private fun scrollCatalogToModel12() {

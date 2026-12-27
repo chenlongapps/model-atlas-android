@@ -128,4 +128,4 @@ cd model-atlas-android
 
 [chenlongapps](https://github.com/chenlongapps) 尚未确定项目许可证。
 
-感谢 ModelAtlas Data、Models.dev、评测维护者和 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)。ModelAtlas 是独立第三方应用，与 Models.dev 及各模型提供商无官方隶属关系。第三方许可和署名见应用内「设置 → 数据来源与许可」及[品牌 Logo 声明](docs/logos.md#权利与署名)。
+感谢 ModelAtlas Data、Models.dev、评测维护者和 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)。ModelAtlas 是独立第三方应用，与 Models.dev 及各模型提供商无官方隶属关系。第三方许可和署名见应用内「设置 → 关于 → 数据来源与许可」及[品牌 Logo 声明](docs/logos.md#权利与署名)。

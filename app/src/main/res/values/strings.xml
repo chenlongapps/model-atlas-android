@@ -119,6 +119,15 @@
     <string name="model_list_database_error_retry">@string/retry</string>
     <string name="no_data">暂无数据</string>
     <string name="retry">重试</string>
+    <string name="about_title">关于</string>
+    <string name="about_description">对比 AI 模型的规格、价格与评测</string>
+    <string name="about_developer">开发者</string>
+    <string name="about_project">项目与反馈</string>
+    <string name="about_feedback">问题反馈</string>
+    <string name="about_feedback_summary">报告问题或提出功能建议</string>
+    <string name="about_releases">更新日志</string>
+    <string name="about_releases_summary">查看历史版本与更新内容</string>
+    <string name="about_licenses">声明与许可</string>
     <string name="data_source_action">数据来源与许可</string>
     <string name="data_display_guide">展示说明</string>
     <string name="data_source_notice_title">数据来源说明</string>

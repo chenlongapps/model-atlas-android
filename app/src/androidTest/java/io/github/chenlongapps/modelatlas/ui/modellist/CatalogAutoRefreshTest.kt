@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -90,22 +91,22 @@ class CatalogAutoRefreshTest {
         val query = ModelListQuery(search = "Cached", labs = setOf("lab"))
         compose.runOnIdle { viewModel.setQuery(query) }
         compose.onNodeWithTag("nav-settings").performClick()
-        compose.onNodeWithText("数据来源与许可").assertIsDisplayed()
+        compose.onNodeWithText("关于").assertIsDisplayed()
         val originalViewModel = viewModel
         val scenario = compose.activityRule.scenario
         scenario.recreate()
         attachCatalog()
         assertSame(originalViewModel, viewModel)
-        compose.onNodeWithText("数据来源与许可").assertIsDisplayed()
+        compose.onNodeWithText("关于").assertIsDisplayed()
         scenario.moveToState(Lifecycle.State.CREATED)
         scenario.moveToState(Lifecycle.State.RESUMED)
-        compose.onNodeWithText("数据来源与许可").assertIsDisplayed()
+        compose.onNodeWithText("关于").assertIsDisplayed()
         finishRefresh {
             remote = models.value.map { model ->
                 if (model.id == "lab/0") model.copy(price = model.price?.copy(input = 3.0)) else model
             }
         }
-        compose.onNodeWithText("数据来源与许可").assertIsDisplayed()
+        compose.onNodeWithText("关于").assertIsDisplayed()
         compose.onNodeWithTag("nav-models").performClick()
         compose.onNodeWithText("$3").assertIsDisplayed()
         compose.onNodeWithText("Cached 0").assertIsDisplayed()
@@ -167,6 +168,8 @@ class CatalogAutoRefreshTest {
 
     private fun openDataSource() {
         compose.onNodeWithTag("nav-settings").performClick()
+        compose.onNodeWithText("关于").performClick()
+        compose.onNodeWithTag("about-content").performScrollToNode(hasText("数据来源与许可"))
         compose.onNodeWithText("数据来源与许可").performClick()
     }
 

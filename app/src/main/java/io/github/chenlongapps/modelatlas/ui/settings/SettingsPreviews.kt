@@ -8,7 +8,7 @@ import io.github.chenlongapps.modelatlas.ui.preview.AtlasScreenPreview
 @AtlasScreenPreview
 @Composable
 private fun SettingsPreview() = AtlasPreviewTheme {
-    SettingsScreen(bottomOverlayPadding = 96.dp, onShowDataSource = {}, navigationAutoHideEnabled = true)
+    SettingsScreen(bottomOverlayPadding = 96.dp, onShowAbout = {}, navigationAutoHideEnabled = true)
 }
 
 @AtlasScreenPreview
@@ -21,6 +21,12 @@ private fun AppearanceSettingsPreview() = AtlasPreviewTheme {
 @Composable
 private fun LanguageSettingsPreview() = AtlasPreviewTheme {
     LanguageScreen(AppLanguage.SimplifiedChinese, onSelect = {}, onBack = {})
+}
+
+@AtlasScreenPreview
+@Composable
+private fun AboutPreview() = AtlasPreviewTheme {
+    AboutScreen("0.1.3 (4)", onBack = {}, onShowDataSource = {}, onOpen = {})
 }
 
 @AtlasScreenPreview

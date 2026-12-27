@@ -119,6 +119,15 @@
     <string name="model_list_storage_error">Unable to read or save the local catalog. Try again.</string>
     <string name="no_data">No data</string>
     <string name="retry">Retry</string>
+    <string name="about_title">About</string>
+    <string name="about_description">Find AI models and compare specs, prices, and benchmark scores.</string>
+    <string name="about_developer">Developer</string>
+    <string name="about_project">Project and feedback</string>
+    <string name="about_feedback">Feedback</string>
+    <string name="about_feedback_summary">Report a bug or suggest a feature</string>
+    <string name="about_releases">Release notes</string>
+    <string name="about_releases_summary">Browse past releases and changes</string>
+    <string name="about_licenses">Notices and licenses</string>
     <string name="data_source_action">Data sources and licenses</string>
     <string name="data_display_guide">About the catalog</string>
     <string name="data_source_notice_title">Data sources</string>

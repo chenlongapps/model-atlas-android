@@ -61,7 +61,7 @@ Debug 的 `UpdateHost` 不向设置列表提供更新入口。调试工具首次
 
 ## 顶层分页与子页面
 
-`AssistantNavigation` 用 Navigation 3 管 Main 与独立的助手路由。Main Pager 管[顶层分页](page-design.md#悬浮底部导航)；详情、全榜、外观、语言、来源许可和调试工具属于 Main 子页。数据库管理与原生组件示例从调试工具打开，返回时恢复调试页位置。局部改动不附带迁移路由。
+`AssistantNavigation` 用 Navigation 3 管 Main 与独立的助手路由。Main Pager 管[顶层分页](page-design.md#悬浮底部导航)；详情、全榜、外观、语言、关于及其来源许可页和调试工具属于 Main 子页。数据库管理与原生组件示例从调试工具打开，返回时恢复调试页位置。局部改动不附带迁移路由。
 
 共享底栏在 `NavDisplay` 外，助手使用同一容器作输入栏。主路由自动隐藏只观察当前停稳页消耗的纵向用户滚动，不消费位移，不响应惯性、程序滚动或弹层。显隐效果见[悬浮底部导航](page-design.md#悬浮底部导航)，默认值与保存见[底栏偏好](appearance-settings.md#底栏偏好)。
 

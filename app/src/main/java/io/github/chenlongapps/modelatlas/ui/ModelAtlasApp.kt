@@ -82,6 +82,7 @@ import io.github.chenlongapps.modelatlas.ui.navigation.NavigationScrollConnectio
 import io.github.chenlongapps.modelatlas.ui.navigation.MorphingBottomBar
 import io.github.chenlongapps.modelatlas.ui.navigation.NavigationScrollState
 import io.github.chenlongapps.modelatlas.ui.navigation.rememberTouchExplorationEnabled
+import io.github.chenlongapps.modelatlas.ui.settings.AboutRoute
 import io.github.chenlongapps.modelatlas.ui.settings.DataSourceRoute
 import io.github.chenlongapps.modelatlas.ui.settings.DataSourceScreen
 import io.github.chenlongapps.modelatlas.ui.settings.SettingsScreen
@@ -432,7 +433,9 @@ private fun MainAtlasScaffold(
             navigationScroll.show()
         }
     }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
     var showDataSource by rememberSaveable { mutableStateOf(false) }
+    val closeAboutPage = { if (showDataSource) showDataSource = false else showAbout = false }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguage by rememberSaveable { mutableStateOf(false) }
     val language = rememberAppLanguagePreference()
@@ -467,7 +470,7 @@ private fun MainAtlasScaffold(
         transitionSpec = { tween(ModelTransitionDurationMillis) }, label = "model-container-expansion",
     ) { if (it == EnterExitState.Visible) 1f else 0f }
     val expansion = remember { { expansionProgress } }
-    val subpageVisible = showDataSource || showAppearance || showLanguage || showDebug || retainedBenchmarkId != null || retainedModelId != null
+    val subpageVisible = showAbout || showAppearance || showLanguage || showDebug || retainedBenchmarkId != null || retainedModelId != null
     // 共享底栏不再位于主页面树内，需要显式上报主界面的隐藏条件（子页与向下滚动）。
     val barHiddenByMain = subpageVisible || (autoHideEnabled && navigationScroll.isHidden)
     SideEffect { onNavigationHiddenChange(barHiddenByMain) }
@@ -497,7 +500,7 @@ private fun MainAtlasScaffold(
                 else if (showAppearance) showAppearance = false
                 else if (showLanguage) showLanguage = false
                 else if (showDebug) showDebug = false
-                else showDataSource = false
+                else closeAboutPage()
             },
         )
     }
@@ -511,7 +514,7 @@ private fun MainAtlasScaffold(
             benchmarkMainVisibility.transition.currentState != benchmarkMainVisibility.transition.targetState ||
             leaderboardVisibility.transition.currentState != leaderboardVisibility.transition.targetState ||
             benchmarkMainVisibility.transition.isRunning || leaderboardVisibility.transition.isRunning || isTransitionActive
-        val placeMain = !showDataSource && !showAppearance && !showLanguage && !showDebug &&
+        val placeMain = !showAbout && !showAppearance && !showLanguage && !showDebug &&
             (selectedBenchmarkId == null || benchmarkTransitioning) && (selectedModelId == null || transitioning)
         LaunchedEffect(selectedBenchmarkId, benchmarkTransitioning, leaderboardVisibility.transition.currentState) {
             if (selectedBenchmarkId == null && !benchmarkTransitioning &&
@@ -593,7 +596,7 @@ private fun MainAtlasScaffold(
                                 update = LocalUpdate.current?.state?.value,
                                 onShowUpdate = LocalUpdate.current?.open ?: {},
                                 bottomOverlayPadding = bottomOverlayPadding,
-                                onShowDataSource = { showDataSource = true },
+                                onShowAbout = { showAbout = true },
                                 onShowAppearance = { showAppearance = true },
                                 language = language.selected,
                                 onShowLanguage = { showLanguage = true },
@@ -610,8 +613,10 @@ private fun MainAtlasScaffold(
                 }
             }
         }
-        if (showDataSource) {
-            dataSourceContent { showDataSource = false }
+        if (showAbout) {
+            val aboutState = rememberLazyListState()
+            if (showDataSource) dataSourceContent(closeAboutPage)
+            else AboutRoute(aboutState, closeAboutPage, onShowDataSource = { showDataSource = true })
         }
         if (showAppearance) {
             appearanceContent { showAppearance = false }

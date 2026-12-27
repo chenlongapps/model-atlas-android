@@ -128,4 +128,4 @@ The current [priority](TODO.md) is to resolve app update issues. Further plans i
 
 [chenlongapps](https://github.com/chenlongapps) has not selected a project license yet.
 
-Thanks to ModelAtlas Data, Models.dev, the benchmark maintainers and [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass). ModelAtlas is independent of Models.dev and the model providers. See **Settings → Data sources and licenses** and the [logo notices](https://chenlongapps.github.io/model-atlas-data/third-party-notices.txt).
+Thanks to ModelAtlas Data, Models.dev, the benchmark maintainers and [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass). ModelAtlas is independent of Models.dev and the model providers. See **Settings → About → Data sources and licenses** and the [logo notices](https://chenlongapps.github.io/model-atlas-data/third-party-notices.txt).

@@ -53,7 +53,7 @@ internal data class SettingsActionEntry(
 @Composable
 internal fun SettingsScreen(
     bottomOverlayPadding: Dp,
-    onShowDataSource: () -> Unit,
+    onShowAbout: () -> Unit,
     modifier: Modifier = Modifier,
     onShowAppearance: () -> Unit = {},
     language: AppLanguage = AppLanguage.System,
@@ -142,17 +142,17 @@ internal fun SettingsScreen(
                     TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                 }
             }
-            item {
-                SettingsActionRow(R.string.data_source_action, R.drawable.ic_info, onShowDataSource)
-            }
             if (update != null) item {
                 SettingsActionRow(
                     update.title, R.drawable.ic_catalog_sync, onShowUpdate,
                     modifier = Modifier.testTag("settings-update"),
                     summary = update.summary,
-                    version = update.current,
+                    subtitle = update.current,
                     badge = update.badge,
                 )
+            }
+            item {
+                SettingsActionRow(R.string.about_title, R.drawable.ic_info, onShowAbout)
             }
             if (debugEntry != null) item {
                 SettingsActionRow(
@@ -165,14 +165,18 @@ internal fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsActionRow(
+internal fun SettingsActionRow(
     @StringRes label: Int,
     @DrawableRes icon: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     @StringRes summary: Int? = null,
-    version: String = "",
+    subtitle: String = "",
     badge: Boolean = false,
+    external: Boolean = false,
+    leading: @Composable () -> Unit = {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.updateBadge(badge))
+    },
 ) {
     Surface(
         onClick = onClick,
@@ -185,11 +189,11 @@ private fun SettingsActionRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.updateBadge(badge))
+            leading()
             Column(Modifier.weight(1f)) {
                 Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
-                if (version.isNotBlank()) {
-                    Text(version, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (summary != null) {
@@ -201,7 +205,7 @@ private fun SettingsActionRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null)
+            Icon(painterResource(if (external) R.drawable.ic_external_link else R.drawable.ic_arrow_forward), contentDescription = null)
         }
     }
 }

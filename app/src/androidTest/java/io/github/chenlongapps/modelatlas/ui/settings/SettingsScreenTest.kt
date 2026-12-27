@@ -19,6 +19,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -36,6 +38,23 @@ class SettingsScreenTest {
     private val canEdit = mutableStateOf(true)
     private val readError = mutableStateOf(false)
     private var changes = 0
+
+    @Test fun aboutLinksOpenTheDeveloperRepositoryIssuesAndReleases() {
+        val urls = mutableListOf<String>()
+        compose.setContent {
+            ModelAtlasTheme(dynamicColor = true) {
+                AboutScreen("1.2 (3)", {}, {}, { urls.add(it) })
+            }
+        }
+        compose.onNodeWithText("1.2 (3)").assertIsDisplayed()
+        for (label in listOf("chenlongapps", "chenlongapps/model-atlas-android", "问题反馈", "更新日志")) {
+            compose.onNodeWithTag("about-content").performScrollToNode(hasText(label))
+            compose.onNodeWithText(label).performClick()
+        }
+        val owner = "https://github.com/chenlongapps"
+        val repo = "$owner/model-atlas-android"
+        compose.runOnIdle { assertEquals(listOf(owner, repo, "$repo/issues", "$repo/releases"), urls) }
+    }
 
     @Test fun defaultsToOffAndWholeRowTogglesExactlyOnce() {
         show()
@@ -114,7 +133,7 @@ class SettingsScreenTest {
                 ModelAtlasTheme(darkTheme = dark, dynamicColor = dynamic) {
                     SettingsScreen(
                         bottomOverlayPadding = 96.dp,
-                        onShowDataSource = {},
+                        onShowAbout = {},
                         modifier = if (largeRtl) Modifier.requiredWidth(320.dp) else Modifier,
                         navigationAutoHideEnabled = enabled.value,
                         onNavigationAutoHideChange = { enabled.value = it; changes++ },
