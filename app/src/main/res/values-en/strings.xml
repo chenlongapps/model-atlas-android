@@ -16,6 +16,8 @@
     <string name="favorite_read_error">Unable to check favorite status. Try again.</string>
     <string name="favorite_write_error">Unable to update favorites. Try again.</string>
     <string name="nav_settings">Settings</string>
+    <string name="settings_personalization">Personalization</string>
+    <string name="settings_app">App</string>
     <string name="navigation_auto_hide_title">Auto-hide bottom navigation</string>
     <string name="navigation_auto_hide_description">Scroll down to hide it and up to show it</string>
     <string name="appearance_title">Appearance</string>

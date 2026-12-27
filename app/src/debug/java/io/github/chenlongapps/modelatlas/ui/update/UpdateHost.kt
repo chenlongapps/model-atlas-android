@@ -43,7 +43,7 @@ import okhttp3.OkHttpClient
 import retrofit2.HttpException
 
 // 正式清单要求正版本号；以 0 为比较基线，保留真实 SDK 和 ABI 约束。
-internal fun Device.releaseBaseline() = copy(packageName = packageName.removeSuffix(".debug"), code = 0)
+internal fun Device.releaseBaseline() = updateTarget().copy(code = 0)
 
 internal data class DebugCheck(
     val current: String = "",
@@ -146,9 +146,12 @@ internal class DebugUpdateViewModel @Inject constructor(
 }
 
 @Composable
-internal fun UpdateHost(firstDraw: State<Boolean>, content: @Composable () -> Unit) {
-    // Debug 不向设置主列表提供更新入口。
-    content()
+internal fun UpdateRoute(updates: AppUpdateManager, state: AppUpdateState, dismiss: () -> Unit) {
+    AppUpdateDialog(
+        state, dismiss, updates::later, { updates.checkNow() }, updates::download, updates::cancel,
+        install = null, downloadLabel = R.string.debug_update_download,
+        targetLabel = R.string.debug_update_latest,
+    )
 }
 
 @Composable
@@ -203,7 +206,7 @@ internal fun DebugUpdateScreen(
                             }
                         }
                         DebugDownload.Verifying -> DebugStatus(stringResource(R.string.update_verifying))
-                        DebugDownload.Saved -> DebugStatus(stringResource(R.string.debug_update_saved))
+                        DebugDownload.Saved -> DebugStatus(stringResource(R.string.update_saved))
                         else -> {
                             if (state.download == DebugDownload.Invalid) DebugStatus(stringResource(R.string.update_invalid), true)
                             if (state.download == DebugDownload.Failed) DebugStatus(stringResource(R.string.update_failed), true)

@@ -21,7 +21,7 @@ import retrofit2.HttpException
 
 internal enum class Stage {
     Idle, Checking, Current, CheckFailed, Available, Downloading, DownloadFailed,
-    Verifying, Invalid, ReadyToInstall, PermissionDenied, InstallFailed,
+    Verifying, Invalid, Saved, ReadyToInstall, PermissionDenied, InstallFailed,
 }
 
 internal enum class CheckError { Network, RateLimit, InvalidMetadata, Service }
@@ -134,7 +134,7 @@ internal class AppUpdateManager @Inject constructor(
             }
             val release = result.release
             if (release != null && !result.badge) scheduleReminder(release, reminderDelay)
-            if (release != null && withContext(io) { verified(release).isFile }) {
+            if (release != null && repository.export == null && withContext(io) { verified(release).isFile }) {
                 mutable.value = result.copy(stage = Stage.Verifying)
                 verify(release, verified(release))
             } else {
@@ -215,18 +215,22 @@ internal class AppUpdateManager @Inject constructor(
         try {
             withContext(io) {
                 repository.verify(file, release)
+                if (repository.export != null) return@withContext
                 val target = verified(release)
                 if (target != file) {
                     target.parentFile!!.mkdirs()
                     check(file.setReadOnly() && file.renameTo(target))
                 }
             }
-            mutable.update { it.copy(stage = Stage.ReadyToInstall) }
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
             withContext(io) { file.delete() }
             mutable.update { it.copy(stage = Stage.Invalid) }
+            return
         }
+        val export = repository.export
+        if (export != null) withContext(io) { export(file, release) }
+        mutable.update { it.copy(stage = if (export == null) Stage.ReadyToInstall else Stage.Saved) }
     }
 
     fun installFile(): File? {

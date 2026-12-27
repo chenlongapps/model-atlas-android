@@ -74,6 +74,7 @@ internal val Stage.label get() = when (this) {
     Stage.DownloadFailed -> R.string.update_failed
     Stage.Verifying -> R.string.update_verifying
     Stage.Invalid -> R.string.update_invalid
+    Stage.Saved -> R.string.update_saved
     Stage.ReadyToInstall -> R.string.update_ready
     Stage.PermissionDenied -> R.string.update_denied
     Stage.InstallFailed -> R.string.update_install_failed
@@ -87,7 +88,9 @@ internal fun AppUpdateDialog(
     check: () -> Unit,
     download: () -> Unit,
     cancel: () -> Unit,
-    install: () -> Unit,
+    install: (() -> Unit)?,
+    downloadLabel: Int = R.string.update_now,
+    targetLabel: Int = R.string.update_target,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -134,7 +137,7 @@ internal fun AppUpdateDialog(
                     }
                     Image(icon, null, Modifier.size(Dimensions.StatusIcon))
                     Text(
-                        release?.let { stringResource(R.string.update_target, it.name) } ?: stringResource(R.string.update_title),
+                        release?.let { stringResource(targetLabel, it.name) } ?: stringResource(R.string.update_title),
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Text(
@@ -173,13 +176,13 @@ internal fun AppUpdateDialog(
                     if (stage == Stage.Downloading) {
                         OutlinedButton(cancel, Modifier.fillMaxWidth(), enabled = !closing) { Text(stringResource(R.string.update_cancel)) }
                     } else if (!busy || release == null) {
-                        if (release != null) {
+                        if (release != null && stage != Stage.Saved) {
                             val ready = stage in setOf(Stage.ReadyToInstall, Stage.PermissionDenied, Stage.InstallFailed)
-                            Button(if (ready) install else download, Modifier.fillMaxWidth().testTag("update-primary"), enabled = !closing) {
+                            Button(if (ready) requireNotNull(install) else download, Modifier.fillMaxWidth().testTag("update-primary"), enabled = !closing) {
                                 Text(stringResource(when {
                                     ready -> R.string.update_install
                                     stage == Stage.DownloadFailed || stage == Stage.Invalid -> R.string.retry
-                                    else -> R.string.update_now
+                                    else -> downloadLabel
                                 }))
                             }
                         }

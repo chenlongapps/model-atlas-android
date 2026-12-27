@@ -91,6 +91,7 @@ import io.github.chenlongapps.modelatlas.ui.update.LocalUpdate
 import io.github.chenlongapps.modelatlas.ui.settings.LanguageScreen
 import io.github.chenlongapps.modelatlas.ui.settings.rememberAppLanguagePreference
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceScreen
+import io.github.chenlongapps.modelatlas.data.model.ThemeMode
 import io.github.chenlongapps.modelatlas.ui.settings.AppearanceUiState
 import io.github.chenlongapps.modelatlas.ui.modeldetail.ModelDetailRoute
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
@@ -140,6 +141,7 @@ fun ModelAtlasApp(
     navigationAutoHideEnabled: Boolean = false,
     onNavigationAutoHideChange: (Boolean) -> Unit = {},
     settingsEditable: Boolean = true,
+    themeMode: ThemeMode = ThemeMode.System,
     settingsReadError: Boolean = false,
     onRetrySettings: () -> Unit = {},
     appearanceContent: @Composable (onBack: () -> Unit) -> Unit = { onBack ->
@@ -183,6 +185,7 @@ fun ModelAtlasApp(
             navigationAutoHideEnabled = navigationAutoHideEnabled,
             onNavigationAutoHideChange = onNavigationAutoHideChange,
             settingsEditable = settingsEditable,
+            themeMode = themeMode,
             settingsReadError = settingsReadError,
             onRetrySettings = onRetrySettings,
             appearanceContent = appearanceContent,
@@ -266,6 +269,7 @@ internal fun ModelAtlasScaffold(
     navigationAutoHideEnabled: Boolean = false,
     onNavigationAutoHideChange: (Boolean) -> Unit = {},
     settingsEditable: Boolean = true,
+    themeMode: ThemeMode = ThemeMode.System,
     settingsReadError: Boolean = false,
     onRetrySettings: () -> Unit = {},
     dataSourceContent: @Composable (onBack: () -> Unit) -> Unit = { onBack -> DataSourceScreen(onBack) },
@@ -332,6 +336,7 @@ internal fun ModelAtlasScaffold(
                 navigationAutoHideEnabled = navigationAutoHideEnabled,
                 onNavigationAutoHideChange = onNavigationAutoHideChange,
                 settingsEditable = settingsEditable,
+                themeMode = themeMode,
                 settingsReadError = settingsReadError,
                 onRetrySettings = onRetrySettings,
                 dataSourceContent = dataSourceContent,
@@ -417,6 +422,7 @@ private fun MainAtlasScaffold(
     navigationAutoHideEnabled: Boolean,
     onNavigationAutoHideChange: (Boolean) -> Unit,
     settingsEditable: Boolean,
+    themeMode: ThemeMode,
     settingsReadError: Boolean,
     onRetrySettings: () -> Unit,
     dataSourceContent: @Composable (() -> Unit) -> Unit,
@@ -605,6 +611,7 @@ private fun MainAtlasScaffold(
                                 navigationAutoHideEnabled = navigationAutoHideEnabled,
                                 onNavigationAutoHideChange = onNavigationAutoHideChange,
                                 canEdit = settingsEditable,
+                                themeMode = themeMode,
                                 hasReadError = settingsReadError,
                                 onRetry = onRetrySettings,
                             )

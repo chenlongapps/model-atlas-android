@@ -103,17 +103,7 @@ internal fun AppearanceScreen(
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(
-                Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { onFlush(); onBack() }) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
-                }
-                Text(stringResource(R.string.appearance_title), style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.semantics { heading() })
-            }
+            SettingsHeader(R.string.appearance_title) { onFlush(); onBack() }
             LazyColumn(
                 Modifier.fillMaxSize().testTag("appearance-content"),
                 contentPadding = Layout.SubpageContentPadding,

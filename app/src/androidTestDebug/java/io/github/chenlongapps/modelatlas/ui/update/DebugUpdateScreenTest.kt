@@ -3,6 +3,9 @@ package io.github.chenlongapps.modelatlas.ui.update
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.chenlongapps.modelatlas.R
@@ -11,17 +14,21 @@ import io.github.chenlongapps.modelatlas.ui.debug.DebugDeviceInfo
 import io.github.chenlongapps.modelatlas.ui.debug.DebugScreen
 import io.github.chenlongapps.modelatlas.ui.debug.DebugUiState
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
-import io.github.chenlongapps.modelatlas.update.AppRelease
+import io.github.chenlongapps.modelatlas.update.*
+import java.time.Clock
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class DebugUpdateScreenTest {
     @get:Rule val compose = createComposeRule()
+    @get:Rule val folder = TemporaryFolder()
 
     @Test fun onlyMatchingBytesArePublishedToDownloads() = runBlocking(Dispatchers.IO) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -43,14 +50,28 @@ class DebugUpdateScreenTest {
         }
     }
 
-    @Test fun onlyDebugSubpageChecksOnFirstVisitAndKeepsResultOnReturn() {
+    @Test fun settingsShowsUpdatesAndDebugSubpageKeepsIndependentResultOnReturn() {
+        val store = object : DataStore<Preferences> {
+            override val data = MutableStateFlow(emptyPreferences())
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+                transform(data.value).also { data.value = it }
+        }
+        val available = AppRelease(2, "0.1.3", 3,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", null, "Settings notes")
+        val repository = AppUpdateRepository(
+            { folder.root }, { Device("app.debug", 1, 33, listOf("arm64-v8a"), "0.1.2-debug") },
+            { UpdateProvider { available } },
+            { _, file, _ -> file.writeText("abc") }, ::verifyDigest,
+            export = { file, _ -> check(file.readText() == "abc") },
+        )
+        val updates = AppUpdateManager(repository, store, Clock.systemUTC(), Dispatchers.IO)
         val state = mutableStateOf(DebugCheck())
         val firstDraw = mutableStateOf(true)
         var checks = 0
         var downloads = 0
         compose.setContent {
             ModelAtlasTheme {
-                UpdateHost(firstDraw) {
+                UpdateHost(firstDraw, updates) {
                     ModelAtlasScaffold(debugContent = { _, back, _, _ ->
                         DebugScreen(
                             DebugUiState(), DebugDeviceInfo("0.1.2-debug", 1, "app.debug", true, "Google", "Pixel", "17", 37),
@@ -69,8 +90,16 @@ class DebugUpdateScreenTest {
             }
         }
         compose.onNodeWithTag("nav-settings").performClick()
+        compose.mainClock.advanceTimeBy(1600)
+        compose.waitUntil(5000) { updates.state.value.badge }
+        compose.onNodeWithTag("settings-update").performScrollTo().performClick()
+        compose.onNodeWithText("Settings notes").assertExists()
+        compose.onNodeWithTag("update-primary").performScrollTo().performClick()
+        compose.waitUntil(5000) { updates.state.value.stage == Stage.Saved }
+        compose.onNodeWithTag("update-primary").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(null, updates.installFile()) }
+        pressBack()
         compose.onNodeWithTag("settings-content").performScrollToNode(hasTestTag("settings-debug"))
-        compose.onNodeWithTag("settings-update").assertDoesNotExist()
         compose.onNodeWithTag("settings-debug").performClick()
         compose.onNodeWithTag("debug-content").performScrollToNode(hasTestTag("debug-update-entry"))
         compose.runOnIdle { assertEquals(0, checks) }

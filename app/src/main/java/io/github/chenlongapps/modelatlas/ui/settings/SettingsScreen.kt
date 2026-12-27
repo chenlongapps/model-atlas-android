@@ -1,11 +1,12 @@
 package io.github.chenlongapps.modelatlas.ui.settings
 
-import io.github.chenlongapps.modelatlas.ui.update.UpdateRow
-import io.github.chenlongapps.modelatlas.ui.update.updateBadge
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,20 +18,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -38,11 +42,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.data.model.ThemeMode
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
+import io.github.chenlongapps.modelatlas.ui.update.UpdateRow
+import io.github.chenlongapps.modelatlas.ui.update.updateBadge
 
 internal data class SettingsActionEntry(
     @param:StringRes val label: Int,
@@ -56,6 +63,7 @@ internal fun SettingsScreen(
     onShowAbout: () -> Unit,
     modifier: Modifier = Modifier,
     onShowAppearance: () -> Unit = {},
+    themeMode: ThemeMode = ThemeMode.System,
     language: AppLanguage = AppLanguage.System,
     onShowLanguage: () -> Unit = {},
     navigationAutoHideEnabled: Boolean = false,
@@ -92,26 +100,24 @@ internal fun SettingsScreen(
                 )
             }
             item {
-                SettingsActionRow(
-                    R.string.appearance_title, R.drawable.ic_palette, onShowAppearance,
-                    modifier = Modifier.testTag("settings-appearance"),
-                )
-            }
-            item {
-                SettingsActionRow(
-                    R.string.language_title, R.drawable.ic_language, onShowLanguage,
-                    modifier = Modifier.testTag("settings-language"),
-                    summary = language.label,
-                )
-            }
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
+                SettingsGroup(R.string.settings_personalization) {
+                    SettingsActionRow(
+                        R.string.appearance_title, R.drawable.ic_palette, onShowAppearance,
+                        modifier = Modifier.testTag("settings-appearance"),
+                        summary = when (themeMode) {
+                            ThemeMode.Light -> R.string.appearance_light
+                            ThemeMode.Dark -> R.string.appearance_dark
+                            ThemeMode.System -> R.string.appearance_system_mode
+                        },
+                        iconTint = MaterialTheme.colorScheme.primary,
+                    )
+                    SettingsActionRow(
+                        R.string.language_title, R.drawable.ic_language, onShowLanguage,
+                        modifier = Modifier.testTag("settings-language"),
+                        summary = language.label,
+                    )
                     Row(
-                        modifier = Modifier
+                        modifier = Modifier.settingsRow()
                             .testTag("settings-navigation-auto-hide")
                             .toggleable(
                                 value = navigationAutoHideEnabled,
@@ -120,10 +126,12 @@ internal fun SettingsScreen(
                                 onValueChange = onNavigationAutoHideChange,
                             )
                             .heightIn(min = Dimensions.SettingsRowMinHeight)
-                            .padding(horizontal = Spacing.RoomyCardPadding, vertical = Spacing.CompactCardPadding),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
+                            .padding(horizontal = Spacing.CardPadding, vertical = Spacing.CompactCardPadding),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Icon(painterResource(R.drawable.ic_bottom_navigation), null, Modifier.size(Dimensions.Icon),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
                             Text(stringResource(R.string.navigation_auto_hide_title), style = MaterialTheme.typography.bodyLarge)
                             Text(
@@ -142,27 +150,68 @@ internal fun SettingsScreen(
                     TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                 }
             }
-            if (update != null) item {
-                SettingsActionRow(
-                    update.title, R.drawable.ic_catalog_sync, onShowUpdate,
-                    modifier = Modifier.testTag("settings-update"),
-                    summary = update.summary,
-                    subtitle = update.current,
-                    badge = update.badge,
-                )
-            }
             item {
-                SettingsActionRow(R.string.about_title, R.drawable.ic_info, onShowAbout)
+                SettingsGroup(R.string.settings_app) {
+                    if (update != null) {
+                        SettingsActionRow(
+                            update.title, R.drawable.ic_catalog_sync, onShowUpdate,
+                            modifier = Modifier.testTag("settings-update"),
+                            summary = update.summary,
+                            subtitle = update.current,
+                            badge = update.badge,
+                        )
+                    }
+                    SettingsActionRow(R.string.about_title, R.drawable.ic_info, onShowAbout)
+                }
             }
             if (debugEntry != null) item {
-                SettingsActionRow(
-                    debugEntry.label, debugEntry.icon, onShowDebug,
-                    modifier = Modifier.testTag(debugEntry.tag),
-                )
+                SettingsGroup(R.string.about_developer) {
+                    SettingsActionRow(
+                        debugEntry.label, debugEntry.icon, onShowDebug,
+                        modifier = Modifier.testTag(debugEntry.tag),
+                    )
+                }
             }
         }
     }
 }
+
+@Composable
+internal fun SettingsHeader(@StringRes title: Int, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
+        }
+        Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+@Composable
+internal fun SettingsGroup(@StringRes title: Int, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
+        Text(
+            stringResource(title),
+            Modifier.padding(horizontal = Spacing.CardPadding).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Column(
+            modifier = Modifier.clip(MaterialTheme.shapes.large),
+            verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Modifier.settingsRow() = fillMaxWidth()
+    .clip(MaterialTheme.shapes.small)
+    .background(MaterialTheme.colorScheme.surfaceContainerLow)
 
 @Composable
 internal fun SettingsActionRow(
@@ -174,38 +223,43 @@ internal fun SettingsActionRow(
     subtitle: String = "",
     badge: Boolean = false,
     external: Boolean = false,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     leading: @Composable () -> Unit = {
-        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.updateBadge(badge))
+        Icon(
+            painterResource(icon), contentDescription = null,
+            modifier = Modifier.size(Dimensions.Icon).updateBadge(badge), tint = iconTint,
+        )
     },
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Row(
+        modifier = modifier.settingsRow().clickable(onClick = onClick)
+            .heightIn(min = Dimensions.SettingsRowMinHeight)
+            .padding(horizontal = Spacing.CardPadding, vertical = Spacing.CompactCardPadding),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(Spacing.RoomyCardPadding),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
-            verticalAlignment = Alignment.CenterVertically,
+        leading()
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            leading()
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.padding(end = Spacing.ComponentGap)) {
                 Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
                 if (subtitle.isNotBlank()) {
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (summary != null) {
-                Text(
-                    stringResource(summary),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.End,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(stringResource(summary), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(painterResource(if (external) R.drawable.ic_external_link else R.drawable.ic_arrow_forward), contentDescription = null)
         }
+        Icon(
+            painterResource(if (external) R.drawable.ic_external_link else R.drawable.ic_chevron_right),
+            contentDescription = null, modifier = Modifier.size(Dimensions.SmallIcon),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

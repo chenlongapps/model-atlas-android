@@ -3,7 +3,6 @@ package io.github.chenlongapps.modelatlas.ui.settings
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.widget.Toast
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -40,8 +38,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
@@ -87,64 +83,47 @@ internal fun AboutScreen(
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(
-                Modifier.padding(Layout.SubpageHeaderPadding),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilledTonalIconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
-                }
-                Text(stringResource(R.string.about_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-            }
+            SettingsHeader(R.string.about_title, onBack)
             LazyColumn(
                 Modifier.fillMaxSize().testTag("about-content"),
                 state = state,
                 contentPadding = Layout.SubpageContentPadding,
-                verticalArrangement = Arrangement.spacedBy(Spacing.CardGap),
+                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 item { AppCard(version) }
-                item { SectionTitle(R.string.about_developer) }
                 item {
-                    SettingsActionRow(R.string.about_owner, R.drawable.about_owner, { onOpen("https://github.com/$owner") }, external = true) {
-                        Image(painterResource(R.drawable.about_owner), null, Modifier.size(Dimensions.StatusIcon).clip(CircleShape))
+                    SettingsGroup(R.string.about_developer) {
+                        SettingsActionRow(R.string.about_owner, R.drawable.about_owner, { onOpen("https://github.com/$owner") }, external = true) {
+                            Image(painterResource(R.drawable.about_owner), null, Modifier.size(Dimensions.StatusIcon).clip(CircleShape))
+                        }
                     }
                 }
-                item { SectionTitle(R.string.about_project) }
                 item {
-                    SettingsActionRow(R.string.about_github, R.drawable.ic_github, { onOpen(repo) }, subtitle = project, external = true) {
-                        Icon(
-                            painterResource(R.drawable.ic_github), null,
-                            tint = if (colors.surfaceContainerLow.luminance() > 0.18f) Color.Black else Color.White,
+                    SettingsGroup(R.string.about_project) {
+                        SettingsActionRow(R.string.about_github, R.drawable.ic_github, { onOpen(repo) }, subtitle = project, external = true) {
+                            Icon(
+                                painterResource(R.drawable.ic_github), null, Modifier.size(Dimensions.Icon),
+                                tint = if (colors.surfaceContainerLow.luminance() > 0.18f) Color.Black else Color.White,
+                            )
+                        }
+                        SettingsActionRow(
+                            R.string.about_feedback, R.drawable.ic_chat, { onOpen("$repo/issues") },
+                            subtitle = stringResource(R.string.about_feedback_summary), external = true,
+                        )
+                        SettingsActionRow(
+                            R.string.about_releases, R.drawable.ic_history, { onOpen("$repo/releases") },
+                            subtitle = stringResource(R.string.about_releases_summary), external = true,
                         )
                     }
                 }
                 item {
-                    SettingsActionRow(
-                        R.string.about_feedback, R.drawable.ic_chat, { onOpen("$repo/issues") },
-                        subtitle = stringResource(R.string.about_feedback_summary), external = true,
-                    )
+                    SettingsGroup(R.string.about_licenses) {
+                        SettingsActionRow(R.string.data_source_action, R.drawable.ic_document, onShowDataSource)
+                    }
                 }
-                item {
-                    SettingsActionRow(
-                        R.string.about_releases, R.drawable.ic_history, { onOpen("$repo/releases") },
-                        subtitle = stringResource(R.string.about_releases_summary), external = true,
-                    )
-                }
-                item { SectionTitle(R.string.about_licenses) }
-                item { SettingsActionRow(R.string.data_source_action, R.drawable.ic_document, onShowDataSource) }
             }
         }
     }
-}
-
-@Composable
-private fun SectionTitle(@StringRes title: Int) {
-    Text(
-        stringResource(title),
-        Modifier.padding(start = Spacing.PageHeadingInset, top = Spacing.ComponentGap).semantics { heading() },
-        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-    )
 }
 
 @Composable

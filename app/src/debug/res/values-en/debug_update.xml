@@ -1,6 +1,5 @@
 <resources>
     <string name="debug_update_download">Download APK</string>
-    <string name="debug_update_saved">APK saved to Downloads</string>
     <string name="debug_update_retry">Check again</string>
     <string name="debug_update_verified">GitHub Pages update manifest verified.</string>
     <string name="debug_update_latest">Latest stable release: %1$s</string>

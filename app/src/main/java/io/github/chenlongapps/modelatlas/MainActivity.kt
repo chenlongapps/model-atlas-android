@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
                         ModelAtlasApp(
                             modelListViewModel = catalog,
                             navigationAutoHideEnabled = state.appearance.navigationAutoHideEnabled,
+                            themeMode = state.appearance.mode,
                             onNavigationAutoHideChange = appearance::setNavigationAutoHideEnabled,
                             settingsEditable = state.canEdit,
                             settingsReadError = state.hasReadError,

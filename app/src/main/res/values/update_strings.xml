@@ -14,6 +14,7 @@
     <string name="update_verifying">正在校验安装包…</string>
     <string name="update_invalid">安装包未通过校验</string>
     <string name="update_ready">安装包已就绪</string>
+    <string name="update_saved">安装包已保存到「下载」文件夹</string>
     <string name="update_denied">请允许此应用安装未知应用</string>
     <string name="update_install_failed">无法打开系统安装器</string>
     <string name="update_target">更新至 %1$s</string>

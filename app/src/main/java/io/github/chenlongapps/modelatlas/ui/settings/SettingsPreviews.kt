@@ -2,13 +2,19 @@ package io.github.chenlongapps.modelatlas.ui.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.update.UpdateRow
 import io.github.chenlongapps.modelatlas.ui.preview.AtlasPreviewTheme
 import io.github.chenlongapps.modelatlas.ui.preview.AtlasScreenPreview
 
 @AtlasScreenPreview
 @Composable
 private fun SettingsPreview() = AtlasPreviewTheme {
-    SettingsScreen(bottomOverlayPadding = 96.dp, onShowAbout = {}, navigationAutoHideEnabled = true)
+    SettingsScreen(
+        bottomOverlayPadding = 96.dp, onShowAbout = {}, navigationAutoHideEnabled = true,
+        language = AppLanguage.SimplifiedChinese,
+        update = UpdateRow(R.string.update_title, R.string.update_available, "1.2.0 (12)", badge = true),
+    )
 }
 
 @AtlasScreenPreview

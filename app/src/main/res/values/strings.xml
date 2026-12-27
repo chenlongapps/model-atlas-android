@@ -16,6 +16,8 @@
     <string name="favorite_read_error">无法读取收藏状态，请重试。</string>
     <string name="favorite_write_error">收藏操作未能保存，请重试。</string>
     <string name="nav_settings">设置</string>
+    <string name="settings_personalization">个性化</string>
+    <string name="settings_app">应用</string>
     <string name="navigation_auto_hide_title">底部导航栏自动隐藏</string>
     <string name="navigation_auto_hide_description">向下滚动时隐藏，反向滚动时显示</string>
     <string name="appearance_title">外观</string>

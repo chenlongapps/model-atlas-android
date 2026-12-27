@@ -15,6 +15,7 @@ internal class AppUpdateRepository(
     provider: (Device) -> UpdateProvider,
     val download: suspend (AppRelease, File, (Long) -> Unit) -> Unit,
     val verify: suspend (File, AppRelease) -> Unit,
+    val export: (suspend (File, AppRelease) -> Unit)? = null,
 ) {
     val device by lazy(installed)
     val source by lazy { provider(device) }
@@ -22,17 +23,16 @@ internal class AppUpdateRepository(
     @Inject constructor(@ApplicationContext context: Context, client: OkHttpClient) : this(
         directory = { File(context.cacheDir, "updates") },
         installed = { installedDevice(context) },
-        provider = { PagesUpdateProvider(client, it) },
+        provider = { PagesUpdateProvider(client, it.updateTarget()) },
         download = { release, file, progress ->
             ApkDownloader(client).download(release, file, progress)
         },
-        verify = { file, release ->
-            ApkVerifier(context.packageManager, installedDevice(context)).verify(file, release)
-        },
+        verify = updateVerifier(context),
+        export = updateExport(context),
     )
 }
 
-private fun installedDevice(context: Context): Device {
+internal fun installedDevice(context: Context): Device {
     val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
     return Device(info.packageName, info.longVersionCode, Build.VERSION.SDK_INT,
         Build.SUPPORTED_ABIS.toList(), info.versionName.orEmpty())
