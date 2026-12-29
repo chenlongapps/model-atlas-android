@@ -1,7 +1,5 @@
 package io.github.chenlongapps.modelatlas.data.remote.atlas
 
-import android.content.Context
-import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.chenlongapps.modelatlas.di.IoDispatcher
 import java.io.IOException
 import javax.inject.Inject
@@ -21,12 +19,10 @@ import retrofit2.HttpException
 
 interface AtlasDataSource {
     suspend fun fetch(): AtlasRelease
-    suspend fun bundled(): AtlasRelease? = null
 }
 
 @Singleton
 class HttpAtlasDataSource @Inject constructor(
-    @ApplicationContext private val context: Context,
     client: OkHttpClient,
     @IoDispatcher private val dispatcher: CoroutineDispatcher,
     private val logos: AtlasLogoStore? = null,
@@ -36,12 +32,6 @@ class HttpAtlasDataSource @Inject constructor(
     override suspend fun fetch(): AtlasRelease = withContext(dispatcher) {
         AtlasReleaseLoader { path, limit -> http.download(ATLAS_BASE_URL + path, limit) }
             .load { manifest -> logos?.refresh(manifest.logoFiles) }
-    }
-
-    override suspend fun bundled(): AtlasRelease = withContext(dispatcher) {
-        AtlasReleaseLoader { path, limit ->
-            context.assets.open("atlas/$path").use { it.readAtlasBytes(limit) }
-        }.load()
     }
 }
 

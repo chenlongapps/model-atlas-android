@@ -6,7 +6,7 @@ import io.github.chenlongapps.modelatlas.data.local.ModelListRow
 import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingRecord
 import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingScoreRecord
 import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingModel
-import io.github.chenlongapps.modelatlas.data.remote.atlas.bundledAtlasRelease
+import io.github.chenlongapps.modelatlas.data.remote.atlas.fixtureAtlasRelease
 import io.github.chenlongapps.modelatlas.data.remote.atlas.atlasFiles
 import io.github.chenlongapps.modelatlas.data.remote.atlas.atlasRelease
 import kotlinx.coroutines.test.runTest
@@ -84,8 +84,8 @@ class AtlasCatalogMapperTest {
         assertEquals(listOf("bench-v1", "bench-v1"), snapshot.scores.drop(3).map { it.benchmarkId })
     }
 
-    @Test fun bundledHleIncludesUnversionedNumericModelsInOneReferenceBoard() = runTest {
-        val release = bundledAtlasRelease()
+    @Test fun fixtureHleIncludesUnversionedNumericModelsInOneReferenceBoard() = runTest {
+        val release = fixtureAtlasRelease()
         val snapshot = CatalogMapper().mapAtlas(release, emptyMap(), 1, 1)
         val models = snapshot.models.associateBy { it.id }
         val boards = snapshot.definitions!!.map { definition -> BenchmarkRankingRecord(definition,
@@ -113,7 +113,7 @@ class AtlasCatalogMapperTest {
     }
 
     @Test fun actualGeminiMimeListProjectsToFiveCategoriesButStoredFormatsAreIntact() = runTest {
-        val release = bundledAtlasRelease()
+        val release = fixtureAtlasRelease()
         val snapshot = CatalogMapper().mapAtlas(release, emptyMap(), 1, 1)
         val model = snapshot.models.first { it.id == "google/gemini-2.0-flash" }
         assertEquals(29, model.inputModalities!!.size)

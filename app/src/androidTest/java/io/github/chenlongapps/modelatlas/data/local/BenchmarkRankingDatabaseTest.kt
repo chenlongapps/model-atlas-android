@@ -10,8 +10,8 @@ import io.github.chenlongapps.modelatlas.data.local.entity.ModelEntity
 import io.github.chenlongapps.modelatlas.data.mapper.CatalogMapper
 import io.github.chenlongapps.modelatlas.data.mapper.mapAtlas
 import io.github.chenlongapps.modelatlas.data.model.LlmInclusionPolicy
-import io.github.chenlongapps.modelatlas.data.remote.atlas.HttpAtlasDataSource
 import io.github.chenlongapps.modelatlas.data.repository.RoomBenchmarkRepository
+import io.github.chenlongapps.modelatlas.testing.fixtureAtlasRelease
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -247,11 +246,8 @@ class BenchmarkRankingDatabaseTest {
         assertNull(scores.getValue("manual").definition)
     }
 
-    @Test fun actualBundledReleaseProducesOnlyMatchedLlmBoards() = runBlocking {
-        var requests = 0
-        val client = OkHttpClient.Builder().addInterceptor { requests++; error("Must remain offline") }.build()
-        val bundle = HttpAtlasDataSource(context, client, Dispatchers.IO).bundled()
-        val snapshot = CatalogMapper().mapAtlas(bundle, emptyMap(), 1, 1)
+    @Test fun realReleaseProducesOnlyMatchedLlmBoards() = runBlocking {
+        val snapshot = CatalogMapper().mapAtlas(fixtureAtlasRelease(), emptyMap(), 1, 1)
         dao.replaceCatalog(snapshot)
         val boards = repo.observeBoards().first()
         assertEquals(11, boards.map { it.benchmarkId }.toSet().size)
@@ -281,7 +277,6 @@ class BenchmarkRankingDatabaseTest {
             }
         }
         assertEquals(84, boards.single { it.benchmarkId == "humanitys-last-exam" }.rankings.size)
-        assertEquals(0, requests)
         assertTrue(snapshot.hasSameContentAs(dao.readCatalog()))
     }
 }

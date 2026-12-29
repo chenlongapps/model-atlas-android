@@ -15,7 +15,7 @@ internal fun atlasFiles(
         "models.json" to models.toByteArray(),
         "benchmarks.json" to definitions.toByteArray(),
         "i18n/zh-CN.json" to translations.toByteArray(),
-        "LICENSE.models-dev" to File("src/main/assets/atlas/LICENSE.models-dev").readBytes(),
+        "LICENSE.models-dev" to File(atlasFixtureDir, "LICENSE.models-dev").readBytes(),
     )
     val files = payload.mapValues { (_, bytes) -> AtlasFile(bytes.sha256(), bytes.size.toLong()) }
     val canonical = JsonObject(files.toSortedMap().mapValues { (_, file) ->
@@ -28,7 +28,9 @@ internal fun atlasFiles(
 internal suspend fun atlasRelease(files: Map<String, ByteArray> = atlasFiles()): AtlasRelease =
     AtlasReleaseLoader { path, _ -> files.getValue(path) }.load()
 
-/** 真实随包测试共用原字节及生产限长读取，不复制另一份发布样本。 */
-internal suspend fun bundledAtlasRelease(): AtlasRelease = AtlasReleaseLoader { path, limit ->
-    File("src/main/assets/atlas/$path").inputStream().use { it.readAtlasBytes(limit) }
+private val atlasFixtureDir = File("src/androidTest/assets/atlas")
+
+/** 与设备测试共享真实发布样本。 */
+internal suspend fun fixtureAtlasRelease(): AtlasRelease = AtlasReleaseLoader { path, limit ->
+    File(atlasFixtureDir, path).inputStream().use { it.readAtlasBytes(limit) }
 }.load()

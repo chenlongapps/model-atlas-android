@@ -50,11 +50,7 @@ class DefaultModelRepository @Inject constructor(
     override suspend fun hasLocalCatalog() = refreshMutex.withLock {
         withContext(ioDispatcher) {
             // 已提交的合法空发布也是可展示缓存，不能因零条记录阻断离线启动。
-            if (store.hasCatalog() || store.readCatalog().release != null) return@withContext true
-            val release = atlas.bundled() ?: return@withContext false
-            coroutineContext.ensureActive()
-            store.replaceCatalog(mapper.mapAtlas(release, emptyMap(), clock.millis(), clock.millis()))
-            true
+            store.hasCatalog() || store.readCatalog().release != null
         }
     }
 

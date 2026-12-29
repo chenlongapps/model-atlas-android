@@ -50,7 +50,7 @@ Version 0.1.0 · Simplified Chinese · Dark mode · Tap any screenshot for full 
 
 **Generative UI** · Ask “Which three models lead SWE-bench Pro?” The assistant can call read-only catalog tools and insert a native leaderboard into a streaming Markdown reply. Model cards, scores and price tables use records returned by that query.
 
-**Local-first** · Browse the bundled catalog and benchmarks offline from the first launch. Prices arrive with the first successful sync. A failed refresh leaves the last snapshot available.
+**Offline browsing** · Connect once to sync the catalog, benchmarks, and prices. The last successful snapshot stays available offline, even if a refresh fails.
 
 ## Architecture
 

@@ -186,6 +186,7 @@ internal fun ModelListScreen(
     }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val active = isVisible && !pinned && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    if (active && entries.isNotEmpty()) CatalogLogoPrefetch(entries, listState)
     val reveal = rememberCatalogReveal(listState, showSkeletons, active && animationsEnabled, entries, startup)
     // 交接只淡化内容。LazyColumn 默认的新增淡入会把整张卡片（包括底色）先隐藏一帧。
     val phase = catalogPhase(uiState.isLoading, startup != null || reveal != null)

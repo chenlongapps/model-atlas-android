@@ -3,7 +3,7 @@ package io.github.chenlongapps.modelatlas.data.remote.atlas
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
-/** HTTP 长度未知或随包资源读取时也限制内存，不返回截断的发布文件。 */
+/** HTTP 长度未知时也限制内存，不返回截断的发布文件。 */
 internal fun InputStream.readAtlasBytes(maxBytes: Int): ByteArray {
     require(maxBytes >= 0)
     val output = ByteArrayOutputStream()

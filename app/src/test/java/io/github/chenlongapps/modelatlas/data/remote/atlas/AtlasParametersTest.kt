@@ -91,7 +91,7 @@ class AtlasParametersTest {
     }
 
     @Test fun realPublishedCountsCoverDenseMoeActiveOnlyAndComponentsOnlyWithoutInference() = runTest {
-        val release = bundledAtlasRelease()
+        val release = fixtureAtlasRelease()
         val models = CatalogMapper().mapAtlas(release, emptyMap(), 1, 1).models.associateBy { it.id }
         assertEquals(373, models.values.count { it.parameters != null })
         fun detail(id: String) = ModelDetailRecord(models.getValue(id), emptyList()).toModelDetail()!!

@@ -8,7 +8,7 @@ import org.junit.Test
 
 class AtlasReleaseLoaderTest {
     @Test fun actualPublishedBytesParseWithPythonManifestAndNoInnerModelIds() = runTest {
-        val release = bundledAtlasRelease()
+        val release = fixtureAtlasRelease()
         assertEquals("27479e48258332fe988c2d06233c86d96bef4c83", release.manifest.gitCommit)
         assertEquals(855, release.models.size)
         assertEquals(11, release.benchmarks.size)

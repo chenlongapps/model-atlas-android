@@ -363,25 +363,18 @@ class ModelRepositoryTest {
         assertTrue(store.snapshot!!.isEmpty)
     }
 
-    @Test fun firstLocalReadImportsBundleOnceWithoutNetworkAndPreservesLocalChangesOnReopen() = runTest {
-        var imports = 0
+    @Test fun firstLocalReadLeavesEmptyStoreUntouchedWithoutNetwork() = runTest {
         val source = object : AtlasDataSource {
             override suspend fun fetch(): AtlasRelease = error("No network on local read")
-            override suspend fun bundled() = release().also { imports++ }
         }
         val repository = repository(StandardTestDispatcher(testScheduler), source)
-        assertTrue(repository.hasLocalCatalog())
-        assertEquals(1, imports)
+        assertEquals(false, repository.hasLocalCatalog())
         assertEquals(0, api.providerRequests)
-        assertTrue(store.snapshot!!.providers.isEmpty())
-        store.snapshot = store.snapshot!!.copy(models = store.snapshot!!.models.map { it.copy(name = "Local") })
-        assertTrue(repository.hasLocalCatalog())
-        assertEquals("Local", store.snapshot!!.models.single().name)
-        assertEquals(1, imports)
-        assertEquals(1, store.writes)
+        assertNull(store.snapshot)
+        assertEquals(0, store.writes)
     }
 
-    @Test fun committedEmptyReleaseIsAvailableOfflineAndDoesNotReimportBundle() = runTest {
+    @Test fun committedEmptyReleaseIsAvailableOfflineAfterReopen() = runTest {
         models = emptyMap()
         api.providers = emptyMap()
         val repository = repository(StandardTestDispatcher(testScheduler))
@@ -390,7 +383,6 @@ class ModelRepositoryTest {
         assertTrue(repository.hasLocalCatalog())
         val reopened = repository(StandardTestDispatcher(testScheduler), object : AtlasDataSource {
             override suspend fun fetch(): AtlasRelease = error("No request for local read")
-            override suspend fun bundled(): AtlasRelease = error("Do not reimport a committed empty release")
         })
         assertTrue(reopened.hasLocalCatalog())
         assertEquals(1, api.providerRequests)

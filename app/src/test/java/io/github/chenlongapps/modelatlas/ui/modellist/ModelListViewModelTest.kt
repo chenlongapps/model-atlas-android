@@ -106,8 +106,7 @@ class ModelListViewModelTest {
     }
 
     @Test fun existingCatalogCanBeReadByOtherPagesWhileTheModelListProjectionIsPending() = runTest {
-        val repository = FakeRepository().apply {
-            bundle = listOf(ModelSummary("lab/bundled", "Bundled"))
+        val repository = cachedRepository().apply {
             bootstrapGate = CompletableDeferred()
             observationGate = CompletableDeferred()
         }
@@ -143,12 +142,12 @@ class ModelListViewModelTest {
         assertEquals(ModelListUiState(repository.remoteModels, isLoading = false), viewModel.uiState.value)
     }
 
-    @Test fun bundledImportIsDisplayedDuringAutomaticRefresh() = runTest {
-        val bundled = listOf(ModelSummary("lab/bundled", "Bundled"))
-        val repository = FakeRepository().apply { bundle = bundled; gate = CompletableDeferred() }
+    @Test fun cachedCatalogIsDisplayedDuringAutomaticRefresh() = runTest {
+        val cached = listOf(ModelSummary("lab/cached", "Cached"))
+        val repository = cachedRepository().apply { models.value = cached; gate = CompletableDeferred() }
         val viewModel = create(repository)
         advanceUntilIdle()
-        assertEquals(ModelListUiState(bundled, isLoading = false, refreshMode = RefreshMode.AUTOMATIC), viewModel.uiState.value)
+        assertEquals(ModelListUiState(cached, isLoading = false, refreshMode = RefreshMode.AUTOMATIC), viewModel.uiState.value)
         repository.gate!!.complete(Unit)
         advanceUntilIdle()
         assertEquals(repository.remoteModels, repository.models.value)
@@ -556,7 +555,6 @@ class ModelListViewModelTest {
         override fun observeModelDetail(id: String, reconcileBenchmarks: Boolean) = flowOf<ModelDetail?>(null)
         val models = MutableStateFlow<List<ModelSummary>>(emptyList())
         var remoteModels = listOf(ModelSummary("lab/canonical", "Remote model"))
-        var bundle: List<ModelSummary>? = null
         var local = false
         var failure: Exception? = null
         var writeFailure: Exception? = null
@@ -576,7 +574,6 @@ class ModelListViewModelTest {
         }
         override suspend fun hasLocalCatalog(): Boolean {
             bootstrapGate?.await()
-            if (!local) bundle?.let { models.value = it; local = true }
             return local
         }
         override suspend fun refresh(): Boolean {

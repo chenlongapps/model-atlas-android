@@ -55,4 +55,4 @@
 
 ## 许可与随包维护
 
-随包版本以 [`assets/atlas/manifest.json`](../app/src/main/assets/atlas/manifest.json) 为准。清单、模型、定义、中文与许可一起核对摘要后更新，不单独替换文件。摘要不是数字签名或逐条人工核验；来源或许可变化须人工复核分发要求。
+应用 APK 保留上游许可文本，不附带目录。JVM 和设备测试共用[真实发布样本](../app/src/androidTest/assets/atlas/manifest.json)，更新时一起核对清单、模型、定义、中文与许可的摘要。摘要不是数字签名或逐条人工核验；来源或许可变化须人工复核分发要求。

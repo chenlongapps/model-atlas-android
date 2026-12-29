@@ -15,7 +15,7 @@ class LogoLiveSmokeTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveLogos") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val http = AtlasHttpSource(OkHttpClient())
-        val header = HttpAtlasDataSource(context, OkHttpClient(), kotlinx.coroutines.Dispatchers.IO).fetch().manifest
+        val header = HttpAtlasDataSource(OkHttpClient(), kotlinx.coroutines.Dispatchers.IO).fetch().manifest
         val file = AtlasJson.decodeFromJsonElement<AtlasFile>(header.logoFiles!!.jsonObject.getValue("logos.json"))
         val data = http.download(ATLAS_BASE_URL + "logos.json", file.size.toInt())
         check(data.sha256() == file.sha256)

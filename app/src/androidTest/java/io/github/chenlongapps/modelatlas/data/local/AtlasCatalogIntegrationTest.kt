@@ -14,6 +14,8 @@ import io.github.chenlongapps.modelatlas.data.remote.atlas.HttpAtlasDataSource
 import io.github.chenlongapps.modelatlas.data.repository.DefaultModelRepository
 import io.github.chenlongapps.modelatlas.data.repository.RoomFavoriteRepository
 import io.github.chenlongapps.modelatlas.di.DataModule
+import io.github.chenlongapps.modelatlas.testing.atlasFixtureStream
+import io.github.chenlongapps.modelatlas.testing.fixtureAtlasRelease
 import java.io.IOException
 import java.time.Clock
 import java.util.UUID
@@ -35,10 +37,9 @@ class AtlasCatalogIntegrationTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val modelId = "deepseek/deepseek-r1"
     private fun database() = Room.inMemoryDatabaseBuilder<CatalogDatabase>(context).setDriver(AndroidSQLiteDriver()).build()
-    private suspend fun bundled() = HttpAtlasDataSource(context, OkHttpClient(), Dispatchers.IO).bundled()
     private fun repository(db: CatalogDatabase, client: OkHttpClient) = DefaultModelRepository(
         DataModule.api(client), RoomCatalogStore(db),
-        CatalogMapper(), Clock.systemUTC(), Dispatchers.IO, HttpAtlasDataSource(context, client, Dispatchers.IO),
+        CatalogMapper(), Clock.systemUTC(), Dispatchers.IO, HttpAtlasDataSource(client, Dispatchers.IO),
     )
 
     @Test fun cachedMimeFormatsProjectConsistentlyWithoutNetworkOrDatabaseRewrite() = runBlocking {
@@ -46,7 +47,7 @@ class AtlasCatalogIntegrationTest {
         var requests = 0
         val client = OkHttpClient.Builder().addInterceptor { requests++; throw IOException("network must not be used") }.build()
         try {
-            val snapshot = CatalogMapper().mapAtlas(bundled(), emptyMap(), 1, 1)
+            val snapshot = CatalogMapper().mapAtlas(fixtureAtlasRelease(), emptyMap(), 1, 1)
             db.catalogDao().replaceCatalog(snapshot)
             val id = "google/gemini-2.0-flash"
             db.favoriteDao().add(id, 123)
@@ -66,11 +67,26 @@ class AtlasCatalogIntegrationTest {
         } finally { db.close() }
     }
 
-    @Test fun offlineBundleInitializesModelsDefinitionsScoresAndChineseOnce() = runBlocking {
+    @Test fun freshInstallHasNoCatalogBeforeSuccessfulSync() = runBlocking {
+        assertTrue(context.assets.list("atlas").isNullOrEmpty())
+        val db = database()
+        val offline = OkHttpClient.Builder().addInterceptor { throw IOException("offline") }.build()
+        try {
+            val repo = repository(db, offline)
+            assertFalse(repo.hasLocalCatalog())
+            try { repo.refresh(); fail() } catch (_: IOException) { }
+            assertFalse(repo.hasLocalCatalog())
+            assertTrue(repo.observeModels().first().isEmpty())
+            assertNull(db.catalogDao().readCatalog().release)
+        } finally { db.close() }
+    }
+
+    @Test fun cachedModelsDefinitionsScoresAndChineseRemainAvailableOffline() = runBlocking {
         val db = database()
         var requests = 0
         val client = OkHttpClient.Builder().addInterceptor { requests++; throw IOException("offline") }.build()
         try {
+            db.catalogDao().replaceCatalog(CatalogMapper().mapAtlas(fixtureAtlasRelease(), emptyMap(), 1, 1))
             val repo = repository(db, client)
             assertTrue(repo.hasLocalCatalog())
             val stored = db.catalogDao().readCatalog()
@@ -108,7 +124,7 @@ class AtlasCatalogIntegrationTest {
             val bytes = when {
                 url.startsWith(ATLAS_BASE_URL) -> {
                     atlasRequests++
-                    context.assets.open("atlas/" + url.removePrefix(ATLAS_BASE_URL)).use { it.readBytes() }
+                    atlasFixtureStream(url.removePrefix(ATLAS_BASE_URL)).use { it.readBytes() }
                 }
                 url == "https://models.dev/api.json?type=all" -> {
                     providerRequests++
@@ -147,7 +163,7 @@ class AtlasCatalogIntegrationTest {
     @Test fun singleTransactionRollsBackCatalogScoresDefinitionsVersionAndFavoriteIdentity() = runBlocking {
         val db = database()
         try {
-            val snapshot = CatalogMapper().mapAtlas(bundled(), emptyMap(), 1, 1)
+            val snapshot = CatalogMapper().mapAtlas(fixtureAtlasRelease(), emptyMap(), 1, 1)
             val dao = db.catalogDao()
             dao.replaceCatalog(snapshot)
             db.favoriteDao().add(modelId, 123)
@@ -170,7 +186,7 @@ class AtlasCatalogIntegrationTest {
         val db = database()
         try {
             val dao = db.catalogDao()
-            val initial = CatalogMapper().mapAtlas(bundled(), emptyMap(), 1, 1)
+            val initial = CatalogMapper().mapAtlas(fixtureAtlasRelease(), emptyMap(), 1, 1)
             dao.replaceCatalog(initial)
             val matched = initial.scores!!.first { s -> initial.definitions!!.any { it.id == s.benchmarkId } }
             val changed = initial.copy(
@@ -200,7 +216,7 @@ class AtlasCatalogIntegrationTest {
     @Test fun fileReopenRetainsNewReleaseWithoutNetworkAndEmptyReleaseDoesNotDeleteFavorites() = runBlocking {
         val name = "atlas-contract-${UUID.randomUUID()}.db"
         fun open() = Room.databaseBuilder<CatalogDatabase>(context, name).setDriver(AndroidSQLiteDriver()).build()
-        val snapshot = CatalogMapper().mapAtlas(bundled(), emptyMap(), 1, 1)
+        val snapshot = CatalogMapper().mapAtlas(fixtureAtlasRelease(), emptyMap(), 1, 1)
         try {
             open().let { db -> try {
                 db.catalogDao().replaceCatalog(snapshot)

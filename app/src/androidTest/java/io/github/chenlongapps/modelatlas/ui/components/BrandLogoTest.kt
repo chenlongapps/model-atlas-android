@@ -3,6 +3,7 @@ package io.github.chenlongapps.modelatlas.ui.components
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -25,6 +26,8 @@ import io.github.chenlongapps.modelatlas.data.remote.atlas.*
 import io.github.chenlongapps.modelatlas.ui.modeldetail.BenchmarkLogo
 import io.github.chenlongapps.modelatlas.ui.modeldetail.ProviderLogo
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelLogo
+import io.github.chenlongapps.modelatlas.ui.modellist.CatalogEntry
+import io.github.chenlongapps.modelatlas.ui.modellist.CatalogLogoPrefetch
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -98,6 +101,31 @@ class BrandLogoTest {
         assertEquals(3, calls.get())
     }
 
+    @Test fun idleCatalogWarmsNearbyModelsAndDownloadsDistantLogosWithoutRenderingRows() {
+        val near = svg("red")
+        val far = svg("blue")
+        val provider = svg("green")
+        val benchmark = svg("yellow")
+        val index = LogoCatalog(mapOf("0" to LogoAsset(near), "29" to LogoAsset(far)), emptyMap(),
+            mapOf("p" to LogoAsset(provider)), mapOf("b" to LogoAsset(benchmark)))
+        val entries = List(30) { CatalogEntry("$it", null, null) }
+        compose.setContent {
+            CompositionLocalProvider(LocalLogoCatalog provides index, LocalLogoImageLoader provides loader) {
+                CatalogLogoPrefetch(entries, rememberLazyListState())
+            }
+        }
+        compose.waitUntil(5_000) {
+            loader.memoryCache!!.keys.any { it.key.startsWith("${near.sha256}:") } &&
+                listOf(far, provider, benchmark).all { loader.diskCache!!.openSnapshot(it.sha256)?.use { true } == true }
+        }
+        assertEquals(1, loader.memoryCache!!.keys.size)
+        offline = true
+        runBlocking {
+            assertEquals(DataSource.DISK, (loader.execute(far.request(context, 96)) as SuccessResult).dataSource)
+        }
+        assertEquals(4, calls.get())
+    }
+
     @Test fun variantsPngHostAndFallbackRenderAcrossDynamicAndCustomThemes() {
         val mark = LogoAsset(svg("red"), svg("white"))
         val png = ByteArrayOutputStream().apply {
@@ -134,6 +162,36 @@ class BrandLogoTest {
             checkArtwork("provider-logo:provider", Color.Black, Color.Blue)
             checkArtwork("provider-logo:missing", Color.White, null)
         }
+    }
+
+    @Test fun firstLoadRevealsFromCenterAndMemoryHitSkipsReveal() {
+        val index = LogoCatalog(mapOf("lab/model" to LogoAsset(svg("red"))), emptyMap(), emptyMap(), emptyMap())
+        val repeat = mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalLogoCatalog provides index, LocalLogoImageLoader provides loader) {
+                Row {
+                    ModelLogo("lab/model", Modifier.testTag("first"))
+                    if (repeat.value) ModelLogo("lab/model", Modifier.testTag("cached"))
+                }
+            }
+        }
+        fun sample(tag: String, x: Float = 0.5f): Color {
+            val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+            return pixels[(pixels.width * x).toInt(), pixels.height / 2]
+        }
+        compose.waitUntil(5_000) { loader.memoryCache!!.keys.isNotEmpty() }
+        val outer = sample("first", 0.85f)
+        assertNotEquals(Color.Red, sample("first"))
+        compose.mainClock.advanceTimeBy(208)
+        assertEquals(Color.Red, sample("first"))
+        assertEquals(outer, sample("first", 0.85f))
+        compose.mainClock.advanceTimeBy(368)
+        assertEquals(Color.Red, sample("first", 0.85f))
+        compose.runOnIdle { repeat.value = true }
+        compose.mainClock.advanceTimeBy(48)
+        assertEquals(Color.Red, sample("cached", 0.85f))
+        assertEquals(1, calls.get())
     }
 
     @Test fun jumpingBetweenRowsNeverKeepsThePreviousModel() {

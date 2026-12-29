@@ -2,10 +2,13 @@ package io.github.chenlongapps.modelatlas.data.remote.atlas
 
 import android.content.Context
 import coil3.ImageLoader
+import coil3.annotation.ExperimentalCoilApi
+import coil3.decode.BlackholeDecoder
 import coil3.disk.DiskCache
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.ImageResult
@@ -19,12 +22,20 @@ import okhttp3.OkHttpClient
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Path.Companion.toOkioPath
 
-internal fun LogoImage.request(context: Context, pixels: Int): ImageRequest =
+@OptIn(ExperimentalCoilApi::class)
+internal fun LogoImage.request(context: Context, pixels: Int, diskOnly: Boolean = false): ImageRequest =
     ImageRequest.Builder(context)
         .data("$ATLAS_BASE_URL$path?sha256=$sha256")
         .memoryCacheKey("$sha256:$pixels")
         .diskCacheKey(sha256)
         .size(pixels)
+        .apply {
+            if (diskOnly) {
+                // 保留相同请求键，让进入视口的请求等待下载完成，再从磁盘正常解码。
+                memoryCachePolicy(CachePolicy.DISABLED)
+                decoderFactory(BlackholeDecoder.Factory())
+            }
+        }
         .build()
 
 internal fun logoImageLoader(context: Context, client: OkHttpClient, directory: File? = null): ImageLoader =

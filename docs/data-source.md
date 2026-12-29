@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 规范模型、评测成绩／定义、中文 | ModelAtlas Data Pages | [Atlas 发布包](atlas-data.md) |
 | 服务商、模型服务、价格／服务限制 | Models.dev `api.json?type=all` | 本文 |
-| 首次离线模型／评测／翻译 | 同协议 `assets/atlas/` 真实包，无价格 | [目录初始化](architecture.md#数据与状态流转) |
+| 离线浏览 | 上次成功同步的本地快照，首次同步需联网 | [目录初始化](architecture.md#数据与状态流转) |
 
 只支持表中的当前协议。规范模型和 API 服务仅按显式 `canonical_model_id` 关联；不按名称或 LAB 猜测，也不跨层补参数或合并能力。
 
