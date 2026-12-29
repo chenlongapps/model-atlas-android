@@ -2,10 +2,11 @@ package io.github.chenlongapps.modelatlas.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.expressiveLightColorScheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,7 +23,7 @@ class ModelAtlasThemeTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun fixedLightThemeRemainsAvailable() {
-        assertPalette(dark = false, dynamic = false, expected = lightColorScheme())
+        assertPalette(dark = false, dynamic = false, expected = expressiveLightColorScheme())
     }
 
     @Test fun fixedDarkThemeRemainsAvailable() {
@@ -59,13 +60,20 @@ class ModelAtlasThemeTest {
 
     private fun assertPalette(dark: Boolean, dynamic: Boolean, expected: ColorScheme, appearance: AppearanceSettings? = null) {
         lateinit var actual: ColorScheme
+        lateinit var motion: MotionScheme
         compose.setContent {
             ModelAtlasTheme(darkTheme = dark, dynamicColor = dynamic, appearance = appearance) {
                 val colors = MaterialTheme.colorScheme
-                SideEffect { actual = colors }
+                val scheme = MaterialTheme.motionScheme
+                SideEffect {
+                    actual = colors
+                    motion = scheme
+                }
             }
         }
         compose.runOnIdle {
+            assertEquals(MotionScheme.expressive(), motion)
+            assertEquals(expected.onPrimaryContainer, actual.onPrimaryContainer)
             assertEquals(expected.primary, actual.primary)
             assertEquals(expected.primaryContainer, actual.primaryContainer)
             assertEquals(expected.secondaryContainer, actual.secondaryContainer)

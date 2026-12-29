@@ -75,7 +75,7 @@ import io.github.chenlongapps.modelatlas.data.model.ThemePreset
 import io.github.chenlongapps.modelatlas.ui.preview.AtlasComponentPreview
 import io.github.chenlongapps.modelatlas.ui.preview.AtlasPreviewTheme
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.Layout
+import io.github.chenlongapps.modelatlas.ui.components.glass.GlassSubpage
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import io.github.chenlongapps.modelatlas.ui.theme.appearanceColorScheme
 import io.github.chenlongapps.modelatlas.ui.theme.hueColor
@@ -102,11 +102,10 @@ internal fun AppearanceScreen(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            SettingsHeader(R.string.appearance_title) { onFlush(); onBack() }
+        GlassSubpage(stringResource(R.string.appearance_title), { onFlush(); onBack() }, Modifier.padding(padding)) { insets ->
             LazyColumn(
                 Modifier.fillMaxSize().testTag("appearance-content"),
-                contentPadding = Layout.SubpageContentPadding,
+                contentPadding = insets,
                 verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 if (uiState.isLoading || uiState.hasReadError || uiState.hasWriteError) item(key = "status") {
@@ -163,14 +162,14 @@ private fun ThemeModeSelector(selected: ThemeMode, enabled: Boolean, onMode: (Th
             val active = mode == selected
             Row(
                 modifier.clip(MaterialTheme.shapes.extraLarge)
-                    .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                     .selectable(active, enabled = enabled, role = Role.RadioButton, onClick = { onMode(mode) })
                     .testTag("theme-mode-${mode.name}")
                     .heightIn(min = Dimensions.MinTouchTarget).padding(horizontal = Spacing.Medium, vertical = Spacing.Medium),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                val color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                 Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(Dimensions.MediumIcon))
                 Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = color)
             }

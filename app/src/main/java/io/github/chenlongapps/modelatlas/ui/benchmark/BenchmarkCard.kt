@@ -1,7 +1,7 @@
 package io.github.chenlongapps.modelatlas.ui.benchmark
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import io.github.chenlongapps.modelatlas.ui.components.atlasCardAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,7 +38,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -67,8 +66,7 @@ internal fun BenchmarkCard(board: BenchmarkBoard, onClick: () -> Unit, modifier:
     Card(
         modifier = modifier.fillMaxWidth().benchmarkCardContainer(board.id)
             .testTag("benchmark-card:${board.id}").semantics { stateDescription = metadata }
-            .clickable(interactionSource = null, indication = null,
-                onClickLabel = stringResource(R.string.benchmark_open), role = Role.Button, onClick = onClick),
+            .atlasCardAction(stringResource(R.string.benchmark_open), onClick),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {

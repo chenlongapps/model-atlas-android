@@ -41,7 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.Layout
+import io.github.chenlongapps.modelatlas.ui.components.glass.GlassSubpage
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,12 +82,11 @@ internal fun AboutScreen(
         containerColor = colors.surfaceContainerLowest,
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            SettingsHeader(R.string.about_title, onBack)
+        GlassSubpage(stringResource(R.string.about_title), onBack, Modifier.padding(padding)) { insets ->
             LazyColumn(
                 Modifier.fillMaxSize().testTag("about-content"),
                 state = state,
-                contentPadding = Layout.SubpageContentPadding,
+                contentPadding = insets,
                 verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 item { AppCard(version) }

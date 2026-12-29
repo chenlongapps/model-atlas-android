@@ -25,7 +25,6 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.debug.DebugScaffold
 import io.github.chenlongapps.modelatlas.ui.debug.DebugSection
 import io.github.chenlongapps.modelatlas.ui.debug.DebugStatus
-import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import io.github.chenlongapps.modelatlas.update.*
 import java.io.IOException
@@ -164,9 +163,9 @@ internal fun DebugUpdateScreen(
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
             .withLocale(locale).withZone(ZoneId.systemDefault())
     }
-    DebugScaffold(stringResource(R.string.update_title), onBack, Modifier.testTag("debug-update-screen")) {
+    DebugScaffold(stringResource(R.string.update_title), onBack, Modifier.testTag("debug-update-screen")) { insets ->
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Layout.SubpageContentPadding),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets),
             verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
         ) {
             val release = state.release

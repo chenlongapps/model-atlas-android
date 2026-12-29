@@ -41,13 +41,14 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -57,6 +58,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
+import io.github.chenlongapps.modelatlas.ui.components.AtlasPageTitle
+import io.github.chenlongapps.modelatlas.ui.components.glass.captureGlassBackdrop
+import io.github.chenlongapps.modelatlas.ui.components.glass.rememberGlassBackdrop
 import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
@@ -204,10 +208,29 @@ internal fun ModelCompareScreen(
                 with(density) { selectionLayout.compactHeight.toDp() } + PinnedBottomPadding <= pinHeightLimit
             // stickyHeader 贴到列表视口的顶边，不会避开 contentPadding 中的系统栏。
             val viewportTop = if (isReady) topInset else 0.dp
+            val pinned by remember(pinSelection, selectionCollapse) {
+                derivedStateOf { pinSelection && selectionCollapse.value >= 1f }
+            }
+            // 保留 stickyHeader 的测量、手势和读屏顺序。吸顶后把它单独绘制在采样层之外，
+            // 避免同一列表中的玻璃再次采集自身。
+            val backdrop = if (pinned && isVisible) rememberGlassBackdrop(background) else null
+            val overlay = if (backdrop != null) rememberGraphicsLayer() else null
+            val listGlass = if (overlay == null) Modifier else Modifier.drawWithContent {
+                drawContent()
+                // 压低玻璃边缘和两槽间隙中露出的文字，采样仍取原始正文。
+                val edge = overlay.size.height.toFloat()
+                if (edge > 0f) drawRect(
+                    Brush.verticalGradient(listOf(background, background.copy(alpha = .8f), Color.Transparent), endY = edge),
+                    size = Size(size.width, edge),
+                )
+                translate((padding.calculateLeftPadding(direction) + Spacing.PageGutter).roundToPx().toFloat()) {
+                    drawLayer(overlay)
+                }
+            }.captureGlassBackdrop(backdrop)
             LazyColumn(
                 state = if (isReady) contentState else placeholderState,
                 modifier = Modifier.fillMaxSize().padding(top = viewportTop)
-                    .consumeWindowInsets(padding).testTag("compare-list"),
+                    .then(listGlass).consumeWindowInsets(padding).testTag("compare-list"),
                 contentPadding = PaddingValues(
                     start = start,
                     end = end,
@@ -217,8 +240,7 @@ internal fun ModelCompareScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 item("title", contentType = "title") {
-                    Text(stringResource(R.string.compare_title), style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.padding(horizontal = Spacing.PageHeadingInset).semantics { heading() })
+                    AtlasPageTitle(stringResource(R.string.compare_title), Modifier.padding(horizontal = Spacing.PageHeadingInset))
                 }
                 if (selectionLayout == null || selectionAnimation == null) {
                     if (uiState.selectionStatus == CompareReadStatus.ERROR || showSelectionLoading) item("selection-restore", contentType = "message") {
@@ -231,14 +253,18 @@ internal fun ModelCompareScreen(
                     return@LazyColumn
                 }
                 val selection: @Composable () -> Unit = {
+                    val plate = if (overlay == null) Modifier.background(background) else Modifier.drawWithContent {
+                        overlay.record { this@drawWithContent.drawContent() }
+                    }
                     Box(
-                        Modifier.fillMaxWidth().background(background)
+                        Modifier.fillMaxWidth().then(plate)
                             .padding(bottom = if (pinSelection) PinnedBottomPadding else 0.dp),
                     ) {
                         CompareSelection(selectionSlots, selectionLayout, selectionAnimation,
                             fraction = { if (pinSelection) selectionCollapse.value else 0f },
                             isScrolling = pinSelection && contentState.isScrollInProgress,
-                            onChoose = { pickerSlot = it }, onRetry = onRetry, isVisible = isVisible)
+                            onChoose = { pickerSlot = it }, onRetry = onRetry, isVisible = isVisible,
+                            backdrop = backdrop)
                     }
                 }
                 if (pinSelection) {

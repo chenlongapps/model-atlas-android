@@ -206,9 +206,13 @@ class DebugFeatureTest {
             }
         }
         openDebug()
-        val content = compose.onNodeWithTag("debug-content").performScrollToNode(hasTestTag("debug-latency-test"))
-        val action = compose.onNodeWithContentDescription("复制诊断信息").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(action.bottom <= content.fetchSemanticsNode().boundsInRoot.top)
+        val copy = compose.onNodeWithContentDescription("复制诊断信息")
+        val initial = copy.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val header = compose.onNodeWithTag("glass-subpage-header").fetchSemanticsNode().boundsInRoot
+        assertTrue(initial.bottom <= header.bottom && initial.top >= header.top)
+        assertTrue(header.bottom <= compose.onNodeWithTag("debug-environment").fetchSemanticsNode().boundsInRoot.top)
+        compose.onNodeWithTag("debug-content").performScrollToNode(hasTestTag("debug-latency-test"))
+        assertEquals(initial, copy.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         compose.onNodeWithTag("glass-navigation").assertIsNotDisplayed()
     }
 

@@ -73,7 +73,7 @@ Navigation 3 将主分页和助手放在独立路由中。路由按生命周期�
 
 | 领域 | 技术 |
 | --- | --- |
-| UI | Jetpack Compose、Material 3、Backdrop、MaterialKolor |
+| UI | Jetpack Compose、Material 3 Expressive、Backdrop、MaterialKolor |
 | 架构 | Kotlin、ViewModel、Coroutines、Flow、Hilt、Navigation 3、Navigation Event |
 | 网络 | Retrofit、OkHttp、kotlinx.serialization |
 | 存储 | Room 3、DataStore、Android Keystore |

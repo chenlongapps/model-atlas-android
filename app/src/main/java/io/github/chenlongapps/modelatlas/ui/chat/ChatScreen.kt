@@ -37,7 +37,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -111,9 +110,8 @@ import io.github.chenlongapps.modelatlas.ai.ChatReply
 import io.github.chenlongapps.modelatlas.ai.ChatReplyStatus
 import io.github.chenlongapps.modelatlas.ai.ChatToolActivity
 import io.github.chenlongapps.modelatlas.ai.history.ChatScrollPosition
-import io.github.chenlongapps.modelatlas.ui.components.glass.GlassStyle
+import io.github.chenlongapps.modelatlas.ui.components.glass.glassControl
 import io.github.chenlongapps.modelatlas.ui.components.glass.captureGlassBackdrop
-import io.github.chenlongapps.modelatlas.ui.components.glass.glassSurface
 import io.github.chenlongapps.modelatlas.ui.components.glass.rememberGlassBackdrop
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
@@ -556,14 +554,13 @@ private fun ChatFloatingActions(
     onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
     Box(modifier.fillMaxWidth()) {
         if (onBack != null) {
             IconButton(
                 onClick = onBack,
                 enabled = enabled,
                 modifier = Modifier.align(Alignment.CenterStart).size(Dimensions.MinTouchTarget)
-                    .glassSurface(backdrop, CircleShape, GlassStyle.Subtle, tint = surface, fallbackColor = surface)
+                    .glassControl(backdrop)
                     .testTag("chat-back"),
             ) {
                 Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
@@ -571,7 +568,7 @@ private fun ChatFloatingActions(
         }
         Row(
             Modifier.align(Alignment.CenterEnd)
-                .glassSurface(backdrop, CircleShape, GlassStyle.Subtle, tint = surface, fallbackColor = surface),
+                .glassControl(backdrop),
         ) {
             IconButton(
                 onClick = onNewChat,
@@ -597,16 +594,13 @@ private fun ChatLatestAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
     val label = stringResource(R.string.chat_return_to_latest)
     IconButton(
         onClick = onClick,
         modifier = modifier.size(Dimensions.MinTouchTarget),
     ) {
         Box(
-            Modifier.size(chatLatestActionVisual).glassSurface(
-                backdrop, CircleShape, GlassStyle.Subtle, tint = surface, fallbackColor = surface,
-            ),
+            Modifier.size(chatLatestActionVisual).glassControl(backdrop),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import io.github.chenlongapps.modelatlas.R
-import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import io.github.chenlongapps.modelatlas.ui.update.DebugCheck
 import io.github.chenlongapps.modelatlas.ui.update.DebugUpdateScreen
@@ -136,11 +135,11 @@ internal fun DebugScreen(
                 stringResource(if (copied) R.string.debug_copied else R.string.debug_copy),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
-    }) {
+    }) { insets ->
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().testTag("debug-content"),
-            contentPadding = Layout.SubpageContentPadding,
+            contentPadding = insets,
             verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
         ) {
             item(key = "environment") {
@@ -229,9 +228,9 @@ private fun MotionScreen(page: MotionPage, back: () -> Unit, open: (MotionPage) 
         MotionPage.LENS -> R.string.debug_lens
         MotionPage.CATALOG -> R.string.debug_catalog_motion
     }
-    DebugScaffold(stringResource(title), back) {
+    DebugScaffold(stringResource(title), back) { insets ->
         when (page) {
-            MotionPage.MENU -> LazyColumn(contentPadding = Layout.SubpageContentPadding) {
+            MotionPage.MENU -> LazyColumn(contentPadding = insets) {
                 item {
                     DebugSection(padded = false) {
                         DebugNavigationRow(stringResource(R.string.debug_lens), { open(MotionPage.LENS) }, icon = R.drawable.ic_chip)
@@ -239,8 +238,8 @@ private fun MotionScreen(page: MotionPage, back: () -> Unit, open: (MotionPage) 
                     }
                 }
             }
-            MotionPage.LENS -> LensMotionLab()
-            MotionPage.CATALOG -> CatalogMotionPreview()
+            MotionPage.LENS -> Column(Modifier.padding(top = insets.calculateTopPadding())) { LensMotionLab() }
+            MotionPage.CATALOG -> Column(Modifier.padding(top = insets.calculateTopPadding())) { CatalogMotionPreview() }
         }
     }
 }

@@ -73,7 +73,7 @@ Navigation 3 hosts the main pager and the assistant as separate routes. Routes c
 
 | Area | Technologies |
 | --- | --- |
-| UI | Jetpack Compose, Material 3, Backdrop, MaterialKolor |
+| UI | Jetpack Compose, Material 3 Expressive, Backdrop, MaterialKolor |
 | Architecture | Kotlin, ViewModel, Coroutines, Flow, Hilt, Navigation 3, Navigation Event |
 | Networking | Retrofit, OkHttp, kotlinx.serialization |
 | Storage | Room 3, DataStore, Android Keystore |

@@ -1,5 +1,7 @@
 package io.github.chenlongapps.modelatlas.ui.modellist
 
+import io.github.chenlongapps.modelatlas.ui.components.AtlasPageTitle
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
@@ -504,10 +506,9 @@ private fun CatalogHeader(uiState: ModelListUiState, skeletonProgress: State<Flo
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
         ) {
-            Text(
+            AtlasPageTitle(
                 text = stringResource(R.string.app_title),
-                modifier = Modifier.weight(1f, fill = false).semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f, fill = false),
             )
             DebugFeature.TitleBadge()
             Crossfade(

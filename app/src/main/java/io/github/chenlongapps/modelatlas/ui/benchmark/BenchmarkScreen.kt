@@ -3,7 +3,7 @@ package io.github.chenlongapps.modelatlas.ui.benchmark
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import io.github.chenlongapps.modelatlas.ui.components.AtlasPageTitle
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -20,8 +20,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -50,9 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -70,7 +66,7 @@ import io.github.chenlongapps.modelatlas.ui.preview.BenchmarkPreviewData
 import io.github.chenlongapps.modelatlas.ui.preview.PreviewableAlertDialog
 import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
-import io.github.chenlongapps.modelatlas.ui.theme.Layout
+import io.github.chenlongapps.modelatlas.ui.components.glass.GlassSubpage
 import io.github.chenlongapps.modelatlas.ui.modellist.AnimatedCatalogStatusNotice
 import io.github.chenlongapps.modelatlas.ui.modellist.CatalogNotice
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
@@ -202,8 +198,8 @@ internal fun BenchmarkScreen(
             ) {
                 item("title") {
                     Column {
-                        Text(stringResource(R.string.benchmark_page_title), style = MaterialTheme.typography.headlineMedium,
-                            modifier = Modifier.padding(horizontal = Spacing.PageHeadingInset).semantics { heading() })
+                        AtlasPageTitle(stringResource(R.string.benchmark_page_title),
+                            Modifier.padding(horizontal = Spacing.PageHeadingInset))
                         AnimatedCatalogStatusNotice(notice, onRefresh, onDismissNotice,
                             updatedMessage = stringResource(R.string.benchmark_updated))
                     }
@@ -251,18 +247,11 @@ internal fun BenchmarkLeaderboardScreen(
         containerColor = if (LocalBenchmarkSharedTransition.current != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLowest,
         contentColor = MaterialTheme.colorScheme.onSurface,
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            Row(Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
-                }
-                Text(stringResource(R.string.benchmark_leaderboard_title), style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f).semantics { heading() })
-            }
+        GlassSubpage(stringResource(R.string.benchmark_leaderboard_title), onBack,
+            Modifier.padding(padding).consumeWindowInsets(padding)) { insets ->
             LazyColumn(state = if (board != null && !uiState.isLoading && !uiState.hasError) contentState else placeholderState,
                 modifier = Modifier.fillMaxSize().testTag("benchmark-leaderboard-list"),
-                contentPadding = Layout.SubpageContentPadding,
+                contentPadding = insets,
                 verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap)) {
                 when {
                     uiState.isLoading -> {

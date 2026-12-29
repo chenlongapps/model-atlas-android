@@ -168,27 +168,33 @@ class BenchmarkScreenTest {
         }
     }
 
-    @Test fun cardHasNamedButtonActionAndNoRippleWhilePressed() {
+    @Test fun cardKeepsNamedButtonBoundsAndShowsFeedbackUntilRelease() {
         var opens = 0
         compose.setContent { ModelAtlasTheme(dynamicColor = false) { BenchmarkCard(board, { opens++ }) } }
         val card = compose.onNodeWithTag("benchmark-card:${board.id}")
         card.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         assertEquals("查看完整排行榜", card.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         val before = card.captureToImage().toPixelMap()
+        val bounds = card.fetchSemanticsNode().boundsInRoot
         compose.mainClock.autoAdvance = false
         card.performTouchInput { down(center) }
         try {
             compose.mainClock.advanceTimeBy(120)
             val pressed = card.captureToImage().toPixelMap()
-            for (y in 0 until before.height step 4) for (x in 0 until before.width step 4) {
-                assertEquals("Press must not tint card at $x,$y", before[x, y], pressed[x, y])
-            }
+            assertEquals(bounds, card.fetchSemanticsNode().boundsInRoot)
+            val x = before.width / 2
+            val y = with(compose.density) { 10.dp.roundToPx() }
+            assertTrue("Press feedback must be visible inside the card", before[x, y] != pressed[x, y])
             assertEquals(0, opens)
         } finally {
             card.performTouchInput { up() }
             compose.mainClock.autoAdvance = true
         }
         compose.runOnIdle { assertEquals(1, opens) }
+        val released = card.captureToImage().toPixelMap()
+        for (y in 0 until before.height step 4) for (x in 0 until before.width step 4) {
+            assertEquals("Release must restore the card at $x,$y", before[x, y], released[x, y])
+        }
     }
 
     @Test fun topThreeShowReferenceRangeAndInstitutionColorsInsteadOfRankColors() {

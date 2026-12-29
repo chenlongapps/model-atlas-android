@@ -1,5 +1,8 @@
 package io.github.chenlongapps.modelatlas.ui.modelcompare
 
+import com.kyant.backdrop.Backdrop
+import io.github.chenlongapps.modelatlas.ui.components.glass.glassControl
+
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -209,6 +212,7 @@ internal fun CompareSelection(
     onChoose: (Int) -> Unit,
     onRetry: (Int) -> Unit,
     isVisible: Boolean = true,
+    backdrop: Backdrop? = null,
 ) {
     val restingNameAlpha by animateFloatAsState(
         targetValue = if (isScrolling) 0f else 1f,
@@ -227,7 +231,7 @@ internal fun CompareSelection(
     Column {
         CompareSelectionGroup(sizes.stacked) { index, modifier ->
             CompareSlot(slots[index], index, sizes, animation.slots[index], { animation.expandedHeight.value },
-                fraction, { restingNameAlpha },
+                fraction, { restingNameAlpha }, backdrop,
                 onChoose = { onChoose(index) }, isVisible = isVisible, modifier = modifier)
         }
         // 反馈放在整组选模槽位下方，避免加载和重试入口把另一侧（尤其是纵排时）挤走。
@@ -253,12 +257,13 @@ private fun CompareSlot(
     expandedHeight: () -> Int,
     fraction: () -> Float,
     restingNameAlpha: () -> Float,
+    backdrop: Backdrop?,
     onChoose: () -> Unit,
     isVisible: Boolean,
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.medium
+    val shape = MaterialTheme.shapes.large
     val selected = slot.state.modelId != null
     val selectionProgress = animation.progress
     val showPlaceholder by remember(selectionProgress) { derivedStateOf { selectionProgress.value < 1f } }
@@ -271,7 +276,8 @@ private fun CompareSlot(
     val showFullName = selected && ellipsized
     var fullNameOpen by remember(slot.state.modelId, slot.name, isVisible) { mutableStateOf(false) }
     Layout(
-        modifier = modifier.testTag("compare-slot-$index").clip(shape)
+        modifier = modifier.testTag("compare-slot-$index")
+            .then(if (backdrop != null) Modifier.glassControl(backdrop, shape) else Modifier.clip(shape))
             .drawWithCache {
                 val lineWidth = 1.dp.toPx()
                 val inset = lineWidth / 2
@@ -282,7 +288,7 @@ private fun CompareSlot(
                 val stroke = Stroke(lineWidth, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
                 onDrawBehind {
                     val progress = selectionProgress.value
-                    drawRect(colors.surfaceContainerLow, alpha = progress)
+                    if (backdrop == null) drawRect(colors.surfaceContainerLow, alpha = progress)
                     if (progress < 1f) translate(inset, inset) {
                         drawOutline(outline, colors.outlineVariant, alpha = 1f - progress, style = stroke)
                     }
@@ -315,10 +321,10 @@ private fun CompareSlot(
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ContentGap)) {
                         Box(
                             Modifier.testTag("compare-add-$index").size(ExpandedLogo)
-                                .background(colors.surfaceContainerHigh, CircleShape),
+                                .background(colors.primaryContainer, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(painterResource(R.drawable.ic_add), null, tint = colors.primary)
+                            Icon(painterResource(R.drawable.ic_add), null, tint = colors.onPrimaryContainer)
                         }
                         Text(stringResource(R.string.compare_add_model),
                             Modifier.fillMaxWidth().testTag("compare-add-label-$index").then(liveText),

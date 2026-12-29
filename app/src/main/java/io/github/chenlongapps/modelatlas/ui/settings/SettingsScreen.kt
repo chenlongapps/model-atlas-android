@@ -1,5 +1,7 @@
 package io.github.chenlongapps.modelatlas.ui.settings
 
+import io.github.chenlongapps.modelatlas.ui.components.AtlasPageTitle
+
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -24,7 +26,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -46,7 +47,6 @@ import androidx.compose.ui.unit.Dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ThemeMode
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
-import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import io.github.chenlongapps.modelatlas.ui.update.UpdateRow
 import io.github.chenlongapps.modelatlas.ui.update.updateBadge
@@ -93,11 +93,7 @@ internal fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
         ) {
             item {
-                Text(
-                    stringResource(R.string.nav_settings),
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.padding(horizontal = Spacing.PageHeadingInset).semantics { heading() },
-                )
+                AtlasPageTitle(stringResource(R.string.nav_settings), Modifier.padding(horizontal = Spacing.PageHeadingInset))
             }
             item {
                 SettingsGroup(R.string.settings_personalization) {
@@ -177,26 +173,12 @@ internal fun SettingsScreen(
 }
 
 @Composable
-internal fun SettingsHeader(@StringRes title: Int, onBack: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
-        }
-        Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-    }
-}
-
-@Composable
 internal fun SettingsGroup(@StringRes title: Int, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
         Text(
             stringResource(title),
             Modifier.padding(horizontal = Spacing.CardPadding).semantics { heading() },
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
         )
         Column(
@@ -252,8 +234,11 @@ internal fun SettingsActionRow(
                 }
             }
             if (summary != null) {
-                Text(stringResource(summary), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(summary), style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = Spacing.Medium, vertical = Spacing.ExtraSmall),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
         Icon(

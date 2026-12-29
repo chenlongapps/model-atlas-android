@@ -14,7 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import io.github.chenlongapps.modelatlas.R
-import io.github.chenlongapps.modelatlas.ui.theme.Layout
+import io.github.chenlongapps.modelatlas.ui.components.glass.GlassSubpage
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
@@ -23,28 +23,16 @@ internal fun DebugScaffold(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     backEnabled: Boolean = true,
-    action: @Composable () -> Unit = {},
-    content: @Composable () -> Unit,
+    action: @Composable (() -> Unit)? = null,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            Row(
-                Modifier.fillMaxWidth().padding(Layout.SubpageHeaderPadding),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack, enabled = backEnabled) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
-                }
-                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                action()
-            }
-            content()
-        }
+        GlassSubpage(title, onBack, Modifier.padding(padding).consumeWindowInsets(padding),
+            backEnabled = backEnabled, action = action, content = content)
     }
 }
 

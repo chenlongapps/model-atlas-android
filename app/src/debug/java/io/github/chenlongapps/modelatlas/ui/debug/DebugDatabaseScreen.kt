@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import io.github.chenlongapps.modelatlas.R
-import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
@@ -100,7 +99,7 @@ internal fun DebugDatabaseScreen(state: DatabaseUiState, actions: DatabaseAction
                 }
             }
         },
-    ) {
+    ) { insets ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag("debug-database-content"),
             state = when (state.destination) {
@@ -109,7 +108,7 @@ internal fun DebugDatabaseScreen(state: DatabaseUiState, actions: DatabaseAction
                 DatabaseDestination.DETAIL -> detailList
                 DatabaseDestination.EDIT -> editList
             },
-            contentPadding = Layout.SubpageContentPadding,
+            contentPadding = insets,
             verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
         ) {
             state.message?.let { message -> item(key = "message") { DebugStatus(stringResource(message)) } }

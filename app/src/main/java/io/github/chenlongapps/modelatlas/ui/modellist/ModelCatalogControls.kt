@@ -35,7 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
+import io.github.chenlongapps.modelatlas.ui.components.atlasSearchColors
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -108,13 +108,7 @@ internal fun ModelCatalogControls(
                     }
                 } else null,
                 shape = CircleShape,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = colors.surfaceContainerLow,
-                    unfocusedContainerColor = colors.surfaceContainerLow,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
+                colors = atlasSearchColors(),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
@@ -131,10 +125,10 @@ internal fun ModelCatalogControls(
                     focusManager.clearFocus()
                     onShowFilters()
                 },
-                shape = CircleShape,
+                shape = if (filterCount > 0) MaterialTheme.shapes.medium else CircleShape,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (filterCount > 0) colors.secondaryContainer else colors.surfaceContainerLow,
-                    contentColor = if (filterCount > 0) colors.onSecondaryContainer else colors.onSurface,
+                    containerColor = if (filterCount > 0) colors.primaryContainer else colors.surfaceContainerLow,
+                    contentColor = if (filterCount > 0) colors.onPrimaryContainer else colors.onSurface,
                 ),
             ) {
                 Icon(painterResource(R.drawable.ic_filter), stringResource(R.string.model_filter_title))
@@ -153,9 +147,9 @@ internal fun ModelCatalogControls(
                         },
                         shape = CircleShape,
                         colors = InputChipDefaults.inputChipColors(
-                            selectedContainerColor = colors.secondaryContainer,
-                            selectedLabelColor = colors.onSecondaryContainer,
-                            selectedTrailingIconColor = colors.onSecondaryContainer,
+                            selectedContainerColor = colors.primaryContainer,
+                            selectedLabelColor = colors.onPrimaryContainer,
+                            selectedTrailingIconColor = colors.onPrimaryContainer,
                         ),
                         border = BorderStroke(0.dp, Color.Transparent),
                         modifier = Modifier.testTag("active-filter:${filter.key}")
@@ -380,9 +374,9 @@ private fun FilterOption(
         colors = FilterChipDefaults.filterChipColors(
             containerColor = colors.surfaceContainerLow,
             labelColor = colors.onSurface,
-            selectedContainerColor = colors.secondaryContainer.copy(alpha = 0.5f),
-            selectedLabelColor = colors.onSecondaryContainer,
-            selectedLeadingIconColor = colors.onSecondaryContainer,
+            selectedContainerColor = colors.primaryContainer,
+            selectedLabelColor = colors.onPrimaryContainer,
+            selectedLeadingIconColor = colors.onPrimaryContainer,
         ),
         border = BorderStroke(1.dp, if (selected) colors.primary else Color.Transparent),
         modifier = if (tag == null) Modifier else Modifier.testTag(tag),

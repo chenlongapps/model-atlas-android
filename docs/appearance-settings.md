@@ -8,7 +8,7 @@
 
 ## 配色与预览
 
-- `ui/theme/Theme.kt` 统一解析应用主题与色板。动态色不可用时用 Material 3 固定备用方案；预设和自定义不叠加动态色。MaterialKolor 使用 Tonal Spot，低饱和度预设用 Neutral。最初的窗口启动底色由 DayNight 资源决定。
+- `ui/theme/Theme.kt` 统一解析应用主题与色板。动态色不可用时，浅色使用 `expressiveLightColorScheme()`，深色使用 `darkColorScheme()`；预设和自定义不叠加动态色。MaterialKolor 使用 Tonal Spot，低饱和度预设用 Neutral。最初的窗口启动底色由 DayNight 资源决定。
 - 自定义色相为 0–360°；已有历史色相时点击即启用并打开取色器，没有时从 220° 开始，首次移动才启用。切换明暗、系统色或预设不清除历史色相。
 - 拖动实时预览，停顿 300ms 或松手保存，关闭取色器／Activity 暂停时主动提交。离开不撤销；提交前进程结束则恢复上次成功值。
 

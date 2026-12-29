@@ -26,7 +26,6 @@ import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantComponentType
 import io.github.chenlongapps.modelatlas.ai.tools.AssistantDataComponent
 import io.github.chenlongapps.modelatlas.ui.chat.AssistantDataRenderer
-import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
@@ -36,10 +35,10 @@ internal fun DebugComponentsScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    DebugScaffold(stringResource(R.string.debug_components_title), onBack, modifier.testTag("debug-components-screen")) {
+    DebugScaffold(stringResource(R.string.debug_components_title), onBack, modifier.testTag("debug-components-screen")) { insets ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag("debug-components-content"),
-            contentPadding = Layout.SubpageContentPadding,
+            contentPadding = insets,
             verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
         ) {
             when (state) {

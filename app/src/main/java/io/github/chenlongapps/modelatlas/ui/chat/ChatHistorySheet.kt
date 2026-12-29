@@ -40,6 +40,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.foundation.shape.CircleShape
+import io.github.chenlongapps.modelatlas.ui.components.atlasSearchColors
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -175,7 +178,7 @@ internal fun ChatHistorySheet(
                     Text(
                         title,
                         Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineSmall,
                     )
                     IconButton(
                         onClick = { beginClosing(onOpenConfig) },
@@ -187,14 +190,15 @@ internal fun ChatHistorySheet(
                 }
             }
             item(key = "search") {
-                OutlinedTextField(
+                TextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth().padding(top = Spacing.ExtraSmall, bottom = Spacing.Medium)
                         .testTag("chat-history-search"),
                     label = { Text(stringResource(R.string.chat_history_search)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-                    shape = MaterialTheme.shapes.medium,
+                    shape = CircleShape,
+                    colors = atlasSearchColors(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
@@ -433,7 +437,7 @@ private fun ChatHistoryRow(
             Modifier.fillMaxWidth()
                 .heightIn(min = Dimensions.MinTouchTarget)
                 .clip(MaterialTheme.shapes.medium)
-                .background(if (selected) colors.secondaryContainer else Color.Transparent)
+                .background(if (selected) colors.primaryContainer else Color.Transparent)
                 .combinedClickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -449,7 +453,7 @@ private fun ChatHistoryRow(
             Text(
                 session.title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (selected) colors.onSecondaryContainer else colors.onSurface,
+                color = if (selected) colors.onPrimaryContainer else colors.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

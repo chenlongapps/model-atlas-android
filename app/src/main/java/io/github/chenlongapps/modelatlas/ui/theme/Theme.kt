@@ -3,14 +3,14 @@ package io.github.chenlongapps.modelatlas.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.expressiveLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -24,7 +24,7 @@ import com.materialkolor.dynamicColorScheme
 import io.github.chenlongapps.modelatlas.data.model.AppearanceSettings
 import io.github.chenlongapps.modelatlas.data.model.ThemeColorSource
 
-private val LightColorScheme = lightColorScheme()
+private val LightColorScheme = expressiveLightColorScheme()
 private val DarkColorScheme = darkColorScheme()
 private val AppTypography = Typography().let { defaults ->
     defaults.copy(
@@ -49,7 +49,7 @@ fun ModelAtlasTheme(
 ) {
     val effectiveDark = appearance?.mode?.isDark(darkTheme) ?: darkTheme
     val colorScheme = appearanceColorScheme(appearance ?: AppearanceSettings(), effectiveDark, dynamicColor)
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = colorScheme,
         typography = AppTypography,
         shapes = AppShapes,

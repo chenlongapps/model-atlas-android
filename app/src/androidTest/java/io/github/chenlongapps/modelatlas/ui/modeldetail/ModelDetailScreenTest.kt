@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -684,7 +684,7 @@ class ModelDetailScreenTest {
         }
     }
 
-    @Test fun headerBecomesModelNameAndStaysReachableWhileTabsScrollAway() {
+    @Test fun headerBecomesModelNameAndTabsStayBelowItDuringDeepScroll() {
         var backs = 0
         val model = detail().copy(benchmarks = List(12) { ModelBenchmark("Evaluation $it", it.toDouble()) })
         compose.setContent { ModelAtlasTheme(dynamicColor = false) {
@@ -704,7 +704,10 @@ class ModelDetailScreenTest {
         compose.onNodeWithContentDescription("模型详情").assertDoesNotExist()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.runOnIdle { assertEquals(1, backs) }
-        compose.onNodeWithTag("model-detail-tabs").assertIsNotDisplayed()
+        val pinned = compose.onNodeWithTag("model-detail-tabs").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(initialBounds.bottom, pinned.top, 1f)
+        compose.onNodeWithTag("detail-tab:OVERVIEW").performTouchInput { click() }
+        compose.onNodeWithTag("detail-tab:OVERVIEW").assertIsSelected()
         compose.onNodeWithTag("model-detail-scroll").performScrollToIndex(0)
         compose.onNodeWithContentDescription("模型详情").assertIsDisplayed()
         compose.onNodeWithContentDescription(model.name).assertDoesNotExist()
@@ -722,7 +725,7 @@ class ModelDetailScreenTest {
         val nameBounds = compose.onNodeWithTag("model-name").fetchSemanticsNode().boundsInRoot
         val expanded = header.captureToImage()
         // 大标题到达视口顶边时截取交接的中间帧，再向前／反向滚动同一距离。
-        val distance = nameBounds.top - listBounds.top
+        val distance = nameBounds.top - initialHeaderBounds.bottom
         list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, distance) }
         val middle = header.captureToImage()
         list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, nameBounds.height) }
@@ -917,7 +920,7 @@ class ModelDetailScreenTest {
         show(detail())
         scrollToTabs()
         repeat(4) { compose.onNodeWithTag("model-detail-content").performTouchInput { swipeUp() } }
-        compose.onNodeWithTag("model-detail-tabs").assertIsNotDisplayed()
+        compose.onNodeWithTag("model-detail-tabs").assertIsDisplayed()
         compose.onNodeWithContentDescription("Model A").assertIsDisplayed()
         // 正文回到顶部之后，同一方向手势继续向外层交接并恢复头部。
         repeat(8) { compose.onNodeWithTag("model-detail-content").performTouchInput { swipeDown() } }

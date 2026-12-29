@@ -37,7 +37,7 @@ Kotlin 源码位于 `app/src/main/java/io/github/chenlongapps/modelatlas/`，入
 ## UI 修改
 
 1. 先读[全局设计规范](docs/Design.md)和[目标页面约束](docs/page-design.md)，再检查 `ui/theme/Theme.kt`、目标实现和同类组件。涉及展示字段时查[页面字段](docs/page-information.md)，修改共享组件前检查所有调用方。主题改动还要检查 `app/src/main/res/` 下的 `values/themes.xml` 和 `values-night/themes.xml`。
-2. 优先复用 Material 3、项目组件和 `ModelAtlasTheme`。按功能选布局，按[间距与尺寸](docs/Design.md#间距与尺寸)选用 `Spacing`、`Dimensions` 和 `Layout`。组件与骨架保持相同的内容边界和布局节奏，专用尺寸留在组件内。勿随意新增颜色、圆角或视觉风格，勿改动无关页面或全局外观。
+2. 优先复用 Material 3 Expressive、项目组件和 `ModelAtlasTheme`。按功能选布局，按[间距与尺寸](docs/Design.md#间距与尺寸)选用 `Spacing`、`Dimensions` 和 `Layout`。组件与骨架保持相同的内容边界和布局节奏，专用尺寸留在组件内。勿随意新增颜色、圆角或视觉风格，勿改动无关页面或全局外观。
 3. 优先在规范内解决差异。确需例外时，**实现前**说明冲突、理由和影响范围。仅在设计体系变更获明确确认后修改全局原则，禁止事后改规范迁就实现。页面规则只写入对应章节，不抄录开发流水或主题令牌数值。
 4. 完成后复查规范、组件一致性和复用机会。按影响验证浅色、深色、动态色、自定义色，窄屏、宽屏、大字号、RTL，触摸区、换行、键盘和读屏，以及加载、空、失败和正常状态。
 

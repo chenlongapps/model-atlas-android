@@ -13,12 +13,7 @@ internal object Layout {
         vertical = Spacing.ExtraSmall,
     )
     val SubpageHeaderPadding = PaddingValues(
-        horizontal = Spacing.Small,
-        vertical = Spacing.Medium,
-    )
-    val SubpageContentPadding = PaddingValues(
-        start = Spacing.PageGutter,
-        end = Spacing.PageGutter,
-        bottom = Spacing.SubpageBottom,
+        horizontal = Spacing.PageGutter,
+        vertical = Spacing.Small,
     )
 }

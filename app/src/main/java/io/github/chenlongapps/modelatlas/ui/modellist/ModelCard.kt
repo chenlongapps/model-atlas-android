@@ -9,7 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.key
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import io.github.chenlongapps.modelatlas.ui.components.atlasCardAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
@@ -60,11 +59,8 @@ internal fun ModelCard(
 ) {
     CatalogCardSurface(
         modifier = modifier.fillMaxWidth().then(modelCardContainerModifier(model.id)).testTag("model:${model.id}").then(
-            if (onOpenDetail != null) Modifier.clickable(
-                interactionSource = null,
-                indication = null,
-                onClickLabel = stringResource(R.string.detail_open), role = Role.Button, onClick = onOpenDetail,
-            ) else Modifier,
+            if (onOpenDetail != null) Modifier.atlasCardAction(stringResource(R.string.detail_open), onOpenDetail)
+            else Modifier,
         ),
     ) {
         val content = @Composable {

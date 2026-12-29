@@ -28,7 +28,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListViewModel
-import io.github.chenlongapps.modelatlas.ui.theme.Layout
+import io.github.chenlongapps.modelatlas.ui.components.glass.GlassSubpage
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
@@ -49,11 +49,10 @@ internal fun DataSourceScreen(onBack: () -> Unit, modifier: Modifier = Modifier,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     ) { innerPadding ->
-        Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            SettingsHeader(R.string.data_source_action, onBack)
+        GlassSubpage(stringResource(R.string.data_source_action), onBack, Modifier.padding(innerPadding)) { insets ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag("data-source-content"),
-                contentPadding = Layout.SubpageContentPadding,
+                contentPadding = insets,
                 verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
             ) {
                 item(key = "display-guide") {

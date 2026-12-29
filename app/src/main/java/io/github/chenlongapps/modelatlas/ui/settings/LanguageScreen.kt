@@ -4,8 +4,7 @@ import android.app.LocaleManager
 import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import io.github.chenlongapps.modelatlas.ui.components.glass.GlassSubpage
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -96,19 +95,19 @@ internal fun LanguageScreen(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            SettingsHeader(R.string.language_title, onBack)
-            Surface(
-                modifier = Modifier.padding(horizontal = Spacing.PageGutter).fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+        GlassSubpage(stringResource(R.string.language_title), onBack, Modifier.padding(padding)) { insets ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().selectableGroup(),
+                contentPadding = insets,
+                verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall),
             ) {
-                LazyColumn(
-                    modifier = Modifier.selectableGroup(),
-                    contentPadding = PaddingValues(vertical = Spacing.Small),
-                ) {
-                    items(AppLanguage.entries, key = { it.name }) { language ->
-                        val isSelected = language == selected
+                items(AppLanguage.entries, key = { it.name }) { language ->
+                    val isSelected = language == selected
+                    val colors = MaterialTheme.colorScheme
+                    Surface(
+                        shape = if (isSelected) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.medium,
+                        color = if (isSelected) colors.primaryContainer else colors.surfaceContainerLow,
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth()
                                 .testTag("language-option-${language.name}")

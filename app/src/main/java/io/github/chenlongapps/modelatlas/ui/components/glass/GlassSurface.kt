@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -45,6 +46,11 @@ internal data class GlassStyle(
         val BottomBar = Standard.copy(lens = Lens(24.dp, 24.dp, chromaticAberration = false))
     }
 }
+
+/** 悬浮操作与选择器共用的高对比度底板，按钮自身保留 Material 点击和切换语义。 */
+@Composable
+internal fun Modifier.glassControl(backdrop: Backdrop?, shape: Shape = CircleShape): Modifier =
+    glassSurface(backdrop, shape, GlassStyle.Subtle, tint = MaterialTheme.colorScheme.surfaceContainer)
 
 /** 仅负责裁剪和绘制。无采样源或不支持特效时使用不透明的主题底色。 */
 @Composable

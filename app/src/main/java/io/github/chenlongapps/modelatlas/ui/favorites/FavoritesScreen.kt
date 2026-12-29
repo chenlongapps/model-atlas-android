@@ -1,5 +1,7 @@
 package io.github.chenlongapps.modelatlas.ui.favorites
 
+import io.github.chenlongapps.modelatlas.ui.components.AtlasPageTitle
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -45,7 +47,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -124,8 +125,7 @@ internal fun FavoritesScreen(
         ) {
             item(key = "header") {
                 Column(Modifier.padding(horizontal = Spacing.PageHeadingInset), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
-                    Text(stringResource(R.string.nav_favorites), Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium)
+                    AtlasPageTitle(stringResource(R.string.nav_favorites))
                     Text(stringResource(R.string.favorites_order), style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

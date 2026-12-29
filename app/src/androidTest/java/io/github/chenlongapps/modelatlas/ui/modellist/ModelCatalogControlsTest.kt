@@ -160,7 +160,7 @@ class ModelCatalogControlsTest {
         compose.setContent {
             ModelAtlasTheme(appearance = appearance.value, dynamicColor = dynamic.value) {
                 val colors = MaterialTheme.colorScheme
-                val fill = if (query.value.filterCount > 0) colors.secondaryContainer else colors.surfaceContainerLow
+                val fill = if (query.value.filterCount > 0) colors.primaryContainer else colors.surfaceContainerLow
                 SideEffect { expectedFill = fill }
                 ModelListScreen(
                     ModelListUiState(models, isLoading = false, query = query.value),

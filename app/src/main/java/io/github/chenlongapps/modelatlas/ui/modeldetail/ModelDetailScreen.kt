@@ -2,15 +2,21 @@ package io.github.chenlongapps.modelatlas.ui.modeldetail
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
-import io.github.chenlongapps.modelatlas.ui.modellist.CatalogMotion
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -21,28 +27,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -52,13 +64,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -68,14 +88,22 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.Backdrop
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
+import io.github.chenlongapps.modelatlas.ui.components.glass.captureGlassBackdrop
+import io.github.chenlongapps.modelatlas.ui.components.glass.glassControl
+import io.github.chenlongapps.modelatlas.ui.components.glass.rememberGlassBackdrop
+import io.github.chenlongapps.modelatlas.ui.modellist.CatalogMotion
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
@@ -169,6 +197,14 @@ private fun ModelDetailBody(
     val stateHolder = rememberSaveableStateHolder()
     val layoutDirection = LocalLayoutDirection.current
     val background = MaterialTheme.colorScheme.surfaceContainerLowest
+    val headerBackdrop = rememberGlassBackdrop(background)
+    val sectionBackdrop = rememberGlassBackdrop(background)
+    val density = LocalDensity.current
+    var tabHeight by remember { mutableStateOf(Dimensions.MinTouchTarget + Spacing.ExtraSmall * 2) }
+    val savedShape by animateIntAsState(
+        if (favoriteState.isFavorite) 32 else 50,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(), label = "Favorite corners",
+    )
     val containerColor = if (LocalModelSharedTransition.current != null) Color.Transparent else background
     val hasContent = uiState.status == ModelDetailStatus.CONTENT
     val model = uiState.detail.takeIf { hasContent }
@@ -196,14 +232,23 @@ private fun ModelDetailBody(
         contentWindowInsets = windowInsets,
     ) { padding ->
         Column(Modifier.fillMaxSize().consumeWindowInsets(padding)) {
+            val showSummary by remember { derivedStateOf { sharedListState.firstVisibleItemIndex == 0 } }
+            val barBackdrop = when {
+                !hasContent -> null
+                showSummary -> headerBackdrop
+                else -> sectionBackdrop
+            }
             DetailHeaderBar(onBack, padding.calculateTopPadding(), model?.name, { if (hasContent) collapseProgress else 0f },
-                Modifier.padding(start = padding.calculateStartPadding(layoutDirection),
+                barBackdrop,
+                Modifier.zIndex(1f).padding(start = padding.calculateStartPadding(layoutDirection),
                     end = padding.calculateEndPadding(layoutDirection))) {
                 IconToggleButton(
                     checked = favoriteState.isFavorite,
                     onCheckedChange = { onToggleFavorite() },
                     enabled = favoriteState.isLoaded && !favoriteState.isSaving && (hasContent || favoriteState.isFavorite),
-                    modifier = Modifier.testTag("detail-favorite").semantics {
+                    modifier = Modifier.size(Dimensions.MinTouchTarget)
+                        .glassControl(barBackdrop, RoundedCornerShape(savedShape.coerceIn(0, 50)))
+                        .testTag("detail-favorite").semantics {
                         stateDescription = favoriteDescription
                     },
                 ) {
@@ -237,14 +282,17 @@ private fun ModelDetailBody(
                             start = padding.calculateStartPadding(layoutDirection),
                             end = padding.calculateEndPadding(layoutDirection),
                         ),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                     ) {
                         item(key = "header") {
-                            ModelDetailHeader(model, { collapseProgress }, onNameBoundsChanged = { nameBounds = it },
-                                sharedElementsEnabled = sharedElementsVisible)
+                            Box(Modifier.captureGlassBackdrop(headerBackdrop)) {
+                                ModelDetailHeader(model, { collapseProgress }, onNameBoundsChanged = { nameBounds = it },
+                                    sharedElementsEnabled = sharedElementsVisible)
+                            }
                         }
                         item(key = "tabs") {
-                            DetailTabs(activeTab, onSelect = { selected ->
+                            DetailTabs(pagerState, sectionBackdrop, Modifier.zIndex(1f).onSizeChanged {
+                                tabHeight = with(density) { it.height.toDp() }
+                            }, onSelect = { selected ->
                                 scope.launch { pagerState.animateScrollToPage(selected.ordinal) }
                             })
                         }
@@ -252,7 +300,12 @@ private fun ModelDetailBody(
                             // 只有标签正文参与横向分页；有界视口让正文继续使用惰性列表。
                             HorizontalPager(
                                 state = pagerState,
-                                modifier = Modifier.fillMaxWidth().height(viewportHeight)
+                                // 正文延伸到标签背后，外层按扣除重叠后的高度计算滚动终点。
+                                modifier = Modifier.fillMaxWidth().layout { measurable, constraints ->
+                                    val page = measurable.measure(constraints)
+                                    val overlap = tabHeight.roundToPx().coerceAtMost(page.height)
+                                    layout(page.width, page.height - overlap) { page.place(0, -overlap) }
+                                }.height(viewportHeight).captureGlassBackdrop(sectionBackdrop)
                                     .testTag("model-detail-pager").nestedScroll(sectionScrollConnection),
                                 key = { DetailTab.entries[it].name },
                             ) { page ->
@@ -264,7 +317,8 @@ private fun ModelDetailBody(
                                             if (tab == activeTab) Modifier.testTag("model-detail-content")
                                             else Modifier.clearAndSetSemantics {},
                                         ),
-                                        contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + Spacing.SubpageBottom),
+                                        contentPadding = PaddingValues(top = tabHeight + Spacing.SectionGap,
+                                            bottom = padding.calculateBottomPadding() + Spacing.SubpageBottom),
                                         verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
                                     ) {
                                         when (tab) {
@@ -339,34 +393,50 @@ private fun rememberDetailCollapseProgress(listState: LazyListState, nameBounds:
 }
 
 @Composable
-private fun DetailTabs(selected: DetailTab, onSelect: (DetailTab) -> Unit) {
-    val minimumTabWidth = 64.dp * LocalDensity.current.fontScale
-    val background = MaterialTheme.colorScheme.surfaceContainerLowest
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Spacing.PageGutter).testTag("model-detail-tabs")) {
-        val scrollable = maxWidth < minimumTabWidth * DetailTab.entries.size
-        val tabs: @Composable () -> Unit = {
+private fun DetailTabs(pager: PagerState, backdrop: Backdrop?, modifier: Modifier, onSelect: (DetailTab) -> Unit) {
+    val minimumTabWidth = 88.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val colors = MaterialTheme.colorScheme
+    val scroll = rememberScrollState()
+    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = Spacing.PageGutter).testTag("model-detail-tabs")
+        .glassControl(backdrop).padding(Spacing.ExtraSmall)) {
+        val count = DetailTab.entries.size
+        val tabWidth = maxOf(maxWidth / count, minimumTabWidth)
+        val density = LocalDensity.current
+        LaunchedEffect(pager.currentPage, tabWidth, maxWidth, density) {
+            val target = with(density) { (tabWidth * (pager.currentPage + 0.5f) - maxWidth / 2).roundToPx() }
+            scroll.animateScrollTo(target.coerceIn(0, scroll.maxValue))
+        }
+        Row(Modifier.horizontalScroll(scroll).selectableGroup().drawBehind {
+            val position = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, count - 1f)
+            val index = if (layoutDirection == LayoutDirection.Rtl) count - 1 - position else position
+            val width = size.width / count
+            drawRoundRect(colors.primaryContainer, Offset(width * index, 0f), Size(width, size.height),
+                CornerRadius(size.height / 2))
+        }) {
             DetailTab.entries.forEach { tab ->
-                Tab(
-                    selected = selected == tab, onClick = { onSelect(tab) },
-                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag("detail-tab:${tab.name}"),
-                    selectedContentColor = MaterialTheme.colorScheme.primary,
-                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                val selected = pager.currentPage == tab.ordinal
+                val interactions = remember { MutableInteractionSource() }
+                val pressed by interactions.collectIsPressedAsState()
+                val focused by interactions.collectIsFocusedAsState()
+                val hovered by interactions.collectIsHoveredAsState()
+                Box(
+                    Modifier.width(tabWidth).heightIn(min = Dimensions.MinTouchTarget).testTag("detail-tab:${tab.name}")
+                        .clip(CircleShape).drawBehind {
+                            if (pressed || focused || hovered) {
+                                drawRect(colors.onSurface, alpha = if (pressed || focused) .12f else .08f)
+                            }
+                        }.selectable(selected, interactions, indication = null, role = Role.Tab, onClick = { onSelect(tab) }),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         stringResource(tab.label),
-                        if (scrollable) Modifier.padding(horizontal = Spacing.Medium, vertical = Spacing.Large)
-                        else Modifier.fillMaxWidth().padding(horizontal = Spacing.ExtraSmall, vertical = Spacing.Large),
+                        Modifier.fillMaxWidth().padding(horizontal = Spacing.ExtraSmall, vertical = Spacing.Small),
                         style = MaterialTheme.typography.labelLarge,
-                        textAlign = if (scrollable) TextAlign.Start else TextAlign.Center,
+                        color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
-        }
-        if (!scrollable) {
-            PrimaryTabRow(selected.ordinal, containerColor = background, tabs = tabs)
-        } else {
-            PrimaryScrollableTabRow(selected.ordinal, containerColor = background,
-                edgePadding = 0.dp, minTabWidth = minimumTabWidth, tabs = tabs)
         }
     }
 }

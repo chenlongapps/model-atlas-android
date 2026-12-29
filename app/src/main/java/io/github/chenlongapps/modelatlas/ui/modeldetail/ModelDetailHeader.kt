@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +36,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.Backdrop
+import io.github.chenlongapps.modelatlas.ui.components.glass.glassControl
+import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentity
-import io.github.chenlongapps.modelatlas.ui.model.ModelInfoBadge
 import io.github.chenlongapps.modelatlas.ui.model.ModelModalities
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
@@ -60,7 +63,7 @@ internal fun ModelDetailHeader(
     Column(Modifier.fillMaxWidth().testTag("model-detail-summary").onPlaced { headerCoordinates = it }) {
         Column(
             Modifier.fillMaxWidth().testTag("model-detail-hero").padding(horizontal = Spacing.DoubleExtraLarge)
-                .padding(top = Spacing.Small, bottom = Spacing.DoubleExtraLarge),
+                .padding(top = Spacing.Small, bottom = Spacing.ExtraLarge),
             verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
         ) {
             ModelIdentity(
@@ -98,7 +101,10 @@ internal fun ModelDetailHeader(
                         horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap, Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
                     ) {
-                        capabilities.forEach { (label, _) -> ModelInfoBadge(stringResource(label)) }
+                        capabilities.forEach { (label, _) ->
+                            Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
+                                color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.ExtraSmall))
+                        }
                     }
                 }
             }
@@ -112,37 +118,31 @@ internal fun DetailHeaderBar(
     topInset: Dp,
     modelName: String?,
     collapseProgress: () -> Float,
+    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     action: @Composable () -> Unit = {},
 ) {
     val title = stringResource(R.string.detail_title)
     Row(
         modifier.fillMaxWidth().padding(top = topInset).testTag("model-detail-header")
-            .padding(horizontal = Spacing.Small, vertical = Spacing.ExtraSmall),
+            .padding(horizontal = Spacing.PageGutter, vertical = Spacing.Small),
         horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap), verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
+        IconButton(onClick = onBack, modifier = Modifier.size(Dimensions.MinTouchTarget).glassControl(backdrop)) {
             Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
         }
-        // 两层文字始终参与测量，滚动仅改变绘制与语义，不让返回栏高度或正文位置跳动。
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            Text(stringResource(R.string.app_name), Modifier.fillMaxWidth().graphicsLayer {
-                val progress = collapseProgress()
-                alpha = 1f - progress
-                translationY = -8.dp.toPx() * progress
-            }.clearAndSetSemantics {
-                if (collapseProgress() < 0.5f) {
-                    contentDescription = title
-                    heading()
-                }
-            }, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                letterSpacing = 2.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.weight(1f).heightIn(min = Dimensions.MinTouchTarget).semantics {
+            if (collapseProgress() < 0.5f) {
+                contentDescription = title
+                heading()
+            }
+        }, contentAlignment = Alignment.Center) {
             if (modelName != null) Text(modelName,
-                Modifier.fillMaxWidth().testTag("model-detail-collapsed-name").graphicsLayer {
+                Modifier.testTag("model-detail-collapsed-name").graphicsLayer {
                     val progress = collapseProgress()
                     alpha = progress
                     translationY = 8.dp.toPx() * (1f - progress)
-                }.clearAndSetSemantics {
+                }.glassControl(backdrop).padding(horizontal = Spacing.Large, vertical = Spacing.Small).clearAndSetSemantics {
                     if (collapseProgress() >= 0.5f) {
                         contentDescription = modelName
                         heading()
