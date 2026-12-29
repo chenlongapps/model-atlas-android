@@ -102,26 +102,23 @@ class FavoritesScreenTest {
         compose.mainClock.advanceTimeBy(160)
         compose.runOnIdle {
             assertTrue(repository.items.value.isEmpty())
-            assertTrue(removal.awaitingReturn)
-            assertEquals("lab/a", removal.retained?.favorite?.identity?.id)
+            assertEquals(model.id, removal.pinnedId)
         }
         val returning = changedBounds(before, compose.onRoot().captureToImage().toPixelMap())
         assertTrue("必须缩回原卡，不能直接整页淡出: $returning", returning.width > pinnedSource.width + 1 && returning.width < before.width - 1)
         assertTrue(returning.height > pinnedSource.height + 1 && returning.height < before.height - 1)
         assertEquals("返回途中后续卡片不能提前补位", secondBefore,
             compose.onNodeWithTag("model:lab/b", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top, 1f)
-        compose.mainClock.advanceTimeUntil(1_500) { !removal.awaitingReturn }
-        compose.waitForIdle()
-        compose.onNodeWithTag("model-detail-screen").assertDoesNotExist()
+        awaitCatalogReturn()
         compose.mainClock.advanceTimeBy(500)
         compose.mainClock.autoAdvance = true
         sourceModel("model-list").assertIsDisplayed()
         assertTrue(compose.onNodeWithTag("model:lab/b").fetchSemanticsNode().boundsInRoot.top <
             sourceModel("model-list").fetchSemanticsNode().boundsInRoot.top)
-        compose.runOnIdle { assertNull(removal.retained) }
+        compose.onNodeWithTag("model-favorite:lab/a", useUnmergedTree = true).assertDoesNotExist()
     }
 
-    @Test fun lastUnavailableFavoriteWaitsForFallbackReturnAndCardFadeBeforeEmptyState() {
+    @Test fun lastUnavailableFavoriteKeepsSourceUntilFallbackReturnThenShowsEmptyState() {
         repository.items.value = listOf(favorite(available = false))
         catalog.value = emptyList()
         show()
@@ -132,29 +129,24 @@ class FavoritesScreenTest {
         compose.mainClock.advanceTimeBy(160)
         compose.runOnIdle {
             assertTrue(repository.items.value.isEmpty())
-            assertTrue(removal.awaitingReturn)
-            assertNotNull(removal.retained)
+            assertEquals(model.id, removal.pinnedId)
         }
+        compose.onNodeWithTag("favorite-unavailable:lab/a", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("目录暂时为空").assertDoesNotExist()
-        compose.mainClock.advanceTimeUntil(1_500) { !removal.awaitingReturn }
-        compose.waitForIdle()
-        compose.onNodeWithTag("model-detail-screen").assertDoesNotExist()
-        compose.onNodeWithText("目录暂时为空").assertDoesNotExist()
-        compose.mainClock.advanceTimeBy(80)
-        compose.runOnIdle { assertNotNull(removal.retained) }
-        compose.onNodeWithText("目录暂时为空").assertDoesNotExist()
-        compose.mainClock.advanceTimeBy(300)
-        compose.onNodeWithText("目录暂时为空").assertIsDisplayed()
+        awaitCatalogReturn()
         compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("favorite-unavailable:lab/a").assertDoesNotExist()
+        compose.onNodeWithText("目录暂时为空").assertIsDisplayed()
     }
 
-    @Test fun externalRemovalDoesNotRetainSourceOrFreezeTheList() {
+    @Test fun externalRemovalUpdatesCatalogAfterBack() {
         repository.items.value = listOf(favorite())
         show()
         sourceModel("model-list").performClick()
         compose.runOnIdle { repository.items.value = emptyList() }
-        compose.runOnIdle { assertNull(removal.retained) }
+        compose.runOnIdle { assertEquals(model.id, removal.pinnedId) }
         compose.onNodeWithContentDescription("返回").performClick()
+        compose.runOnIdle { assertNull(removal.pinnedId) }
         sourceModel("model-list").assertIsDisplayed()
         compose.onNodeWithTag("model-favorite:lab/a", useUnmergedTree = true).assertDoesNotExist()
     }
@@ -177,11 +169,10 @@ class FavoritesScreenTest {
         assertEquals("未参与共享变换的相邻卡片保持位置，不滚回列表头部", neighbor,
             compose.onNodeWithTag("model:lab/8", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
         compose.runOnIdle {
-            assertTrue(removal.awaitingReturn)
-            assertEquals(model, removal.retained?.favorite?.model)
+            assertEquals(model.id, removal.pinnedId)
+            assertTrue(repository.items.value.none { it.identity.id == model.id })
         }
-        compose.mainClock.advanceTimeUntil(1_500) { !removal.awaitingReturn }
-        compose.waitForIdle()
+        awaitCatalogReturn()
         // 共享元素的中间帧本来就会变换根坐标；交接后才核对原卡的精确尺寸。
         val retainedBounds = compose.onNode(hasTestTag("model:lab/a") and hasAnyAncestor(hasTestTag("model-list")),
             useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -196,7 +187,7 @@ class FavoritesScreenTest {
         compose.onNodeWithText("$0").assertIsDisplayed()
     }
 
-    @Test fun lateListEmissionStillPlaysCardExitOnlyAfterReturn() {
+    @Test fun lateListEmissionRemovesUnavailableCardAfterReturnWithoutRepinning() {
         repository.items.value = listOf(favorite(false))
         catalog.value = emptyList()
         repository.deferRemovalEmission = true
@@ -204,18 +195,13 @@ class FavoritesScreenTest {
         compose.onNodeWithTag("favorite-unavailable:lab/a").performClick()
         compose.onNodeWithContentDescription("取消收藏").performClick()
         compose.onNodeWithTag("model-detail-screen").assertDoesNotExist()
-        compose.runOnIdle {
-            assertFalse(removal.awaitingReturn)
-            assertNotNull(removal.retained)
-        }
-        compose.mainClock.autoAdvance = false
-        compose.runOnIdle { repository.items.value = emptyList() }
-        compose.mainClock.advanceTimeBy(80)
-        compose.runOnIdle { assertNotNull("晚到的 Flow 也不能直接移除卡片", removal.retained) }
+        compose.runOnIdle { assertNull(removal.pinnedId) }
+        compose.onNodeWithTag("favorite-unavailable:lab/a").assertIsDisplayed()
         compose.onNodeWithText("目录暂时为空").assertDoesNotExist()
-        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle { repository.items.value = emptyList() }
+        compose.onNodeWithTag("favorite-unavailable:lab/a").assertDoesNotExist()
         compose.onNodeWithText("目录暂时为空").assertIsDisplayed()
-        compose.mainClock.autoAdvance = true
+        compose.runOnIdle { assertNull(removal.pinnedId) }
     }
 
     @Test fun buttonAndSystemBackKeepFavoritePriceAndCatalogSource() {
@@ -262,7 +248,7 @@ class FavoritesScreenTest {
         compose.onNodeWithText("收藏操作未能保存，请重试。").assertIsDisplayed()
         compose.onNodeWithTag("model-detail-screen").assertIsDisplayed()
         compose.onNodeWithContentDescription("取消收藏").assertIsEnabled()
-        compose.runOnIdle { assertNull(removal.retained) }
+        compose.runOnIdle { assertEquals(model.id, removal.pinnedId) }
         compose.runOnIdle { repository.failWrite = false }
         compose.onNodeWithContentDescription("取消收藏").performClick()
         compose.onNodeWithTag("nav-models").assertIsSelected()
@@ -357,6 +343,12 @@ class FavoritesScreenTest {
         compose.onNodeWithText("当前目录不可用").assertIsDisplayed()
     }
 
+    private fun awaitCatalogReturn() {
+        compose.mainClock.advanceTimeUntil(1_500) { removal.pinnedId == null }
+        compose.waitForIdle()
+        compose.onNodeWithTag("model-detail-screen").assertDoesNotExist()
+    }
+
     private fun sourceModel(list: String) = compose.onNode(hasTestTag("model:lab/a") and hasAnyAncestor(hasTestTag(list)))
 
     private fun show(dark: Boolean = false) {
@@ -433,14 +425,13 @@ class FavoriteRemovalAnimationDisabledTest {
                 }
             }
         }
-        compose.runOnIdle {
-            removal.begin("lab/a")
-            state.value = FavoritesUiState(false)
-        }
-        compose.runOnIdle { assertNotNull(removal.retained) }
+        compose.onNodeWithTag("favorite-unavailable:lab/a").performClick()
+        compose.runOnIdle { state.value = FavoritesUiState(false) }
+        compose.runOnIdle { assertEquals("lab/a", removal.pinnedId) }
+        compose.onNodeWithTag("favorite-unavailable:lab/a").assertIsDisplayed()
         compose.onNodeWithText("目录暂时为空").assertDoesNotExist()
         compose.runOnIdle { removal.finishReturn() }
         compose.onNodeWithText("目录暂时为空").assertIsDisplayed()
-        compose.runOnIdle { assertNull(removal.retained) }
+        compose.runOnIdle { assertNull(removal.pinnedId) }
     }
 }
