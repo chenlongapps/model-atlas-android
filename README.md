@@ -13,6 +13,9 @@
   &nbsp; · &nbsp; <a href="README.md">English</a> / <a href="README.zh-CN.md">简体中文</a>
 </p>
 
+> [!WARNING]
+> This project is in early development. Backward compatibility is not guaranteed before the 1.0.0 release. Updates may result in local data loss or require reinstallation.
+
 ## Screenshots
 
 <p align="center">

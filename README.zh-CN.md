@@ -13,6 +13,9 @@
   &nbsp; · &nbsp; <a href="README.md">English</a> / <a href="README.zh-CN.md">简体中文</a>
 </p>
 
+> [!WARNING]
+> 项目仍处于早期开发阶段。1.0.0 正式发布前，不保证版本间的向后兼容性。升级可能导致本地数据丢失，也可能需要重新安装应用。
+
 ## 应用截图
 
 <p align="center">

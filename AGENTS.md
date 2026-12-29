@@ -17,6 +17,7 @@ Kotlin 源码位于 `app/src/main/java/io/github/chenlongapps/modelatlas/`，入
 
 ## 工程约束
 
+- **版本兼容性**　1.0.0 正式发布前，无需兼容应用的历史版本。可直接调整数据库结构、存储格式、内部接口和数据模型，无需为旧版本保留兼容分支或迁移逻辑。以 1.0.0 为向后兼容的起点。
 - 单模块 `:app`，使用 `./gradlew`。Gradle Daemon 用 **JDK 25**，Java 源码和目标版本为 **17**，compileSdk 和 targetSdk 为 **37**，minSdk 为 **33**。
 - 插件和依赖版本集中在 `gradle/libs.versions.toml`。AGP 9 内置 Kotlin，禁止添加 `org.jetbrains.kotlin.android`。
 - Hilt 和 Room3 用 KSP，禁用 kapt。使用 `androidx.room3` 和 `@ColumnTypeConverter`／`@ColumnTypeConverters`，不用 Room2 包名和注解。不另建重复测试数据库或 Room `kspTest`。
@@ -28,7 +29,7 @@ Kotlin 源码位于 `app/src/main/java/io/github/chenlongapps/modelatlas/`，入
 - **分层**　DTO、Entity／本地 JSON 与应用模型分离。Route 获取 ViewModel 并按生命周期收集状态。`Screen(uiState, callbacks)` 不依赖注入，可预览、可独立测试。
 - **数据来源**　规范模型、评测和中文来自 Atlas，服务商和价格来自 Models.dev。仅按显式 `canonical_model_id` 关联，规范模型和服务字段不互补，不推算缺失值。区分 null、false、零和空集合。
 - **快照**　目录、成绩、定义和发布状态在同一事务提交。远端替换不动收藏，后台写库不得自动改变当前列表的[展示快照](docs/architecture.md#数据与状态流转)。
-- **迁移**　按[本地数据](docs/local-data.md)显式迁移并保留用户数据，禁止破坏性重建或清数据。修改列时同步导出 Schema，检查 Debug 字段白名单和校验逻辑。
+- **迁移**　从 1.0.0 及后续版本升级时，按[本地数据](docs/local-data.md)显式迁移并保留用户数据，禁止破坏性重建或清数据。所有版本修改列时都要同步导出 Schema，检查 Debug 字段白名单和校验逻辑。
 - **导航**　助手使用独立的 Navigation 3 路由，不进主 Pager。详情、榜单和设置子页保留在 Main 外壳。局部改动不得附带迁移导航或改写共享转场。
 - **AI 存储**　配置用独立 DataStore 和 Keystore 加密，读写失败不自动覆盖。凭据不得进入日志、SavedState 或备份。运行时不读 `local.properties`。会话和聊天草稿仅存本机，配置草稿仅留内存。
 - **AI 请求**　禁止自动重发付费请求、重定向或重放 POST。
