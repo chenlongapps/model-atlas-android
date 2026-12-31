@@ -7,6 +7,8 @@ import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -26,12 +28,19 @@ class HttpAtlasDataSource @Inject constructor(
     client: OkHttpClient,
     @IoDispatcher private val dispatcher: CoroutineDispatcher,
     private val logos: AtlasLogoStore? = null,
+    private val selection: AtlasBenchmarkSelectionStore? = null,
 ) : AtlasDataSource {
     private val http = AtlasHttpSource(client)
 
     override suspend fun fetch(): AtlasRelease = withContext(dispatcher) {
-        AtlasReleaseLoader { path, limit -> http.download(ATLAS_BASE_URL + path, limit) }
-            .load { manifest -> logos?.refresh(manifest.logoFiles) }
+        coroutineScope {
+            // 精选评测不在清单内，与目录并行读取；失败保留上次成功列表，不影响目录提交。
+            val refresh = async { selection?.refresh() }
+            val release = AtlasReleaseLoader { path, limit -> http.download(ATLAS_BASE_URL + path, limit) }
+                .load { manifest -> logos?.refresh(manifest.logoFiles) }
+            refresh.await()
+            release
+        }
     }
 }
 

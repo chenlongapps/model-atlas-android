@@ -185,4 +185,16 @@ class BenchmarkBoardMapperTest {
         assertEquals("1", board.version)
         assertTrue(board.rankings.isEmpty())
     }
+
+    @Test fun selectionFiltersDisplayAndFollowsConfiguredOrderWithoutChangingBoards() {
+        val boards = listOf("alpha", "beta", "gamma").map { id ->
+            listOf(BenchmarkRankingRecord(definition.copy(id = id, name = id), emptyList()))
+                .toBenchmarkBoards().single()
+        }
+        assertEquals(boards, boards.selectBenchmarks(emptyList()))
+        assertEquals(listOf("gamma", "alpha"),
+            boards.selectBenchmarks(listOf("gamma", "removed", "alpha")).map { it.benchmarkId })
+        assertEquals(boards.filter { it.benchmarkId == "beta" },
+            boards.selectBenchmarks(listOf("beta")))
+    }
 }

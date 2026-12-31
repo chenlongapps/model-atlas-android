@@ -20,7 +20,9 @@ import io.github.chenlongapps.modelatlas.data.local.RoomCatalogStore
 import io.github.chenlongapps.modelatlas.data.remote.ModelsDevApi
 import io.github.chenlongapps.modelatlas.data.remote.ModelsDevJson
 import io.github.chenlongapps.modelatlas.data.remote.atlas.AtlasDataSource
+import io.github.chenlongapps.modelatlas.data.remote.atlas.AtlasBenchmarkSelectionStore
 import io.github.chenlongapps.modelatlas.data.remote.atlas.HttpAtlasDataSource
+import io.github.chenlongapps.modelatlas.data.model.BenchmarkSelection
 import io.github.chenlongapps.modelatlas.data.repository.DefaultModelRepository
 import io.github.chenlongapps.modelatlas.data.repository.BenchmarkRepository
 import io.github.chenlongapps.modelatlas.data.repository.RoomBenchmarkRepository
@@ -50,6 +52,9 @@ annotation class IoDispatcher
 abstract class DataBindings {
     @Binds
     abstract fun benchmarks(repository: RoomBenchmarkRepository): BenchmarkRepository
+
+    @Binds
+    abstract fun benchmarkSelection(store: AtlasBenchmarkSelectionStore): BenchmarkSelection
 
     @Binds
     abstract fun atlas(source: HttpAtlasDataSource): AtlasDataSource

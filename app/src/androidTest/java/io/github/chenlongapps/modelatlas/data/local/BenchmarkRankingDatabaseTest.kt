@@ -10,6 +10,7 @@ import io.github.chenlongapps.modelatlas.data.local.entity.ModelEntity
 import io.github.chenlongapps.modelatlas.data.mapper.CatalogMapper
 import io.github.chenlongapps.modelatlas.data.mapper.mapAtlas
 import io.github.chenlongapps.modelatlas.data.model.LlmInclusionPolicy
+import io.github.chenlongapps.modelatlas.data.model.BenchmarkSelection
 import io.github.chenlongapps.modelatlas.data.repository.RoomBenchmarkRepository
 import io.github.chenlongapps.modelatlas.testing.fixtureAtlasRelease
 import java.util.UUID
@@ -83,6 +84,29 @@ class BenchmarkRankingDatabaseTest {
         assertEquals(6, full.rankings.size)
         assertEquals(full.rankings.take(3), overview.rankings)
         assertNull(repo.observeLeaderboard(overview.id + "old").first())
+    }
+
+    @Test fun selectedBenchmarksFilterOverviewAndLeaderboardWithoutDroppingStoredScores() = runBlocking {
+        val initial = snapshot("selection", 10.0)
+        val other = definition.copy(id = "other", name = "Other")
+        val otherScore = initial.scores!!.single().copy(id = "score-other", benchmarkId = "other", score = 20.0)
+        dao.replaceCatalog(initial.copy(definitions = listOf(definition, other), scores = initial.scores + otherScore))
+        val requested = MutableStateFlow(true)
+        val selection = MutableStateFlow(listOf("other"))
+        val repo = RoomBenchmarkRepository(db, Dispatchers.IO, object : BenchmarkSelection {
+            override val selectedIds = selection
+        })
+
+        assertEquals(listOf("other"), repo.observeOverview(requested).first().map { it.benchmarkId })
+        val all = RoomBenchmarkRepository(db, Dispatchers.IO).observeOverview(requested).first()
+        assertEquals(listOf("test", "other"), all.map { it.benchmarkId })
+        assertEquals(2, all.sumOf { it.rankings.size })
+        assertNull(repo.observeLeaderboard(all.single { it.benchmarkId == "test" }.id).first())
+        assertEquals("other", repo.observeLeaderboard(all.single { it.benchmarkId == "other" }.id).first()!!.benchmarkId)
+
+        // 精选为空时回退全量，成绩仍按同一投影生成。
+        selection.value = emptyList()
+        assertEquals(listOf("test", "other"), repo.observeOverview(requested).first().map { it.benchmarkId })
     }
 
     @Test fun nestedTransactionReadsLatestIdentityScoresAndDefinitionsTogether() = runBlocking {

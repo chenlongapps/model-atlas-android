@@ -10,6 +10,16 @@ import io.github.chenlongapps.modelatlas.data.model.LlmInclusionPolicy
 internal fun BenchmarkDefinitionEntity.benchmarkBoardId(): String =
     listOf(id, version, metric, unit.orEmpty()).joinToString("|") { "${it.length}:$it" }
 
+/**
+ * 精选列表只决定总览的展示范围与顺序，不改已收录的成绩和定义。
+ * 空列表表示未配置或不可用，回退全量；精选中的未知 ID 不生成榜单。
+ */
+internal fun List<BenchmarkBoard>.selectBenchmarks(selectedIds: List<String>): List<BenchmarkBoard> {
+    if (selectedIds.isEmpty()) return this
+    val order = selectedIds.withIndex().associate { (index, id) -> id to index }
+    return filter { it.benchmarkId in order }.sortedBy { order.getValue(it.benchmarkId) }
+}
+
 /** 兼容版本并入定义版本，保留成绩原始版本。总览只生成前三行的展示对象。 */
 internal fun List<BenchmarkRankingRecord>.toBenchmarkBoards(limit: Int = Int.MAX_VALUE): List<BenchmarkBoard> = map { record ->
     val definition = record.definition

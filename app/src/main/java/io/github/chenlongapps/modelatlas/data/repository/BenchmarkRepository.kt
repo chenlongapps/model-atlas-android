@@ -4,12 +4,15 @@ import io.github.chenlongapps.modelatlas.data.local.CatalogDatabase
 import io.github.chenlongapps.modelatlas.data.local.observeCatalogRead
 import io.github.chenlongapps.modelatlas.data.local.readWhenRequested
 import io.github.chenlongapps.modelatlas.data.mapper.benchmarkBoardId
+import io.github.chenlongapps.modelatlas.data.mapper.selectBenchmarks
 import io.github.chenlongapps.modelatlas.data.mapper.toBenchmarkBoards
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
+import io.github.chenlongapps.modelatlas.data.model.BenchmarkSelection
 import io.github.chenlongapps.modelatlas.di.IoDispatcher
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -29,12 +32,16 @@ interface BenchmarkRepository {
 class RoomBenchmarkRepository @Inject constructor(
     private val database: CatalogDatabase,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val selection: BenchmarkSelection = BenchmarkSelection.Unspecified,
 ) : BenchmarkRepository {
     private val dao get() = database.catalogDao()
 
-    override fun observeOverview(requested: Flow<Boolean>) = database.observeCatalogRead(
-        requested, "benchmark_definitions", "benchmark_scores", "models",
-    ) { dao.readBenchmarkRankings().toBenchmarkBoards(limit = 3) }
+    override fun observeOverview(requested: Flow<Boolean>) = combine(
+        database.observeCatalogRead(
+            requested, "benchmark_definitions", "benchmark_scores", "models",
+        ) { dao.readBenchmarkRankings().toBenchmarkBoards(limit = 3) },
+        selection.selectedIds,
+    ) { boards, selectedIds -> boards.selectBenchmarks(selectedIds) }
         .onStart { database.prepareBenchmarkReads() }
         .distinctUntilChanged().flowOn(ioDispatcher)
 
@@ -42,11 +49,14 @@ class RoomBenchmarkRepository @Inject constructor(
         // 榜单 ID 以长度为前缀，定义 ID 本身可包含分隔符。
         val length = boardId.substringBefore(':').toIntOrNull()
         val definitionId = boardId.substringAfter(':', "").take(length?.coerceAtLeast(0) ?: 0)
-        return dao.observeBenchmarkRanking(definitionId)
-            .map { record ->
-                record?.takeIf { it.definition.benchmarkBoardId() == boardId }
-                    ?.let { listOf(it).toBenchmarkBoards().single() }
-            }
+        return combine(
+            dao.observeBenchmarkRanking(definitionId),
+            selection.selectedIds,
+        ) { record, selectedIds ->
+            record?.takeIf { it.definition.benchmarkBoardId() == boardId }
+                ?.takeIf { selectedIds.isEmpty() || it.definition.id in selectedIds }
+                ?.let { listOf(it).toBenchmarkBoards().single() }
+        }
             .onStart { database.prepareBenchmarkReads() }
             .distinctUntilChanged().flowOn(ioDispatcher)
     }

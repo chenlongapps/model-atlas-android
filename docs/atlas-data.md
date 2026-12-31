@@ -8,6 +8,7 @@
 | --- | --- |
 | `models.json` | `{ "<lab>/<model-id>": { ... } }`；条目 `schema = 2`，字典键是唯一规范 ID，无内嵌 `id` |
 | `benchmarks.json` | `{ "<benchmark-id>": { ...定义... } }`，不是成绩列表 |
+| `benchmark-selection.json` | 评测总览的精选定义 ID 数组，按展示顺序排列；独立于 `files`、`data_version` |
 | `i18n/zh-CN.json` | 原样读取 `model.descriptions`、`benchmark.description`，不改远程表结构 |
 | `manifest.json` | `schema_version = 1`、`data_version`、`git_commit`、`published_at`、`files` 的 SHA-256 与字节数 |
 | `LICENSE.models-dev` | 校验发布包上游许可与客户端已展示的随包文本一致；变化时拒绝更新，等待人工复核 |
@@ -26,6 +27,14 @@
 - `total_billion` 为完整模型总量，`active_billion` 为来源明确披露的每 token 激活量，均以 **B（十亿）** 为单位，必须是有限正数；同时存在时激活量不能大于总量。JSON 字符串数字、布尔、零、负数、无穷或仅有说明的空参数表均拒绝。
 - 有完整总量或激活量时必须有非空、不重复的 HTTP(S) `sources`；可选 `notes` 保留原文及统计范围，不自行翻译或补充。组件各有非空名称、数值及自己的来源，同一模型内组件名称不重复。整体参数表可缺失；仅有组件时父表不必重复来源。
 - 用 JSON 数字和 `BigDecimal` 往返，不经 Double 舍入。参数属于规范模型，参与快照比较；新发布缺失时清旧值。展示格式见[页面字段](page-information.md#通用规则)。
+
+## 精选评测
+
+`benchmark-selection.json` 只决定评测页的展示范围与顺序，不改收录：成绩、定义和详情仍保存整份发布包。该文件不在清单 `files` 内，`HttpAtlasDataSource` 与目录发布并行读取，不参与目录事务；下载失败、非字符串数组、空白或重复 ID 都整份忽略。
+
+- 成功后把内容写入 `noBackupFilesDir/atlas-benchmark-selection.json` 并立即生效，启动时先恢复该缓存，因此离线也能沿用上次成功的列表。文件写入失败只影响下次启动。
+- 非空列表时总览只展示其中的定义（未收录的 ID 跳过），并按配置顺序排列；列表为空、从未成功读取或缓存损坏时回退全量。
+- 完整榜单仅能从总览进入，配置变更后不再属于精选的榜单按已移除处理。模型详情、双模型对比和助手的评测读取不受影响，始终使用全部已收录成绩。
 
 ## 发布校验及同步
 
