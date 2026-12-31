@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.ui.transition.SharedPageTransitionDurationMillis
+import io.github.chenlongapps.modelatlas.ui.transition.scaleSharedIdentity
 
 // 用榜单 ID（包含实际版本／指标／单位），不能只按共用 Logo 的评测定义 ID 匹配。
 internal data class BenchmarkContainerKey(val boardId: String)
@@ -89,8 +90,8 @@ internal fun Modifier.benchmarkSharedElement(boardId: String, role: BenchmarkIde
         this@benchmarkSharedElement.testTag("benchmark-shared:$boardId:$role").sharedBounds(
             state, context.visibilityScope, enter = EnterTransition.None, exit = ExitTransition.None,
             boundsTransform = { _, _ -> tween(SharedPageTransitionDurationMillis) },
-            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(), zIndexInOverlay = 2f,
-        ).graphicsLayer { alpha = if (state.isMatchFound) opacity else 1f }
+            resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds, zIndexInOverlay = 2f,
+        ).scaleSharedIdentity(state).graphicsLayer { alpha = if (state.isMatchFound) opacity else 1f }
     }
 }
 
@@ -116,10 +117,10 @@ internal fun Modifier.benchmarkSharedResult(boardId: String?, modelId: String, r
                 tagged.sharedBounds(
                     state, context.visibilityScope, enter = EnterTransition.None, exit = ExitTransition.None,
                     boundsTransform = { _, _ -> tween(SharedPageTransitionDurationMillis) },
-                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-                        ContentScale.Fit, if (role == BenchmarkResultRole.SCORE) Alignment.CenterEnd else Alignment.TopStart,
-                    ),
+                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                     zIndexInOverlay = 2.2f,
+                ).scaleSharedIdentity(
+                    state, ContentScale.Fit, if (role == BenchmarkResultRole.SCORE) Alignment.CenterEnd else Alignment.TopStart,
                 ).graphicsLayer { alpha = if (state.isMatchFound) opacity else 1f }
             }
         }

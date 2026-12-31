@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.chenlongapps.modelatlas.ui.transition.scaleSharedIdentity
 
 /** 仅供页面交接使用，不作为详情数据、不写入保存状态或数据库。 */
 internal data class ModelIdentitySnapshot(
@@ -120,9 +121,9 @@ internal fun modelSharedModifier(modelId: String?, role: ModelIdentityRole, enab
                 enter = EnterTransition.None,
                 exit = ExitTransition.None,
                 boundsTransform = { _, _ -> tween(ModelTransitionDurationMillis) },
-                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 zIndexInOverlay = 2f,
-            ).graphicsLayer { alpha = if (state.isMatchFound) identityOpacity else 1f }
+            ).scaleSharedIdentity(state).graphicsLayer { alpha = if (state.isMatchFound) identityOpacity else 1f }
         }
     }
 }

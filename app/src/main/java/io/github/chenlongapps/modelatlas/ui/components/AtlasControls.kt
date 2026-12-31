@@ -45,16 +45,24 @@ internal fun Modifier.atlasCardAction(label: String, onClick: () -> Unit): Modif
     val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
     val hovered by source.collectIsHoveredAsState()
-    val pressScale by animateFloatAsState(if (pressed) .98f else 1f,
+    // 松手与详情挂载可能在同一帧；着色跟随缩放回落，避免共享层接管前突然褪色。
+    val pressProgress by animateFloatAsState(if (pressed) 1f else 0f,
         MaterialTheme.motionScheme.fastSpatialSpec(), label = "Card press")
     val shape = MaterialTheme.shapes.large
     val tint = MaterialTheme.colorScheme.primary
     return drawWithContent {
-        scale(pressScale) {
+        val progress = pressProgress.coerceIn(0f, 1f)
+        val interactionAlpha = when {
+            focused -> .12f
+            hovered -> .08f
+            else -> 0f
+        }
+        val tintAlpha = maxOf(interactionAlpha, .12f * progress)
+        scale(1f - .02f * progress) {
             this@drawWithContent.drawContent()
-            if (hovered || focused || pressed) drawOutline(
+            if (tintAlpha > 0f) drawOutline(
                 shape.createOutline(size, layoutDirection, this), tint,
-                alpha = if (pressed || focused) .12f else .08f,
+                alpha = tintAlpha,
             )
         }
     }.clickable(interactionSource = source, indication = null, role = Role.Button,

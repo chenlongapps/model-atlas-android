@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.navigationevent.NavigationEvent
@@ -47,6 +48,7 @@ import io.github.chenlongapps.modelatlas.ui.modellist.ModelListUiState
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import io.github.chenlongapps.modelatlas.testing.assertIdentityVisible
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,10 +77,26 @@ class ModelSharedTransitionTest {
         assertSharedIdentity("model-list")
         val source = compose.onNodeWithTag("model:openai/one").fetchSemanticsNode().boundsInRoot
         val sourceLogo = drawnLogoBounds()
+        val identities = ModelIdentityRole.entries.map {
+            sharedIdentityNode("model-list", it).fetchSemanticsNode().boundsInRoot
+        }
         val before = compose.onRoot().captureToImage().toPixelMap()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("model:openai/one").performClick()
-        compose.mainClock.advanceTimeBy(160)
+        val card = compose.onNodeWithTag("model:openai/one")
+        card.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(240)
+        val x = source.center.x.toInt()
+        val yInset = (source.top + 10 * compose.density.density).toInt()
+        val pressed = compose.onRoot().captureToImage().toPixelMap()[x, yInset]
+        card.performTouchInput { up() }
+        compose.mainClock.advanceTimeByFrame()
+        val released = compose.onRoot().captureToImage().toPixelMap()
+        assertTrue("松手首帧不能突然清除按压着色", pressed != before[x, yInset] && released[x, yInset] != before[x, yInset])
+        identities.forEach(released::assertIdentityVisible)
+        repeat(9) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
         val middlePixels = compose.onRoot().captureToImage().toPixelMap()
         val middle = changedBounds(before, middlePixels)
         val middleLogo = detectDrawnLogoBounds(middlePixels, middle)

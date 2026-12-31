@@ -31,6 +31,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -45,6 +46,7 @@ import io.github.chenlongapps.modelatlas.ui.modellist.ModelListScreen
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelListUiState
 import io.github.chenlongapps.modelatlas.ui.preview.BenchmarkPreviewData
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.testing.assertIdentityVisible
 import io.github.chenlongapps.modelatlas.testing.saveRegressionScreenshot
 import org.junit.Assert.*
 import org.junit.Rule
@@ -215,11 +217,24 @@ class BenchmarkSharedTransitionTest {
             return bounds
         }
         val sourceName = titleBounds("benchmark-screen")
+        val sourceLogo = compose.onNode(hasTestTag("benchmark-shared:${board.id}:LOGO") and
+            hasAnyAncestor(hasTestTag("benchmark-screen")), true).fetchSemanticsNode().boundsInRoot
         val before = pixels()
         saveRegressionScreenshot("benchmark-transition-${if (dark) "dark" else "light"}-source")
         compose.mainClock.autoAdvance = false
-        open()
-        compose.mainClock.advanceTimeBy(160)
+        val card = compose.onNodeWithTag(cardTag)
+        card.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(240)
+        val sampleX = source.center.x.toInt()
+        val sampleY = (source.top + 10 * compose.density.density).toInt()
+        val pressed = pixels()[sampleX, sampleY]
+        card.performTouchInput { up() }
+        compose.mainClock.advanceTimeByFrame()
+        val released = pixels()
+        assertTrue("松手首帧不能突然清除按压着色", pressed != before[sampleX, sampleY] && released[sampleX, sampleY] != before[sampleX, sampleY])
+        released.assertIdentityVisible(sourceName)
+        released.assertIdentityVisible(sourceLogo)
+        compose.mainClock.advanceTimeBy(144)
         val middlePixels = pixels()
         saveRegressionScreenshot("benchmark-transition-${if (dark) "dark" else "light"}-opening")
         val middle = checkNotNull(changedBounds(before, middlePixels))
