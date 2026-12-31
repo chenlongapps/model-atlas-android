@@ -2,6 +2,11 @@ package io.github.chenlongapps.modelatlas.ui.modellist
 
 import io.github.chenlongapps.modelatlas.ui.components.AtlasPageTitle
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
@@ -39,6 +44,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -50,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -87,6 +95,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.components.glass.captureGlassBackdrop
+import io.github.chenlongapps.modelatlas.ui.components.glass.glassControl
+import io.github.chenlongapps.modelatlas.ui.components.glass.rememberGlassBackdrop
 import io.github.chenlongapps.modelatlas.ui.debug.DebugFeature
 import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
 import io.github.chenlongapps.modelatlas.ui.startup.StartupMotion
@@ -105,6 +116,7 @@ import io.github.chenlongapps.modelatlas.ui.favorites.FavoritesViewModel
 import io.github.chenlongapps.modelatlas.ui.favorites.LocalFavoriteRemovalTransition
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ModelListRoute(
@@ -166,7 +178,8 @@ internal fun ModelListScreen(
     var enteringModels by remember(listState) { mutableStateOf<List<ModelSummary>?>(null) }
     val models = enteringModels ?: uiState.models
     val display = if (models === uiState.models) uiState else uiState.copy(models = models)
-    val animationsEnabled = motionEnabled && rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
+    val scope = rememberCoroutineScope()
+    val animationsEnabled = motionEnabled && scope.coroutineContext[MotionDurationScale]?.scaleFactor != 0f
     val shimmerProgress = rememberModelSkeletonShimmer(showSkeletons && animationsEnabled)
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val isVisible = LocalModelListVisible.current
@@ -296,6 +309,13 @@ internal fun ModelListScreen(
             }
             return@Scaffold
         }
+        val backdrop = rememberGlassBackdrop(backgroundColor)
+        val pastFirstScreen by remember(listState) {
+            derivedStateOf {
+                val indicator = listState.scrollIndicatorState
+                indicator != null && indicator.viewportSize > 0 && indicator.scrollOffset >= indicator.viewportSize
+            }
+        }
         PullToRefreshBox(
             isRefreshing = uiState.isManualRefreshing,
             onRefresh = { if (!uiState.isLoading) onRefresh() },
@@ -315,6 +335,7 @@ internal fun ModelListScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .captureGlassBackdrop(backdrop)
                     .testTag("model-list")
                     .semantics {
                         customActions = listOf(CustomAccessibilityAction(refreshLabel) {
@@ -453,6 +474,29 @@ internal fun ModelListScreen(
                             }
                         }
                     }
+                }
+            }
+            AnimatedVisibility(
+                visible = entries.isNotEmpty() && pastFirstScreen,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(innerPadding)
+                    .padding(end = Spacing.PageGutter, bottom = bottomOverlayPadding),
+                enter = if (animationsEnabled) fadeIn() else EnterTransition.None,
+                exit = if (animationsEnabled) fadeOut() else ExitTransition.None,
+            ) {
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            if (animationsEnabled) listState.animateScrollToItem(0)
+                            else listState.scrollToItem(0)
+                        }
+                    },
+                    modifier = Modifier.size(Dimensions.MinTouchTarget).glassControl(backdrop),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_arrow_down),
+                        stringResource(R.string.model_list_scroll_to_top),
+                        modifier = Modifier.rotate(180f),
+                    )
                 }
             }
         }

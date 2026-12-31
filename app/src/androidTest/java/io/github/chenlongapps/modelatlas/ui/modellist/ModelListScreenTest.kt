@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -98,6 +99,22 @@ class ModelListScreenTest {
         compose.onNodeWithText("本地模型").assertIsDisplayed()
         compose.onNodeWithText("无法连接模型目录，请检查网络后重试。").assertIsDisplayed()
         compose.onNodeWithText("暂时无法加载").assertDoesNotExist()
+    }
+
+    @Test fun backToTopAppearsAfterScrollingAndReturnsToHeader() {
+        show(ModelListUiState(
+            models = List(40) { ModelSummary("lab/model-$it", "模型 $it") },
+            isLoading = false,
+        ))
+        val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.model_list_scroll_to_top)
+        val action = compose.onNodeWithContentDescription(label)
+        action.assertDoesNotExist()
+        val header = compose.onNodeWithTag("catalog-header")
+        val initialTop = header.getUnclippedBoundsInRoot().top
+        compose.onNodeWithTag("model-list").performScrollToIndex(30)
+        action.assertIsDisplayed().performClick()
+        assertEquals(initialTop, header.assertIsDisplayed().getUnclippedBoundsInRoot().top)
+        action.assertDoesNotExist()
     }
 
     @Test fun catalogNoticeScrollsAwayAndReturnsWithTheHeader() {
