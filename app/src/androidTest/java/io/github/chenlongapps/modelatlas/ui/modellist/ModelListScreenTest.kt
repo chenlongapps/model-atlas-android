@@ -1,12 +1,18 @@
 package io.github.chenlongapps.modelatlas.ui.modellist
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
@@ -41,7 +47,10 @@ import io.github.chenlongapps.modelatlas.data.model.ModelPriceTierSummary
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.testing.realAtlasModalityFixture
+import io.github.chenlongapps.modelatlas.testing.saveRegressionScreenshot
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
+import io.github.chenlongapps.modelatlas.ui.theme.Spacing
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -648,37 +657,86 @@ class ModelListScreenTest {
         compose.onNodeWithText(appTitle).assertIsDisplayed()
     }
 
-    private fun assertFlatPriceSection(darkTheme: Boolean) {
+    @Test fun narrowCardKeepsFourPricesInTwoAlignedRows() {
+        assertFlatPriceSection(darkTheme = false, narrow = true)
+    }
+
+    @Test fun englishCardsKeepBasePriceColumnsWhenExtraPricesChange() {
+        val price = ModelPriceSummary(providerId = "p", providerName = "P", isOfficial = false,
+            input = 0.15, output = 0.60)
+        val cached = price.copy(cacheRead = 0.003, cacheWrite = 0.3)
+        compose.setContent {
+            val config = Configuration(LocalConfiguration.current).apply { setLocale(Locale.ENGLISH) }
+            val english = LocalContext.current.createConfigurationContext(config)
+            CompositionLocalProvider(LocalContext provides english, LocalConfiguration provides config) {
+                ModelAtlasTheme(darkTheme = false) {
+                    Column(Modifier.statusBarsPadding().width(360.dp), Arrangement.spacedBy(Spacing.CardGap)) {
+                        listOf(price, cached, cached.copy(reasoning = 1.2)).forEachIndexed { index, quote ->
+                            ModelCard(ModelSummary("lab/$index", "Atlas $index", releaseDate = "2026-01-01",
+                                contextLimitTokens = 128000, outputLimitTokens = 32000,
+                                inputModalities = listOf("text", "image"), outputModalities = listOf("text"),
+                                openWeights = false, price = quote))
+                        }
+                    }
+                }
+            }
+        }
+        fun bounds(index: Int, field: String) = compose.onNode(
+            hasTestTag("price-$field") and hasAnyAncestor(hasTestTag("model:lab/$index")),
+            useUnmergedTree = true,
+        ).getUnclippedBoundsInRoot()
+        for (field in listOf("input", "output")) {
+            assertEquals(bounds(0, field).left, bounds(1, field).left)
+            assertEquals(bounds(0, field).left, bounds(2, field).left)
+        }
+        assertEquals(bounds(2, "cache-write").top, bounds(2, "reasoning").top)
+        assertTrue(bounds(2, "cache-read").bottom < bounds(2, "cache-write").top)
+        saveRegressionScreenshot("catalog-english")
+    }
+
+    private fun assertFlatPriceSection(darkTheme: Boolean, narrow: Boolean = false) {
         compose.setContent {
             ModelAtlasTheme(darkTheme = darkTheme, dynamicColor = false) {
                 ModelCard(
                     model = ModelSummary(
-                        id = "lab/flat-price", name = "模型",
+                        id = "lab/flat-price", name = "Atlas Pro",
+                        openWeights = true, license = "MIT", releaseDate = "2026-01-01",
+                        contextLimitTokens = 128000, outputLimitTokens = 32000,
+                        inputModalities = listOf("text", "image"), outputModalities = listOf("text"),
                         price = ModelPriceSummary(
                             providerId = "p", providerName = "P", isOfficial = false,
-                            input = 0.15, output = 0.60, cacheRead = 0.003,
+                            input = 0.15, output = 0.60, cacheRead = 0.003, cacheWrite = 0.3,
                         ),
                     ),
-                    modifier = Modifier.width(360.dp),
+                    modifier = Modifier.statusBarsPadding().width(if (narrow) 288.dp else 360.dp),
                 )
             }
         }
         val section = compose.onNodeWithTag("model-price-section")
-        val divider = compose.onNodeWithTag("model-price-divider")
         section.assertIsDisplayed()
-        divider.assertIsDisplayed()
+        compose.onNodeWithTag("model-price-divider").assertDoesNotExist()
+        saveRegressionScreenshot("catalog-$darkTheme-$narrow")
         val sectionBounds = section.getUnclippedBoundsInRoot()
-        val dividerBounds = divider.getUnclippedBoundsInRoot()
         val inputBounds = compose.onNodeWithTag("price-input").getUnclippedBoundsInRoot()
-        assertEquals("Price section must align with the divider", dividerBounds.left.value, sectionBounds.left.value, 0.5f)
         assertEquals("First price must not retain inner card padding", sectionBounds.left.value, inputBounds.left.value, 0.5f)
-        assertTrue("Divider must precede the price section", dividerBounds.bottom < sectionBounds.top)
+        val label = compose.onNodeWithText("输入", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val amount = compose.onNodeWithText("$0.15", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(label.bottom < amount.top)
+        assertEquals(label.left, amount.left)
 
         // 比较实际绘制背景，避免仅移除 Surface 层级、却遗留独立底色。
         val card = compose.onNodeWithTag("model:lab/flat-price")
         val cardBounds = card.getUnclippedBoundsInRoot()
-        val prices = listOf("price-input", "price-output", "price-cache-read")
+        val prices = listOf("price-input", "price-output", "price-cache-read", "price-cache-write")
             .map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot() }
+        if (narrow) {
+            assertEquals(prices[0].top, prices[1].top)
+            assertEquals(prices[2].top, prices[3].top)
+            assertTrue(prices[0].bottom < prices[2].top)
+            assertEquals(prices[0].left, prices[2].left)
+            assertEquals(prices[1].left, prices[3].left)
+            return
+        }
         assertTrue("Short prices should fit on one row", prices.all { it.top == prices.first().top })
         assertTrue("The compact card should be shorter than the previous 219 dp layout",
             cardBounds.bottom - cardBounds.top < 219.dp)

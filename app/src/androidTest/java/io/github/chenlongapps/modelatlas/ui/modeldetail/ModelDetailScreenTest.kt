@@ -223,6 +223,7 @@ class ModelDetailScreenTest {
             ))), {}) }
         } }
         scrollTo("1,000,000")
+        io.github.chenlongapps.modelatlas.testing.saveRegressionScreenshot("detail-parameters")
         val metrics = listOf("context", "output", "input", "parameters").map {
             compose.onNodeWithTag("overview-metric:$it").getUnclippedBoundsInRoot()
         }
@@ -252,6 +253,7 @@ class ModelDetailScreenTest {
             assertTextNotClipped(value)
         }
         val primaryLayout = textLayout("1,000,000")
+        assertEquals(primaryLayout.layoutInput.style, textLayout("384,000").layoutInput.style)
         val secondaryLayout = textLayout("920,000 tokens")
         assertTrue("Primary metrics must have a stronger typographic hierarchy",
             primaryLayout.layoutInput.style.fontSize > secondaryLayout.layoutInput.style.fontSize)

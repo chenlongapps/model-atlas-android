@@ -11,14 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -49,6 +47,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.components.BrandLogoShape
 import io.github.chenlongapps.modelatlas.ui.startup.LocalStartup
+import io.github.chenlongapps.modelatlas.ui.model.ModelMetricGrid
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Layout
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
@@ -103,7 +102,6 @@ internal fun ModelCardSkeleton(
 
 @Composable
 internal fun ModelSkeletonContent(shimmerProgress: State<Float>) {
-    val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val titleHeight = with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
     val labHeight = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
@@ -124,6 +122,7 @@ internal fun ModelSkeletonContent(shimmerProgress: State<Float>) {
             }
         }
         FlowRow(
+            modifier = Modifier.padding(top = Spacing.TextGap),
             horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
             verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
         ) {
@@ -145,13 +144,12 @@ internal fun ModelSkeletonContent(shimmerProgress: State<Float>) {
                 SkeletonModalityGroup(shimmerProgress)
             }
         }
-        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
-            verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
-        ) {
-            listOf(64.dp, 64.dp, 112.dp).forEach { width ->
-                SkeletonBlock(shimmerProgress, Modifier.width(width).height(titleHeight))
+        ModelMetricGrid(Modifier.padding(top = Spacing.ComponentGap)) {
+            repeat(3) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SkeletonBlock(shimmerProgress, Modifier.width(32.dp).height(metricHeight))
+                    SkeletonBlock(shimmerProgress, Modifier.width(56.dp).height(titleHeight))
+                }
             }
         }
     }
@@ -159,14 +157,9 @@ internal fun ModelSkeletonContent(shimmerProgress: State<Float>) {
 
 @Composable
 private fun SkeletonModalityGroup(shimmerProgress: State<Float>) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
         repeat(2) {
-            Box(
-                Modifier.modelSkeletonPlaceholder(shimmerProgress, MaterialTheme.shapes.small)
-                    .padding(Layout.BadgePadding),
-            ) {
-                Spacer(Modifier.size(Dimensions.CompactIcon))
-            }
+            SkeletonBlock(shimmerProgress, Modifier.size(Dimensions.CompactIcon), MaterialTheme.shapes.small)
         }
     }
 }

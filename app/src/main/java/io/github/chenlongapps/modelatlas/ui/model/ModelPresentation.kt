@@ -64,6 +64,7 @@ internal fun ModelIdentity(
     modelId: String? = null,
     sharedElementsEnabled: Boolean = true,
     showClosedWeights: Boolean = true,
+    subdued: Boolean = false,
     update: CatalogUpdate? = null,
 ) {
     val logo = logoModifier.then(modelSharedModifier(modelId, ModelIdentityRole.LOGO, sharedElementsEnabled))
@@ -91,7 +92,7 @@ internal fun ModelIdentity(
                     style = nameStyle)
             }
             ModelLabAndWeights(lab, openWeights, license, labModifier = labElement, weightsModifier = weights,
-                showClosedWeights = showClosedWeights, previous = previous, update = update)
+                showClosedWeights = showClosedWeights, previous = previous, update = update, subdued = subdued)
         }
     }
 }
@@ -106,6 +107,7 @@ private fun ModelLabAndWeights(
     showClosedWeights: Boolean = true,
     previous: ModelSummary? = null,
     update: CatalogUpdate? = null,
+    subdued: Boolean = false,
 ) {
     FlowRow(
         modifier = modifier.then(if (centered) Modifier.fillMaxWidth() else Modifier),
@@ -114,12 +116,13 @@ private fun ModelLabAndWeights(
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(lab?.let(::labDisplayName) ?: stringResource(R.string.no_data), labModifier.testTag("model-lab"),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (subdued) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
         val changed = previous != null && (previous.openWeights != openWeights ||
             openWeights == true && shortLicenseLabel(previous.license) != shortLicenseLabel(license))
         update.CrossfadeField(changed) { old ->
-            if (old) ModelWeightsBadge(previous!!.openWeights, previous.license, showClosedWeights = showClosedWeights)
-            else ModelWeightsBadge(openWeights, license, weightsModifier, showClosedWeights)
+            if (old) ModelWeightsBadge(previous!!.openWeights, previous.license, showClosedWeights = showClosedWeights, subdued = subdued)
+            else ModelWeightsBadge(openWeights, license, weightsModifier, showClosedWeights, subdued)
         }
     }
 }
@@ -131,6 +134,7 @@ internal fun ModelWeightsBadge(
     license: String?,
     modifier: Modifier = Modifier,
     showClosedWeights: Boolean = true,
+    subdued: Boolean = false,
 ) {
     if (openWeights == false && !showClosedWeights) return
     val status = when (openWeights) {
@@ -144,7 +148,7 @@ internal fun ModelWeightsBadge(
             stringResource(R.string.model_list_weights_with_license, status, shortLicense)
         } else status,
         modifier = modifier.testTag("model-weights"),
-        highlighted = openWeights == true,
+        highlighted = openWeights == true && !subdued,
     )
 }
 
@@ -181,6 +185,7 @@ internal fun ModelModalities(
     output: List<String>?,
     modifier: Modifier = Modifier,
     showText: Boolean = false,
+    plainIcons: Boolean = false,
     centered: Boolean = false,
     previous: ModelSummary? = null,
     update: CatalogUpdate? = null,
@@ -193,7 +198,7 @@ internal fun ModelModalities(
     ) {
         update.CrossfadeField(previous?.inputModalities != input) { old ->
             ModalityBadges(stringResource(R.string.model_list_input_label), if (old) previous?.inputModalities else input,
-                showText, Modifier.testTag("input-modalities"))
+                showText, plainIcons, Modifier.testTag("input-modalities"))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap), verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -202,17 +207,17 @@ internal fun ModelModalities(
             )
             update.CrossfadeField(previous?.outputModalities != output, Modifier.weight(1f, fill = false)) { old ->
                 ModalityBadges(stringResource(R.string.model_list_output_label), if (old) previous?.outputModalities else output,
-                    showText, Modifier.testTag("output-modalities"))
+                    showText, plainIcons, Modifier.testTag("output-modalities"))
             }
         }
     }
 }
 
 @Composable
-private fun ModalityBadges(label: String, modalities: List<String>?, showText: Boolean, modifier: Modifier) {
+private fun ModalityBadges(label: String, modalities: List<String>?, showText: Boolean, plainIcons: Boolean, modifier: Modifier) {
     FlowRow(
         modifier.semantics { contentDescription = label },
-        horizontalArrangement = Arrangement.spacedBy(Spacing.TextGap),
+        horizontalArrangement = Arrangement.spacedBy(if (plainIcons) Spacing.ComponentGap else Spacing.TextGap),
         verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
     ) {
         val values = when {
@@ -221,7 +226,10 @@ private fun ModalityBadges(label: String, modalities: List<String>?, showText: B
             else -> modalities.map { it to formatModality(it) }
         }
         values.forEach { (modality, text) ->
-            ModelInfoBadge(text, icon = modalityIcon(modality), showText = showText)
+            if (plainIcons) {
+                Icon(painterResource(modalityIcon(modality)), text, Modifier.size(Dimensions.CompactIcon),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else ModelInfoBadge(text, icon = modalityIcon(modality), showText = showText)
         }
     }
 }

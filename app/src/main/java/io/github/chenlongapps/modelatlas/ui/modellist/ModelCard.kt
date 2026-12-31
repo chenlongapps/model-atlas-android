@@ -12,14 +12,12 @@ import androidx.annotation.StringRes
 import io.github.chenlongapps.modelatlas.ui.components.atlasCardAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,11 +28,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
 import io.github.chenlongapps.modelatlas.ui.model.ModelCoreMetrics
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentity
+import io.github.chenlongapps.modelatlas.ui.model.ModelMetricGrid
 import io.github.chenlongapps.modelatlas.ui.model.ModelModalities
 import io.github.chenlongapps.modelatlas.ui.model.modelCardContainerModifier
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
@@ -101,6 +101,7 @@ private fun ModelCardContent(
             verticalAlignment = Alignment.Top,
         ) {
             ModelIdentity(model.name, model.lab, model.openWeights, model.license,
+                subdued = showCatalogExtras,
                 modifier = Modifier.weight(1f), modelId = model.id, showClosedWeights = false,
                 update = update)
             val marker = @Composable {
@@ -117,13 +118,11 @@ private fun ModelCardContent(
         }
         val details = @Composable {
             ModelCoreMetrics(model.releaseDate, model.contextLimitTokens, model.outputLimitTokens,
+                modifier = if (showCatalogExtras) Modifier.padding(top = Spacing.TextGap) else Modifier,
                 showReleaseDate = showCatalogExtras, previous = old, update = update)
-            ModelModalities(model.inputModalities, model.outputModalities, previous = old, update = update)
+            ModelModalities(model.inputModalities, model.outputModalities, previous = old, update = update,
+                plainIcons = showCatalogExtras)
             if (showCatalogExtras) {
-                HorizontalDivider(
-                    modifier = Modifier.testTag("model-price-divider"),
-                    color = colors.outlineVariant.copy(alpha = 0.5f),
-                )
                 PriceSection(model.price, old.price, update)
             }
         }
@@ -169,18 +168,14 @@ private fun PriceSection(price: ModelPriceSummary?, previous: ModelPriceSummary?
         return
     }
 
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().testTag("model-price-section"),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap),
-        verticalArrangement = Arrangement.spacedBy(Spacing.TextGap),
-        itemVerticalAlignment = Alignment.CenterVertically,
+    ModelMetricGrid(
+        modifier = Modifier.padding(top = Spacing.ComponentGap).testTag("model-price-section"),
     ) {
         metrics.forEach { metric ->
             key(metric.tag) {
-                FlowRow(
+                Column(
                     modifier = Modifier.testTag(metric.tag),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.TextGap),
-                    itemVerticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(stringResource(metric.label), style = typography.bodySmall, color = colors.onSurfaceVariant)
                     val old = prior?.get(metric.tag)
@@ -191,8 +186,8 @@ private fun PriceSection(price: ModelPriceSummary?, previous: ModelPriceSummary?
                         } else {
                             Text(
                                 text = formatUsdPerMillionTokens(amount, minimumFractionDigits = 0),
-                                style = typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                style = typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Medium,
                                 color = colors.primary,
                             )
                         }

@@ -1,7 +1,6 @@
 package io.github.chenlongapps.modelatlas.ui.modeldetail
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,17 +11,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.data.model.ModelDetailOffering
+import io.github.chenlongapps.modelatlas.ui.model.ModelMetricGrid
 import io.github.chenlongapps.modelatlas.ui.modellist.formatTokenCount
 import io.github.chenlongapps.modelatlas.ui.modellist.formatUsdPerMillionTokens
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
@@ -72,33 +70,18 @@ private fun ServiceMetrics(offering: ModelDetailOffering) {
         ServiceMetric(stringResource(R.string.model_list_output_label),
             offering.price?.output?.let(::formatUsdPerMillionTokens) ?: noData, isPrice = true),
     )
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
     val labelStyle = MaterialTheme.typography.labelSmall
     val valueStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-    val requiredWidth = metrics.maxOf { metric ->
-        maxOf(
-            measurer.measure(metric.label, labelStyle, softWrap = false).size.width,
-            measurer.measure(metric.value, valueStyle, softWrap = false).size.width,
-        )
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth().testTag("detail-service-metrics")) {
-        val gapPx = with(density) { Spacing.RelatedGroupGap.roundToPx() }
-        val columns = listOf(4, 2, 1).first { count ->
-            count == 1 || (constraints.maxWidth - gapPx * (count - 1)) / count >= requiredWidth
-        }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-            metrics.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-                    row.forEach { metric ->
-                        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {},
-                            verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(metric.label, style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(metric.value, style = valueStyle,
-                                color = if (metric.isPrice) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                }
+    ModelMetricGrid(Modifier.testTag("detail-service-metrics"), gap = Spacing.RelatedGroupGap) {
+        metrics.forEach { metric ->
+            Column(Modifier.semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(metric.label, style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(metric.value, style = valueStyle, color = when {
+                    metric.value == noData -> MaterialTheme.colorScheme.onSurfaceVariant
+                    metric.isPrice -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurface
+                })
             }
         }
     }

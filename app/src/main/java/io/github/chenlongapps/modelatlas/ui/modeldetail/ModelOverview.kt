@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,9 +47,8 @@ import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 internal fun LazyListScope.overviewItems(model: ModelDetail) {
     item(key = "parameters") {
         OverviewSection(stringResource(R.string.detail_parameters), R.drawable.ic_nav_models_outline, "parameters") {
-            OverviewMetrics(model.metadata, model.parameters)
-            OverviewDivider()
-            OverviewDates(model.metadata)
+            OverviewMetrics(model.metadata, model.parameters, detail = true)
+            OverviewDates(model.metadata, detail = true)
         }
     }
     item(key = "modalities") {
@@ -114,7 +112,7 @@ private data class OverviewField(
 )
 
 @Composable
-internal fun OverviewMetrics(metadata: ModelDetailMetadata, parameters: ModelParameters?) {
+internal fun OverviewMetrics(metadata: ModelDetailMetadata, parameters: ModelParameters?, detail: Boolean = false) {
     val noData = stringResource(R.string.no_data)
     val parameterCount = formatParameterCount(parameters)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.ExtraLarge)) {
@@ -125,20 +123,22 @@ internal fun OverviewMetrics(metadata: ModelDetailMetadata, parameters: ModelPar
             OverviewField("output", stringResource(R.string.model_list_output_limit_label),
                 metadata.outputLimitTokens?.let(::formatTokenCount) ?: noData,
                 hasTokens = metadata.outputLimitTokens != null, missing = metadata.outputLimitTokens == null),
-        ), prominent = true, modifier = Modifier.testTag("overview-metrics"))
+        ), prominent = true, modifier = Modifier.testTag("overview-metrics"), detail = detail)
         OverviewFields(listOf(
             OverviewField("input", stringResource(R.string.detail_input_limit),
                 metadata.inputLimitTokens?.let(::formatTokenCount) ?: noData,
                 hasTokens = metadata.inputLimitTokens != null, missing = metadata.inputLimitTokens == null),
             OverviewField("parameters", stringResource(R.string.detail_parameter_count), parameterCount ?: noData,
                 missing = parameterCount == null, spokenValue = parameterCountDescription(parameters)),
-        ))
+        ), detail = detail)
     }
 }
 
 /** 只有两个核心参数使用大数字；其余字段轻量排版，不绘制内层卡片或指标图标。 */
 @Composable
-private fun OverviewFields(fields: List<OverviewField>, modifier: Modifier = Modifier, prominent: Boolean = false) {
+private fun OverviewFields(fields: List<OverviewField>, modifier: Modifier = Modifier, prominent: Boolean = false,
+    detail: Boolean = false) {
+    val columnGap = if (detail) Spacing.SectionGap else Spacing.DoubleExtraLarge
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val unit = stringResource(R.string.model_list_token_unit)
@@ -154,22 +154,22 @@ private fun OverviewFields(fields: List<OverviewField>, modifier: Modifier = Mod
         )
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columnWidth = (constraints.maxWidth - with(density) { Spacing.DoubleExtraLarge.roundToPx() }) / 2
+        val columnWidth = (constraints.maxWidth - with(density) { columnGap.roundToPx() }) / 2
         val columns = if (maxWidth >= 240.dp * density.fontScale && columnWidth >= requiredWidth) 2 else 1
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.ExtraLarge)) {
             fields.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.DoubleExtraLarge)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(columnGap)) {
                     row.forEach { field ->
                         val spokenValue = if (field.hasTokens) "${field.spokenValue} $unit" else field.spokenValue
                         val description = stringResource(R.string.label_value, field.label, spokenValue)
                         Column(Modifier.weight(1f).testTag("overview-metric:${field.tag}").semantics(mergeDescendants = true) {
                             contentDescription = description
-                        }, verticalArrangement = Arrangement.spacedBy(if (prominent) 6.dp else 4.dp)) {
+                        }, verticalArrangement = Arrangement.spacedBy(if (prominent && !detail) 6.dp else Spacing.TextGap)) {
                             Text(field.label, style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(field.displayValue(), style = if (field.missing) missingStyle else valueStyle,
                                 color = when {
                                     field.missing -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    prominent && field.tag == "context" -> MaterialTheme.colorScheme.primary
+                                    prominent && (detail || field.tag == "context") -> MaterialTheme.colorScheme.primary
                                     else -> MaterialTheme.colorScheme.onSurface
                                 })
                             if (prominent && field.hasTokens) Text(unit, style = MaterialTheme.typography.bodySmall,
@@ -233,17 +233,12 @@ private fun OverviewModalities(label: String, semanticLabel: String, modalities:
 }
 
 @Composable
-internal fun OverviewDates(metadata: ModelDetailMetadata) {
+internal fun OverviewDates(metadata: ModelDetailMetadata, detail: Boolean = false) {
     val noData = stringResource(R.string.no_data)
     OverviewFields(listOf(
         OverviewField("release", stringResource(R.string.model_list_release_date_label),
             metadata.releaseDate?.takeIf(String::isNotBlank) ?: noData, missing = metadata.releaseDate.isNullOrBlank()),
         OverviewField("knowledge", stringResource(R.string.detail_knowledge_cutoff),
             metadata.knowledgeCutoff?.takeIf(String::isNotBlank) ?: noData, missing = metadata.knowledgeCutoff.isNullOrBlank()),
-    ))
-}
-
-@Composable
-private fun OverviewDivider() {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    ), detail = detail)
 }
