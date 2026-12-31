@@ -45,4 +45,5 @@ data class ModelEntity(
     val links: List<ModelLinkLocal>? = null,
     val descriptionZhCn: String? = null,
     val parameters: ModelParametersLocal? = null,
+    val labDisplayName: String? = null,
 )

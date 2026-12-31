@@ -21,7 +21,7 @@ import io.github.chenlongapps.modelatlas.data.local.entity.ChatTurnEntity
         BenchmarkScoreEntity::class, BenchmarkDefinitionEntity::class, CatalogReleaseEntity::class,
         ChatSessionEntity::class, ChatTurnEntity::class, ChatActiveSessionEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class CatalogDatabase : RoomDatabase() {

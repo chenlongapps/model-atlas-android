@@ -35,6 +35,7 @@ fun List<ModelListRow>.toModelSummaries(
             inputModalities = model.inputModalities.toModalityCategories(),
             outputModalities = model.outputModalities.toModalityCategories(),
             openWeights = model.openWeights,
+            labDisplayName = model.labDisplayName,
             license = model.license?.takeIf { it.isNotBlank() },
             price = priceRowsByCanonicalModelId[model.id].selectPriceFor(model.id),
         )

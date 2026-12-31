@@ -6,12 +6,16 @@ import io.github.chenlongapps.modelatlas.data.model.validateParameterRecord
 import java.math.BigDecimal
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class AtlasMetadataDto(val modelatlas: AtlasModelAtlasMetadataDto? = null)
 
 @Serializable
-data class AtlasModelAtlasMetadataDto(val parameters: AtlasParametersDto? = null)
+data class AtlasModelAtlasMetadataDto(
+    val parameters: AtlasParametersDto? = null,
+    @SerialName("lab_display_name") val labDisplayName: JsonElement? = null,
+)
 
 @Serializable
 data class AtlasParametersDto(

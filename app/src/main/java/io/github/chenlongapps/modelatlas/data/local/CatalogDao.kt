@@ -53,7 +53,7 @@ abstract class CatalogDao {
     @Query(
         """
         SELECT id, name, type, inputModalities, outputModalities,
-            releaseDate, contextLimitTokens, outputLimitTokens, openWeights, license
+            releaseDate, contextLimitTokens, outputLimitTokens, openWeights, license, labDisplayName
         FROM models
         ORDER BY name COLLATE NOCASE, id
         """,
@@ -120,8 +120,8 @@ abstract class CatalogDao {
     @Query("DELETE FROM providers WHERE id = :id")
     protected abstract suspend fun deleteProvider(id: String)
 
-    @Query("UPDATE favorites SET name = :name, lab = :lab WHERE modelId = :id")
-    protected abstract suspend fun updateFavoriteIdentity(id: String, name: String, lab: String?)
+    @Query("UPDATE favorites SET name = :name, lab = :lab, labDisplayName = :labDisplayName WHERE modelId = :id")
+    protected abstract suspend fun updateFavoriteIdentity(id: String, name: String, lab: String?, labDisplayName: String?)
 
     @Query("SELECT modelId FROM favorites")
     protected abstract suspend fun favoriteIds(): List<String>
@@ -169,7 +169,7 @@ abstract class CatalogDao {
         snapshot.models.filter { it.id in favorites && LlmInclusionPolicy.includes(it.type, it.inputModalities, it.outputModalities) }
             .forEach { model ->
                 updateFavoriteIdentity(model.id, model.name.takeIf(String::isNotBlank) ?: model.id,
-                    model.id.substringBefore('/', "").takeIf(String::isNotBlank))
+                    model.id.substringBefore('/', "").takeIf(String::isNotBlank), model.labDisplayName)
             }
         val retainedIds = snapshot.providers.mapTo(hashSetOf()) { it.id }
         providerIds().filterNot { it in retainedIds }.forEach { deleteProvider(it) }

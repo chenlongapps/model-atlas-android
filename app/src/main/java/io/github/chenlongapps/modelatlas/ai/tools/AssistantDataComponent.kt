@@ -29,6 +29,7 @@ internal sealed interface AssistantDataComponent {
         val metadata: ModelDetailMetadata,
         val license: String?,
         val parameters: ModelParameters?,
+        val labDisplayName: String? = null,
     ) : AssistantDataComponent {
         override val type get() = AssistantComponentType.MODEL_DETAIL
     }

@@ -15,6 +15,10 @@
 
 `data/remote/atlas/` 读取发布包，`CatalogMapper.mapAtlas()` 映射本地 Entity。能力只映射明确的 `capabilities.reasoning.supported`、`tools.supported`、`temperature`；缺失保持未知，不从服务商或模态推断其他能力。LLM [收录规则](data-source.md#收录与规范模型语义)独立于发布范围。
 
+### 研发机构品牌名
+
+`models.json` 的 `metadata.modelatlas.lab_display_name` 独立于 `parameters`。非空白字符串保留原文，缺失、空白或类型错误时回退到原始 LAB ID。品牌名随模型快照更新，仅用于显示与搜索；同名机构仍按 LAB ID 分别筛选、计数和匹配 Logo。
+
 ### 模态格式与展示类别
 
 模态接受 `image/png`、`audio/mp3`、`video/mp4`、`application/pdf` 等 MIME。DTO／数据库保留原值；`ModalityCategory.kt` 在应用模型映射时将 `text/*`、`image/*`、`audio/*`、`video/*`、`application/pdf` 投影为对应类别，按首次出现去重、沿用中文名与图标。输入／输出独立；未知保留原文，缺失／空集仍为 null／空列表，不推断附件能力。

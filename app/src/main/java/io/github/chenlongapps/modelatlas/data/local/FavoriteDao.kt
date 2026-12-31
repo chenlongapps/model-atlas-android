@@ -40,7 +40,7 @@ abstract class FavoriteDao {
         val model = checkNotNull(readModel(id)) { "Model is unavailable" }
         check(LlmInclusionPolicy.includes(model.type, model.inputModalities, model.outputModalities))
         insertFavorite(FavoriteEntity(id, model.name.takeIf(String::isNotBlank) ?: id,
-            id.substringBefore('/', "").takeIf(String::isNotBlank), now))
+            id.substringBefore('/', "").takeIf(String::isNotBlank), now, model.labDisplayName))
     }
 
     @Query("DELETE FROM favorites WHERE modelId = :id")

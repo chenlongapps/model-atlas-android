@@ -46,7 +46,7 @@ internal enum class DatabaseTable(val tableName: String, val titleResource: Int,
     ) + metadataColumns() + listOf(
         text("license"), json("weights", DatabaseFieldType.WEIGHTS), json("links", DatabaseFieldType.LINKS),
         text("descriptionZhCn"),
-        json("parameters", DatabaseFieldType.PARAMETERS),
+        json("parameters", DatabaseFieldType.PARAMETERS), text("labDisplayName"),
     )),
     PROVIDERS("providers", R.string.debug_database_table_providers, listOf(
         text("id", true, true), text("remoteId", true), text("name", true), number("fetchedAtEpochMillis", true),
@@ -63,7 +63,7 @@ internal enum class DatabaseTable(val tableName: String, val titleResource: Int,
         json("experimentalModes", DatabaseFieldType.EXPERIMENTAL_MODES, sensitive = true),
     )),
     FAVORITES("favorites", R.string.debug_database_table_favorites, listOf(
-        text("modelId", true, true), text("name", true), text("lab"), number("favoritedAtEpochMillis", true),
+        text("modelId", true, true), text("name", true), text("lab"), number("favoritedAtEpochMillis", true), text("labDisplayName"),
     )),
     BENCHMARK_SCORES("benchmark_scores", R.string.debug_database_table_benchmark_scores, listOf(
         text("id", true, true), text("modelId", true), text("benchmarkId", true),

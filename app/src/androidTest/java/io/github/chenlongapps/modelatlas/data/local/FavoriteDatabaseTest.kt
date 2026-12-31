@@ -31,6 +31,18 @@ class FavoriteDatabaseTest {
     private val repository = repository(database)
     @After fun close() = database.close()
 
+    @Test fun brandOnlyChangesReachCatalogDetailAndFavoritesAndCanBeCleared() = runBlocking {
+        for (brand in listOf("First", "New & Co.", null)) {
+            catalog.replaceCatalog(snapshot().copy(models = listOf(model("lab/a", "A").copy(labDisplayName = brand))))
+            if (brand == "First") repository.add("lab/a")
+            assertEquals(brand, catalog.observeModelRows().first().single().labDisplayName)
+            assertEquals(brand, catalog.readModelDetail("lab/a")!!.model.labDisplayName)
+            val favorite = repository.observeFavorites().first().single()
+            assertEquals(brand ?: "lab", favorite.identity.labLabel)
+            assertEquals(brand ?: "lab", favorite.model!!.labLabel)
+        }
+    }
+
     @Test fun orderingDuplicateAddsAndReAddUseFavoriteTimeRatherThanCatalogDate() = runBlocking {
         catalog.replaceCatalog(snapshot())
         favorites.add("lab/a", 10)
@@ -46,7 +58,7 @@ class FavoriteDatabaseTest {
     @Test fun replacingAndClearingCatalogPreservesFavoritesAndLastAvailableIdentity() = runBlocking {
         catalog.replaceCatalog(snapshot())
         repository.add("lab/a")
-        catalog.replaceCatalog(snapshot().copy(models = listOf(model("lab/a", "Updated"))))
+        catalog.replaceCatalog(snapshot().copy(models = listOf(model("lab/a", "Updated").copy(labDisplayName = "Lab & Co."))))
         assertEquals("Updated", repository.observeFavorite("lab/a").first()!!.name)
         catalog.replaceCatalog(snapshot().copy(models = listOf(model("lab/a", "Not LLM").copy(type = "image"))))
         val excluded = repository.observeFavorites().first().single()
@@ -57,6 +69,7 @@ class FavoriteDatabaseTest {
         assertNull(missing.model)
         assertEquals("Updated", missing.identity.name)
         assertEquals("lab", missing.identity.lab)
+        assertEquals("Lab & Co.", missing.identity.labLabel)
         catalog.replaceCatalog(snapshot())
         assertNotNull(repository.observeFavorites().first().single().model)
         assertEquals("A", repository.observeFavorite("lab/a").first()!!.name)

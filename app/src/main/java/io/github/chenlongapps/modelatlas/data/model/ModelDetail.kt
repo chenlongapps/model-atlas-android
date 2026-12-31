@@ -14,7 +14,9 @@ data class ModelDetail(
     val benchmarks: List<ModelBenchmark>? = null,
     val parameters: ModelParameters? = null,
     val defaultPrice: ModelPriceSummary? = null,
+    val labDisplayName: String? = null,
 ) {
+    val labLabel: String? get() = labLabel(lab, labDisplayName)
     val lab: String?
         get() = id.substringBefore('/', missingDelimiterValue = "").takeIf(String::isNotBlank)
 }

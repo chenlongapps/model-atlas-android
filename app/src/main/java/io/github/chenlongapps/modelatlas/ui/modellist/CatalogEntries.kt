@@ -17,7 +17,7 @@ internal class CatalogFavoriteSnapshot(models: List<ModelSummary>) {
         return favorites.map { favorite ->
             val model = modelsById[favorite.identity.id]
             val identity = identities.getOrPut(favorite.identity.id) {
-                model?.let { FavoriteIdentity(it.id, it.name, it.lab) } ?: favorite.identity
+                model?.let { FavoriteIdentity(it.id, it.name, it.lab, it.labDisplayName) } ?: favorite.identity
             }
             favorite.copy(identity = identity, model = model)
         }
@@ -37,7 +37,7 @@ internal fun catalogEntries(models: List<ModelSummary>, favorites: List<Favorite
             (query.labs.isEmpty() || identity.lab in query.labs) &&
             query.weights == WeightFilter.ALL && query.inputModalities.isEmpty() && query.outputModalities.isEmpty() &&
             query.search.trim().split(Regex("\\s+")).filter(String::isNotEmpty).all { term ->
-                identity.name.contains(term, true) || identity.id.contains(term, true) || identity.lab?.contains(term, true) == true
+                identity.name.contains(term, true) || identity.id.contains(term, true) || identity.labLabel?.contains(term, true) == true
             }
     }.map { CatalogEntry(it.identity.id, null, it) }
     return saved.map { CatalogEntry(it.id, it, ids[it.id]) } + unavailable +

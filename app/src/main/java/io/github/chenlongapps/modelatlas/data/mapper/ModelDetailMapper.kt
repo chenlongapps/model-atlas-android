@@ -98,6 +98,7 @@ fun ModelDetailRecord.toModelDetail(forComparison: Boolean = false): ModelDetail
             outputModalities = m.outputModalities.toModalityCategories(),
         ),
         license = m.license.nonBlank(),
+        labDisplayName = m.labDisplayName,
         weights = m.weights?.map { ModelWeight(it.url, it.label, it.quantization, it.format) },
         links = m.links?.map { ModelLink(it.url, it.label, it.type) },
         parameters = m.parameters?.let { p ->

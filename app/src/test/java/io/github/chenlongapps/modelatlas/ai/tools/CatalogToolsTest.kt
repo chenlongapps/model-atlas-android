@@ -40,6 +40,12 @@ class CatalogToolsTest {
     private val benchmarks = FakeToolBenchmarks()
     private val executor = catalogExecutor(catalog, benchmarks)
 
+    @Test fun searchMatchesDisplayNameButExactLabFilterUsesId() = runTest {
+        catalog.models = listOf(ModelSummary("lab/m", "M", labDisplayName = "New Brand"))
+        assertEquals(listOf("lab/m"), search("""{"query":"brand NEW","lab":"lab"}""").ids())
+        assertTrue(search("""{"lab":"New Brand"}""").ids().isEmpty())
+    }
+
     @Test fun combinesExactLabTokensWeightsAndRequiredMimeCategories() = runTest {
         val result = search("""
             {"query":"DeepSeek V3","lab":"DEEPSEEK","open_weights":true,"min_context":131072,"min_output":16384,

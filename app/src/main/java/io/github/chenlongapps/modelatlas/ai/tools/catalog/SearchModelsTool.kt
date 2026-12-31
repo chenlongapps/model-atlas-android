@@ -35,7 +35,7 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
         Results include release_date at its reported precision, or null if unknown. Use a returned canonical ID to query details.
     """.trimIndent()
     override val parameters = mapOf(
-        "query" to ToolParameter.text("Model name or canonical ID. Each whitespace-separated term must match.", 160, showValue = true),
+        "query" to ToolParameter.text("Model name, canonical ID, lab ID or lab display name. Each whitespace-separated term must match.", 160, showValue = true),
         "lab" to ToolParameter.text("Exact lab identifier (canonical ID prefix), e.g. deepseek.", 120, showValue = true),
         "open_weights" to ToolParameter.boolean("Reported open weights status. Omit to include unknown status."),
         "release_date_from" to ToolParameter.text("Inclusive earliest release date (YYYY-MM-DD). Omit for no lower bound.", 10, showValue = true),
@@ -62,7 +62,7 @@ internal class SearchModelsTool @Inject constructor(private val repository: Mode
         val context = coroutineContext
         val matches = session.models(repository).filter { model ->
             context.ensureActive()
-            terms.all { model.name.contains(it, ignoreCase = true) || model.id.contains(it, ignoreCase = true) } &&
+            terms.all(model::matchesSearchTerm) &&
                 (lab == null || model.lab.equals(lab, ignoreCase = true)) &&
                 (weights == null || model.openWeights == weights) &&
                 (minContext == null || model.contextLimitTokens?.let { it >= minContext } == true) &&

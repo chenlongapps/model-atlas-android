@@ -50,11 +50,11 @@ class ChatHistoryCodecTest {
                         "provider", "Provider", true, input = 0.0, offeringId = "offer",
                         tiers = listOf(ModelPriceTierSummary("context", 10L, outputAudio = 0.5)),
                     )),
-                ModelSummary("lab/other", "Other"),
+                ModelSummary("lab/other", "Other", labDisplayName = "Lab & Co."),
             )),
             AssistantDataComponent.ModelDetail(
                 "lab/model", "Historical name", ModelDetailMetadata(sourceLastUpdated = "2026", toolCall = false),
-                "MIT", params,
+                "MIT", params, labDisplayName = "Lab & Co.",
             ),
             AssistantDataComponent.BenchmarkRanking(BenchmarkBoard(
                 "bench/v2", "bench", "Benchmark", "2", "Accuracy", "%", "text", "Board notes", true, 0.0, 100.0,

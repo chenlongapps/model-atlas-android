@@ -38,7 +38,7 @@ import io.github.chenlongapps.modelatlas.ui.transition.scaleSharedIdentity
 internal data class ModelIdentitySnapshot(
     val id: String,
     val name: String,
-    val lab: String?,
+    val labLabel: String?,
     val openWeights: Boolean?,
     val license: String?,
 )

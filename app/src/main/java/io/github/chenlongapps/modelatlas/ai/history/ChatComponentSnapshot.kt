@@ -32,6 +32,7 @@ internal sealed interface ComponentSnapshot {
         val metadata: ModelDetailMetadataSnapshot,
         val license: String?,
         val parameters: ModelParametersSnapshot?,
+        val labDisplayName: String? = null,
     ) : ComponentSnapshot
 
     @Serializable
@@ -50,7 +51,7 @@ internal sealed interface ComponentSnapshot {
 internal fun AssistantDataComponent.toSnapshot(): ComponentSnapshot = when (this) {
     is AssistantDataComponent.ModelList -> ComponentSnapshot.ModelList(models.map(::ModelSummarySnapshot))
     is AssistantDataComponent.ModelDetail -> ComponentSnapshot.ModelDetail(
-        id, name, ModelDetailMetadataSnapshot(metadata), license, parameters?.let(::ModelParametersSnapshot),
+        id, name, ModelDetailMetadataSnapshot(metadata), license, parameters?.let(::ModelParametersSnapshot), labDisplayName,
     )
     is AssistantDataComponent.BenchmarkRanking -> ComponentSnapshot.BenchmarkRanking(BenchmarkBoardSnapshot(board))
     is AssistantDataComponent.BenchmarkScores -> ComponentSnapshot.BenchmarkScores(rows.map(::BenchmarkScoreSnapshot))
@@ -60,7 +61,7 @@ internal fun AssistantDataComponent.toSnapshot(): ComponentSnapshot = when (this
 internal fun ComponentSnapshot.toComponent(): AssistantDataComponent = when (this) {
     is ComponentSnapshot.ModelList -> AssistantDataComponent.ModelList(models.map(ModelSummarySnapshot::toModel))
     is ComponentSnapshot.ModelDetail -> AssistantDataComponent.ModelDetail(
-        id, name, metadata.toModel(), license, parameters?.toModel(),
+        id, name, metadata.toModel(), license, parameters?.toModel(), labDisplayName,
     )
     is ComponentSnapshot.BenchmarkRanking -> AssistantDataComponent.BenchmarkRanking(board.toModel())
     is ComponentSnapshot.BenchmarkScores -> AssistantDataComponent.BenchmarkScores(rows.map(BenchmarkScoreSnapshot::toModel))
@@ -79,16 +80,17 @@ internal data class ModelSummarySnapshot(
     val openWeights: Boolean?,
     val license: String?,
     val price: ModelPriceSummarySnapshot?,
+    val labDisplayName: String? = null,
 ) {
     constructor(value: ModelSummary) : this(
         value.id, value.name, value.releaseDate, value.contextLimitTokens, value.outputLimitTokens,
         value.inputModalities, value.outputModalities, value.openWeights, value.license,
-        value.price?.let(::ModelPriceSummarySnapshot),
+        value.price?.let(::ModelPriceSummarySnapshot), value.labDisplayName,
     )
 
     fun toModel() = ModelSummary(
         id, name, releaseDate, contextLimitTokens, outputLimitTokens, inputModalities, outputModalities,
-        openWeights, license, price?.toModel(),
+        openWeights, license, price?.toModel(), labDisplayName,
     )
 }
 

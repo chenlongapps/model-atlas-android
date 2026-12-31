@@ -40,7 +40,6 @@ import io.github.chenlongapps.modelatlas.ui.modellist.ModelLogo
 import io.github.chenlongapps.modelatlas.ui.modellist.formatCompactTokenCount
 import io.github.chenlongapps.modelatlas.ui.modellist.formatModality
 import io.github.chenlongapps.modelatlas.ui.modellist.formatTokenCount
-import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
 import io.github.chenlongapps.modelatlas.ui.modellist.modalityIcon
 import io.github.chenlongapps.modelatlas.ui.modellist.shortLicenseLabel
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
@@ -51,7 +50,7 @@ import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 @Composable
 internal fun ModelIdentity(
     name: String,
-    lab: String?,
+    labLabel: String?,
     openWeights: Boolean?,
     license: String?,
     modifier: Modifier = Modifier,
@@ -77,7 +76,7 @@ internal fun ModelIdentity(
             Text(name, Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
                 .then(nameModifier).then(nameElement).testTag("model-name").semantics { heading() },
                 style = nameStyle, textAlign = TextAlign.Center)
-            ModelLabAndWeights(lab, openWeights, license, labModifier = labElement, weightsModifier = weights, centered = true,
+            ModelLabAndWeights(labLabel, openWeights, license, labModifier = labElement, weightsModifier = weights, centered = true,
                 showClosedWeights = showClosedWeights)
         }
         return
@@ -91,7 +90,7 @@ internal fun ModelIdentity(
                     if (old) Modifier else nameModifier.then(nameElement).testTag("model-name").semantics { heading() },
                     style = nameStyle)
             }
-            ModelLabAndWeights(lab, openWeights, license, labModifier = labElement, weightsModifier = weights,
+            ModelLabAndWeights(labLabel, openWeights, license, labModifier = labElement, weightsModifier = weights,
                 showClosedWeights = showClosedWeights, previous = previous, update = update, subdued = subdued)
         }
     }
@@ -99,7 +98,7 @@ internal fun ModelIdentity(
 
 @Composable
 private fun ModelLabAndWeights(
-    lab: String?, openWeights: Boolean?, license: String?,
+    labLabel: String?, openWeights: Boolean?, license: String?,
     modifier: Modifier = Modifier,
     labModifier: Modifier = Modifier,
     weightsModifier: Modifier = Modifier,
@@ -115,7 +114,7 @@ private fun ModelLabAndWeights(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(lab?.let(::labDisplayName) ?: stringResource(R.string.no_data), labModifier.testTag("model-lab"),
+        Text(labLabel ?: stringResource(R.string.no_data), labModifier.testTag("model-lab"),
             style = MaterialTheme.typography.bodyMedium,
             color = if (subdued) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
         val changed = previous != null && (previous.openWeights != openWeights ||

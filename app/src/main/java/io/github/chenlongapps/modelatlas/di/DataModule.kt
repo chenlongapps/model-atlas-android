@@ -16,6 +16,7 @@ import dagger.hilt.components.SingletonComponent
 import io.github.chenlongapps.modelatlas.data.local.CatalogDatabase
 import io.github.chenlongapps.modelatlas.data.local.CatalogMigration1To2
 import io.github.chenlongapps.modelatlas.data.local.CatalogMigration2To3
+import io.github.chenlongapps.modelatlas.data.local.CatalogMigration3To4
 import io.github.chenlongapps.modelatlas.data.local.CatalogStore
 import io.github.chenlongapps.modelatlas.data.local.RoomCatalogStore
 import io.github.chenlongapps.modelatlas.data.remote.ModelsDevApi
@@ -114,7 +115,7 @@ object DataModule {
     fun database(@ApplicationContext context: Context): CatalogDatabase =
         Room.databaseBuilder<CatalogDatabase>(context, "catalog.db")
             .setDriver(AndroidSQLiteDriver())
-            .addMigrations(CatalogMigration1To2, CatalogMigration2To3)
+            .addMigrations(CatalogMigration1To2, CatalogMigration2To3, CatalogMigration3To4)
             .build()
 
     @Provides

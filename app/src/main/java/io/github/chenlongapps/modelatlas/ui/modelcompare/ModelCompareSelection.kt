@@ -62,7 +62,6 @@ import androidx.compose.ui.util.lerp
 import io.github.chenlongapps.modelatlas.R
 import io.github.chenlongapps.modelatlas.ui.components.rememberDelayedLoading
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelLogo
-import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
 import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
@@ -90,8 +89,8 @@ internal fun compareSelectionSlots(state: ModelCompareUiState): List<CompareSele
         val summary = slot.modelId?.let { id -> state.models.firstOrNull { it.id == id } }
         val name = slot.detail?.name ?: summary?.name
             ?: slot.modelId?.let { stringResource(R.string.compare_unknown_model, index + 1) }
-        val lab = slot.detail?.lab ?: summary?.lab
-        CompareSelectionSlot(slot, name, lab?.let(::labDisplayName) ?: stringResource(R.string.no_data))
+        val lab = slot.detail?.labLabel ?: summary?.labLabel
+        CompareSelectionSlot(slot, name, lab ?: stringResource(R.string.no_data))
     }
 
 internal data class CompareSelectionLayout(

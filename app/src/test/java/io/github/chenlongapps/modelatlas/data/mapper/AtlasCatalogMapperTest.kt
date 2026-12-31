@@ -15,6 +15,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AtlasCatalogMapperTest {
+    @Test fun labNameIsIndependentOfParametersAndInvalidValuesFallBackToId() = runTest {
+        suspend fun snapshot(value: String) = CatalogMapper().mapAtlas(atlasRelease(atlasFiles(
+            models = """{"lab/model":{"schema":2,"name":"M","type":"llm","metadata":{"modelatlas":{"lab_display_name":$value}}}}""",
+        )), emptyMap(), 1, 1)
+        val branded = snapshot("\"Lab & Co.\"")
+        val model = branded.models.single()
+        assertEquals("Lab & Co.", model.labDisplayName)
+        assertNull(model.parameters)
+        assertFalse(branded.hasSameContentAs(branded.copy(models = listOf(model.copy(labDisplayName = "Other")))))
+        for (value in listOf("null", "42", "false", "{}", "[]", "\"  \"")) {
+            val invalid = snapshot(value).models.single()
+            assertNull(invalid.labDisplayName)
+            assertEquals("lab", ModelDetailRecord(invalid, emptyList(), emptyList()).toModelDetail()!!.labLabel)
+        }
+    }
+
     @Test fun parsesCostAndProjectsItIntoModelDetail() = runTest {
         val json = atlasFiles().getValue("models.json").decodeToString().replace(
             "\"score\":42.125", """ "score":42.125,"cost":0.0032,"cost_unit":"USD/test","cost_source":"https://example.org/cost" """)

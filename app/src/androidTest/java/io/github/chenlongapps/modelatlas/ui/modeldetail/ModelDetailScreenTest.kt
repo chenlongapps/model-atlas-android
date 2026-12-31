@@ -430,7 +430,7 @@ class ModelDetailScreenTest {
 
     @Test fun centeredHeroPrecedesAllThreeTabsWithoutDuplicatedMetrics() {
         val model = detail().copy(
-            id = "deepseek/example", name = "DeepSeek Example", license = "MIT",
+            id = "deepseek/example", name = "DeepSeek Example", labDisplayName = "DeepSeek", license = "MIT",
             metadata = detail().metadata.copy(
                 description = "来自规范模型的描述", releaseDate = "2026-10",
                 outputLimitTokens = 384_000, openWeights = true,

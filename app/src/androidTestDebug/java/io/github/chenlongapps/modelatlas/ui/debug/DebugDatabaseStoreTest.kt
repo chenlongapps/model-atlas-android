@@ -41,10 +41,10 @@ class DebugDatabaseStoreTest {
     }
 
     @Test fun allTablesSupportCrudAndPreserveRawJsonAndIndependentFavorites() = runBlocking {
-        assertEquals(3L, store.overview().version)
+        assertEquals(4L, store.overview().version)
         val provider = insert(DatabaseTable.PROVIDERS, "id" to "p", "name" to "Provider")
         val model = insert(DatabaseTable.MODELS, "id" to "lab/model", "name" to "Model", "type" to "llm",
-            "inputModalities" to "[ \"text\" ]", "attachment" to "0",
+            "inputModalities" to "[ \"text\" ]", "attachment" to "0", "labDisplayName" to "Lab & Co.",
             "parameters" to """{"totalBillion":70.553706496123456789,"sources":["https://example.org/card"],"future":true}""")
         val offering = insert(DatabaseTable.OFFERINGS, "providerId" to "p", "id" to "service", "canonicalModelId" to "lab/model",
             "pricing" to """{"input":0,"future":"preserve"}""")
@@ -59,6 +59,7 @@ class DebugDatabaseStoreTest {
         assertEquals("1", actual.values["attachment"])
         assertEquals("[ \"text\" ]", actual.values["inputModalities"])
         assertEquals(model.values["parameters"], actual.values["parameters"])
+        assertEquals("Lab & Co.", actual.values["labDisplayName"])
         assertEquals("70.553706496123456789".toBigDecimal(), database.catalogDao().readCatalog().models.single().parameters!!.totalBillion)
         assertEquals(DatabaseWriteResult.Success, store.save(DatabaseTable.OFFERINGS, offering.values + ("name" to "Edited service"), offering))
         assertEquals("""{"input":0,"future":"preserve"}""", store.read(DatabaseTable.OFFERINGS, offering.key)!!.values["pricing"])

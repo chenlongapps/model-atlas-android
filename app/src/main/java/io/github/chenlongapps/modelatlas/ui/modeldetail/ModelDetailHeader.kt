@@ -56,7 +56,7 @@ internal fun ModelDetailHeader(
     initialIdentity: ModelIdentitySnapshot? = null,
     sharedElementsEnabled: Boolean = true,
 ) {
-    val identity = model?.let { ModelIdentitySnapshot(it.id, it.name, it.lab, it.metadata.openWeights, it.license) }
+    val identity = model?.let { ModelIdentitySnapshot(it.id, it.name, it.labLabel, it.metadata.openWeights, it.license) }
         ?: initialIdentity ?: return
     var headerCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val colors = MaterialTheme.colorScheme
@@ -67,7 +67,7 @@ internal fun ModelDetailHeader(
             verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap),
         ) {
             ModelIdentity(
-                identity.name, identity.lab, identity.openWeights, identity.license,
+                identity.name, identity.labLabel, identity.openWeights, identity.license,
                 modifier = Modifier.fillMaxWidth(), nameStyle = MaterialTheme.typography.headlineMedium, centered = true,
                 modelId = identity.id, sharedElementsEnabled = sharedElementsEnabled,
                 nameModifier = Modifier.onGloballyPositioned { coordinates ->

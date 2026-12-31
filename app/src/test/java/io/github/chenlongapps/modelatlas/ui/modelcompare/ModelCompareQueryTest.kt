@@ -6,7 +6,7 @@ import org.junit.Test
 
 class ModelCompareQueryTest {
     private val models = listOf(
-        ModelSummary("lab/a", "Alpha", releaseDate = "2026-10"),
+        ModelSummary("lab/a", "Alpha", releaseDate = "2026-10", labDisplayName = "Example & Co."),
         ModelSummary("lab/b", "Beta", releaseDate = "2026-09"),
         ModelSummary("other/c", "Alpha Preview", releaseDate = "2026-08"),
         ModelSummary("other/d", "Delta"),
@@ -22,6 +22,7 @@ class ModelCompareQueryTest {
         assertEquals(listOf("other/c", "lab/a"), ids(favorites, " ALPHA "))
         assertEquals(listOf("lab/b", "lab/a"), ids(favorites, "lab"))
         assertEquals(listOf("lab/b"), ids(favorites, "lab/b"))
+        assertEquals(listOf("lab/a"), ids(favorites, "example & co."))
         assertEquals(listOf("other/c"), ids(favorites, "other preview"))
         assertEquals(emptyList<String>(), ids(favorites, "missing"))
     }

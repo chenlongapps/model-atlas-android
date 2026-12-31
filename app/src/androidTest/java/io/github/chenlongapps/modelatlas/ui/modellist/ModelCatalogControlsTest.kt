@@ -367,7 +367,10 @@ class ModelCatalogControlsTest {
     }
 
     @Test fun labBrandNamesKeepRawIdsInSelectionsAndRemovableTags() {
-        val catalog = listOf(ModelSummary("openai/one", "One"), ModelSummary("deepseek/two", "Two"))
+        val catalog = listOf(
+            ModelSummary("openai/one", "One", labDisplayName = "OpenAI"),
+            ModelSummary("deepseek/two", "Two", labDisplayName = "DeepSeek"),
+        )
         val state = mutableStateOf(ModelListUiState(catalog, isLoading = false))
         compose.setContent {
             ModelAtlasTheme(dynamicColor = false) {
@@ -382,7 +385,11 @@ class ModelCatalogControlsTest {
         compose.onNodeWithTag("filter-apply").performClick()
         compose.runOnIdle { assertEquals(setOf("openai"), state.value.query.labs) }
         compose.onNodeWithTag("active-filter:lab:openai").assertTextContains("研发机构：OpenAI")
-        compose.onNodeWithContentDescription("移除筛选：研发机构：OpenAI").performClick()
+        compose.runOnIdle {
+            state.value = state.value.copy(models = listOf(catalog.first().copy(labDisplayName = "New Brand"), catalog.last()))
+        }
+        compose.onNodeWithTag("active-filter:lab:openai").assertTextContains("研发机构：New Brand")
+        compose.onNodeWithContentDescription("移除筛选：研发机构：New Brand").performClick()
         compose.runOnIdle { assertEquals(emptySet<String>(), state.value.query.labs) }
     }
 

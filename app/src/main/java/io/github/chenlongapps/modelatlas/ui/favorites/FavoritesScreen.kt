@@ -57,7 +57,6 @@ import io.github.chenlongapps.modelatlas.data.model.FavoriteIdentity
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelCard
-import io.github.chenlongapps.modelatlas.ui.modellist.labDisplayName
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 
 @Composable
@@ -158,7 +157,7 @@ internal fun FavoritesScreen(
                         if (model != null) ModelCard(model,
                             onOpenDetail = if (isRetained) null else {
                                 {
-                                    shared?.captureIdentity(ModelIdentitySnapshot(model.id, model.name, model.lab, model.openWeights, model.license))
+                                    shared?.captureIdentity(ModelIdentitySnapshot(model.id, model.name, model.labLabel, model.openWeights, model.license))
                                     onModelClick(model.id)
                                 }
                             })
@@ -183,7 +182,7 @@ internal fun FavoritesScreen(
 @Composable
 internal fun FavoriteHistoricalIdentity(identity: FavoriteIdentity, showModelId: Boolean = true) {
     Text(identity.name, style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.model_list_lab, identity.lab?.let(::labDisplayName) ?: stringResource(R.string.no_data)),
+    Text(stringResource(R.string.model_list_lab, identity.labLabel ?: stringResource(R.string.no_data)),
         color = MaterialTheme.colorScheme.primary)
     if (showModelId) Text(identity.id, style = MaterialTheme.typography.bodySmall)
     Text(stringResource(R.string.favorite_historical_identity), style = MaterialTheme.typography.bodySmall,

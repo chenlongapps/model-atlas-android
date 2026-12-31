@@ -9,6 +9,7 @@ import io.github.chenlongapps.modelatlas.data.local.model.ModelParameterComponen
 import io.github.chenlongapps.modelatlas.data.remote.atlas.AtlasRelease
 import io.github.chenlongapps.modelatlas.data.remote.dto.ModelDto
 import io.github.chenlongapps.modelatlas.data.remote.dto.ProviderDto
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 
 /** 模型/成绩/翻译取自同一 Atlas 发布；服务商只提供报价，不补齐规范模型字段。 */
@@ -51,10 +52,12 @@ fun CatalogMapper.mapAtlas(
     }
     return catalog.copy(
         models = catalog.models.map { model ->
-            val parameters = release.models.getValue(model.id).metadata?.modelatlas?.parameters
+            val metadata = release.models.getValue(model.id).metadata?.modelatlas
             model.copy(
                 source = "model-atlas-data", descriptionZhCn = release.translations.model.descriptions[model.id],
-                parameters = parameters?.let { p ->
+                labDisplayName = (metadata?.labDisplayName as? JsonPrimitive)?.takeIf { it.isString }
+                    ?.content?.takeIf(String::isNotBlank),
+                parameters = metadata?.parameters?.let { p ->
                     ModelParametersLocal(p.totalBillion, p.activeBillion, p.sources, p.notes,
                         p.components?.map { ModelParameterComponentLocal(it.name, it.totalBillion, it.activeBillion, it.sources, it.notes) })
                 },

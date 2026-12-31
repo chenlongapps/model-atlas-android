@@ -456,7 +456,7 @@ internal fun ModelListScreen(
                             reveal = reveal?.takeIf { it.includes(model.id) },
                             onOpenDetail = {
                                 sharedTransition?.captureIdentity(ModelIdentitySnapshot(
-                                    model.id, model.name, model.lab, model.openWeights, model.license,
+                                    model.id, model.name, model.labLabel, model.openWeights, model.license,
                                 ))
                                 open()
                             },

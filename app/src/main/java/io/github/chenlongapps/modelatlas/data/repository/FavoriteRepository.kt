@@ -37,18 +37,18 @@ class RoomFavoriteRepository @Inject constructor(
                 val m = detail.model
                 val rows = listOf(ModelListRow(m.id, m.name, m.type,
                     m.inputModalities, m.outputModalities, m.releaseDate,
-                    m.contextLimitTokens, m.outputLimitTokens, m.openWeights, m.license))
+                    m.contextLimitTokens, m.outputLimitTokens, m.openWeights, m.license, m.labDisplayName))
                 val prices = detail.offerings.mapNotNull { (offering, provider) ->
                     offering.pricing?.let { ModelOfferingPriceRow(m.id, provider.id, provider.name, offering.id, it) }
                 }
                 rows.toModelSummaries(mapOf(m.id to prices)).singleOrNull()
             }
-            FavoriteModel(FavoriteIdentity(f.modelId, f.name, f.lab), f.favoritedAtEpochMillis, summary)
+            FavoriteModel(FavoriteIdentity(f.modelId, f.name, f.lab, f.labDisplayName), f.favoritedAtEpochMillis, summary)
         }
     }.distinctUntilChanged().flowOn(dispatcher)
 
     override fun observeFavorite(id: String): Flow<FavoriteIdentity?> = dao.observeFavorite(id).map { f ->
-        f?.let { FavoriteIdentity(it.modelId, it.name, it.lab) }
+        f?.let { FavoriteIdentity(it.modelId, it.name, it.lab, it.labDisplayName) }
     }.distinctUntilChanged().flowOn(dispatcher)
 
     override suspend fun add(id: String) = withContext(dispatcher) { dao.add(id, clock.millis()) }

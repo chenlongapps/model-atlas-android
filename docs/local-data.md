@@ -4,7 +4,7 @@
 
 ## 表与开发基线
 
-`CatalogDatabase` 使用 Room3／`AndroidSQLiteDriver`，由 Hilt 提供同一连接。当前 Schema 为 **v3**，`app/schemas/` 保留各版。v1 → v2 新增三张聊天表；v2 → v3 给评测成绩新增可空文本列 `costUnit`、`costSource`，保留已有数据，不推断旧记录的成本口径。
+`CatalogDatabase` 使用 Room3／`AndroidSQLiteDriver`，由 Hilt 提供同一连接。当前 Schema 为 **v4**，`app/schemas/` 保留各版。v1 → v2 新增三张聊天表；v2 → v3 给评测成绩新增可空文本列 `costUnit`、`costSource`，不推断旧记录的成本口径；v3 → v4 为 `models` 和 `favorites` 新增可空文本列 `labDisplayName`，保留旧缓存，等待正常同步补齐。
 
 源码相对于 [`data/local/`](../app/src/main/java/io/github/chenlongapps/modelatlas/data/local/)：
 
@@ -48,7 +48,7 @@
 
 ## 本地收藏
 
-- `favorites` 无目录外键，不参与远端替换；只存时间、最后可用 `name`／`lab`，不留历史参数／价格／完整详情，不按同名迁移 ID。
+- `favorites` 无目录外键，不参与远端替换；只存时间、最后可用 `name`／`lab`／`labDisplayName`，不留历史参数／价格／完整详情，不按同名迁移 ID。
 - `FavoriteDao.add()` 事务校验当前模型及 LLM 收录，以 IGNORE 插入；重复不改时间，删除幂等，重新收藏记新时间。
 - 目录事务只更新仍可用收藏身份、保留收藏时间；下架、空包不删收藏。投影按收藏时间倒序、同时间规范 ID 兜底，模型目录对可用收藏改用目录发布时间顺序。
 - `observeFavorites()` 同事务 Relation 读收藏、可选模型及服务，复用收录／报价映射；不存在或不收录只返历史身份，同 ID 恢复后显示当前卡片。

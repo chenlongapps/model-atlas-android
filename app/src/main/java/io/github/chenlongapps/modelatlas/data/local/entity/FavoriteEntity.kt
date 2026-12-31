@@ -10,4 +10,5 @@ data class FavoriteEntity(
     val name: String,
     val lab: String?,
     val favoritedAtEpochMillis: Long,
+    val labDisplayName: String? = null,
 )

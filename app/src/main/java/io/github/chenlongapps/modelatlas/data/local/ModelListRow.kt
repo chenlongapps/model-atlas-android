@@ -18,4 +18,5 @@ data class ModelListRow(
     val outputLimitTokens: Long? = null,
     val openWeights: Boolean? = null,
     val license: String? = null,
+    val labDisplayName: String? = null,
 )

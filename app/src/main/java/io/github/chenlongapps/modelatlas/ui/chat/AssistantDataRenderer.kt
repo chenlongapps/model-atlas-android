@@ -32,6 +32,7 @@ import io.github.chenlongapps.modelatlas.ui.benchmark.BenchmarkScale
 import io.github.chenlongapps.modelatlas.ui.benchmark.benchmarkChartRange
 import io.github.chenlongapps.modelatlas.ui.model.LocalModelSharedTransition
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentity
+import io.github.chenlongapps.modelatlas.data.model.labLabel
 import io.github.chenlongapps.modelatlas.ui.model.ModelIdentitySnapshot
 import io.github.chenlongapps.modelatlas.ui.model.ModelModalities
 import io.github.chenlongapps.modelatlas.ui.model.modelCardContainerModifier
@@ -69,7 +70,7 @@ internal fun AssistantDataRenderer(
                             onOpenDetail = if (onOpenModel != null && cardSource != null) {
                                 {
                                     onOpenModel(AssistantModelSelection(
-                                        ModelIdentitySnapshot(model.id, model.name, model.lab, model.openWeights, model.license),
+                                        ModelIdentitySnapshot(model.id, model.name, model.labLabel, model.openWeights, model.license),
                                         cardSource,
                                     ))
                                 }
@@ -81,7 +82,8 @@ internal fun AssistantDataRenderer(
             }
             is AssistantDataComponent.ModelDetail -> AssistantModelCard(source, viewport) {
                 val identity = ModelIdentitySnapshot(
-                    component.id, component.name, component.id.substringBefore('/', "").takeIf(String::isNotBlank),
+                    component.id, component.name,
+                    labLabel(component.id.substringBefore('/', "").takeIf(String::isNotBlank), component.labDisplayName),
                     component.metadata.openWeights, component.license,
                 )
                 AssistantModelDetail(component, identity, if (onOpenModel != null && source != null) {
@@ -126,7 +128,7 @@ private fun AssistantModelDetail(
     val content: @Composable () -> Unit = {
         val metadata = model.metadata
         Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-            ModelIdentity(identity.name, identity.lab, identity.openWeights, identity.license, modelId = model.id)
+            ModelIdentity(identity.name, identity.labLabel, identity.openWeights, identity.license, modelId = model.id)
             OverviewMetrics(metadata, model.parameters)
             OverviewDates(metadata)
             ModelModalities(metadata.inputModalities, metadata.outputModalities, showText = true)

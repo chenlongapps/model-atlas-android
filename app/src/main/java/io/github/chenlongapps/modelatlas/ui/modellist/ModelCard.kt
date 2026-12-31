@@ -100,7 +100,7 @@ private fun ModelCardContent(
             horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap),
             verticalAlignment = Alignment.Top,
         ) {
-            ModelIdentity(model.name, model.lab, model.openWeights, model.license,
+            ModelIdentity(model.name, model.labLabel, model.openWeights, model.license,
                 subdued = showCatalogExtras,
                 modifier = Modifier.weight(1f), modelId = model.id, showClosedWeights = false,
                 update = update)

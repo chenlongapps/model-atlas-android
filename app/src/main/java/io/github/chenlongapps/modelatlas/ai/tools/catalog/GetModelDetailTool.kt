@@ -69,6 +69,7 @@ internal class GetModelDetailTool @Inject constructor(private val repository: Mo
                     inputModalities = result.inputModalities, outputModalities = result.outputModalities,
                 ),
                 detail.license, detail.parameters?.copy(sources = null, notes = null, components = null),
+                detail.labDisplayName,
             ),
         )
     }

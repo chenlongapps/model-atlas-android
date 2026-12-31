@@ -19,8 +19,17 @@ data class ModelSummary(
     val openWeights: Boolean? = null,
     val license: String? = null,
     val price: ModelPriceSummary? = null,
+    val labDisplayName: String? = null,
 ) {
-    /** 列表约定的 ID 前缀标签，不代表经独立核实的开发商。 */
+    val labLabel: String? get() = labLabel(lab, labDisplayName)
     val lab: String?
         get() = id.substringBefore('/', missingDelimiterValue = "").takeIf { it.isNotBlank() }
+
+    /** 规范 ID 已包含原始 LAB ID。 */
+    internal fun matchesSearchTerm(term: String): Boolean =
+        name.contains(term, ignoreCase = true) || id.contains(term, ignoreCase = true) ||
+            labDisplayName?.contains(term, ignoreCase = true) == true
 }
+
+internal fun labLabel(lab: String?, displayName: String?): String? =
+    displayName?.takeIf(String::isNotBlank) ?: lab

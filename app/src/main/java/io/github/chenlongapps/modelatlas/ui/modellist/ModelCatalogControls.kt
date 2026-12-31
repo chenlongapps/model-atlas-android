@@ -136,7 +136,8 @@ internal fun ModelCatalogControls(
         }
         if (filterCount > 0) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
-                activeFilters(query, labModelCounts).forEach { filter ->
+                val labNames = remember(models) { labNamesById(models) }
+                activeFilters(query, labModelCounts, labNames).forEach { filter ->
                     InputChip(
                         selected = true,
                         enabled = enabled,
@@ -178,13 +179,15 @@ private data class ActiveFilter(
 )
 
 @Composable
-private fun activeFilters(query: ModelListQuery, labModelCounts: Map<String, Int>): List<ActiveFilter> {
+private fun activeFilters(
+    query: ModelListQuery, labModelCounts: Map<String, Int>, labNames: Map<String, String>,
+): List<ActiveFilter> {
     val result = mutableListOf<ActiveFilter>()
     @Composable fun add(key: String, label: String, withoutFilter: ModelListQuery) {
         result += ActiveFilter(key, label, stringResource(R.string.model_filter_remove, label), withoutFilter)
     }
     sortFilterLabs(query.labs, labModelCounts).forEach { lab ->
-        add("lab:$lab", stringResource(R.string.model_filter_active_lab, labDisplayName(lab)), query.copy(labs = query.labs - lab))
+        add("lab:$lab", stringResource(R.string.model_filter_active_lab, labNames[lab] ?: lab), query.copy(labs = query.labs - lab))
     }
     if (query.weights != WeightFilter.ALL) {
         add("weights", stringResource(R.string.model_filter_active_weights, weightLabel(query.weights)), query.copy(weights = WeightFilter.ALL))
@@ -251,6 +254,7 @@ private fun ModelFilterSheetContent(
 ) {
     val previewQuery = draft.copy(search = query.search)
     val labModelCounts = remember(models) { countModelsByLab(models) }
+    val labNames = remember(models) { labNamesById(models) }
     val labs = remember(labModelCounts, draft.labs) {
         sortFilterLabs((labModelCounts.keys + draft.labs).toList(), labModelCounts)
     }
@@ -298,7 +302,7 @@ private fun ModelFilterSheetContent(
             ) {
                 FilterOption(draft.labs.isEmpty(), stringResource(R.string.model_filter_all), { onDraftChange(draft.copy(labs = emptySet())) })
                 visibleLabs.forEach { lab ->
-                    FilterOption(lab in draft.labs, labDisplayName(lab), { onDraftChange(draft.copy(labs = draft.labs.toggle(lab))) }, "filter-lab:$lab")
+                    FilterOption(lab in draft.labs, labNames[lab] ?: lab, { onDraftChange(draft.copy(labs = draft.labs.toggle(lab))) }, "filter-lab:$lab")
                 }
             }
             FilterSection(stringResource(R.string.model_filter_weights)) {

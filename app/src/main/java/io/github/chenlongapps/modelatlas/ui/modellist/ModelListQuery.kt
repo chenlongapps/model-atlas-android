@@ -45,18 +45,14 @@ internal fun ModelListQuery.withModalityCategories() = copy(
     outputModalities = outputModalities.mapTo(linkedSetOf()) { it.toModalityCategory() },
 )
 
-/** 保留仓库的原始顺序。搜索词之间为 AND，每个词可匹配名称、稳定 ID 或 LAB。 */
+/** 保留仓库的原始顺序。搜索词之间为 AND，每个词可匹配名称、稳定 ID、LAB ID 或机构品牌名。 */
 internal fun filterModels(models: List<ModelSummary>, query: ModelListQuery): List<ModelSummary> {
     if (!query.isActive) return models
     val terms = query.search.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
     val inputs = query.inputModalities.map { it.toModalityCategory() }.toSet()
     val outputs = query.outputModalities.map { it.toModalityCategory() }.toSet()
     return models.filter { model ->
-        terms.all { term ->
-            model.name.contains(term, ignoreCase = true) ||
-                model.id.contains(term, ignoreCase = true) ||
-                model.lab?.contains(term, ignoreCase = true) == true
-        } &&
+        terms.all(model::matchesSearchTerm) &&
             (query.labs.isEmpty() || model.lab in query.labs) &&
             when (query.weights) {
                 WeightFilter.ALL -> true

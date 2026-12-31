@@ -18,6 +18,14 @@ private val LabFilterPriority = listOf(
 internal fun countModelsByLab(models: List<ModelSummary>): Map<String, Int> =
     models.mapNotNull { it.lab }.groupingBy { it }.eachCount()
 
+internal fun labNamesById(models: List<ModelSummary>): Map<String, String> = buildMap {
+    for (model in models) {
+        val id = model.lab ?: continue
+        val name = model.labDisplayName?.takeIf(String::isNotBlank) ?: continue
+        putIfAbsent(id, name)
+    }
+}
+
 /** 前八个固定优先，其余按模型数量降序，同数量按原始 ID 字母序稳定兜底。 */
 internal fun sortFilterLabs(labs: Iterable<String>, modelCounts: Map<String, Int>): List<String> = labs.sortedWith(
     compareBy<String> { LabFilterPriority[it] ?: Int.MAX_VALUE }
