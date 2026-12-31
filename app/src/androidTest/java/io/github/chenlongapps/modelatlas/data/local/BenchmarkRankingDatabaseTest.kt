@@ -43,6 +43,22 @@ class BenchmarkRankingDatabaseTest {
     )
     @After fun close() = db.close()
 
+    @Test fun readsIndependentCostsOnlyOnTheirOwnConfiguration() = runBlocking {
+        val initial = snapshot("cost", 90.0)
+        val best = initial.scores!!.single()
+        val second = best.copy(id = "second", score = 87.0, cost = 2.0, costUnit = "USD/task",
+            costSource = "https://example.org/cost")
+        dao.replaceCatalog(initial.copy(scores = listOf(best, second)))
+        val overview = repo.observeOverview(MutableStateFlow(true)).first().single()
+        assertTrue(overview.otherResults.isEmpty())
+        val full = repo.observeLeaderboard(overview.id).first()!!
+        assertNull(full.rankings.single().cost)
+        val cost = full.otherResults.getValue(best.modelId).single().cost!!
+        assertEquals(2.0, cost.amount, 0.0)
+        assertEquals("USD/task", cost.unit)
+        assertEquals(second.costSource, cost.source)
+    }
+
     @Test fun preloadedReadSkipsUnchangedActivationAndDefersInvalidatedQueryUntilRequested() = runBlocking<Unit> {
         dao.replaceCatalog(snapshot("initial", 10.0))
         val requested = MutableStateFlow(true)

@@ -3,6 +3,8 @@ package io.github.chenlongapps.modelatlas.data.mapper
 import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingRecord
 import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingScoreRecord
 import io.github.chenlongapps.modelatlas.data.local.entity.BenchmarkDefinitionEntity
+import io.github.chenlongapps.modelatlas.data.local.entity.BenchmarkScoreEntity
+import io.github.chenlongapps.modelatlas.data.model.BenchmarkCost
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
 import io.github.chenlongapps.modelatlas.data.model.LlmInclusionPolicy
@@ -21,18 +23,24 @@ internal fun List<BenchmarkBoard>.selectBenchmarks(selectedIds: List<String>): L
 }
 
 /** 兼容版本并入定义版本，保留成绩原始版本。总览只生成前三行的展示对象。 */
-internal fun List<BenchmarkRankingRecord>.toBenchmarkBoards(limit: Int = Int.MAX_VALUE): List<BenchmarkBoard> = map { record ->
+internal fun List<BenchmarkRankingRecord>.toBenchmarkBoards(
+    limit: Int = Int.MAX_VALUE,
+    includeConfigurations: Boolean = false,
+): List<BenchmarkBoard> = map { record ->
     val definition = record.definition
     val bestByModel = mutableMapOf<String, BenchmarkRankingScoreRecord>()
+    val configurations = if (includeConfigurations) mutableListOf<BenchmarkRankingScoreRecord>() else null
     if (definition.higherIsBetter == true) {
         record.scores.forEach { candidate ->
             val (score, model) = candidate
             val value = score.score
-            if (model == null || value == null || !value.isFinite() || !score.scoreText.isNullOrBlank() ||
+            if (model == null ||
                 !LlmInclusionPolicy.includes(model.type, model.inputModalities, model.outputModalities) ||
                 score.benchmarkId != definition.id || score.metric != definition.metric ||
                 !definition.acceptsVersion(score.version) || score.unit != definition.unit ||
                 score.higherIsBetter != definition.higherIsBetter) return@forEach
+            if (value?.isFinite() == true || !score.scoreText.isNullOrBlank()) configurations?.add(candidate)
+            if (value == null || !value.isFinite() || !score.scoreText.isNullOrBlank()) return@forEach
             val previous = bestByModel[model.id]?.score
             val scoreOrder = previous?.score?.let(value::compareTo) ?: 1
             if (scoreOrder > 0 || scoreOrder == 0 && score.id < previous!!.id) {
@@ -68,6 +76,10 @@ internal fun List<BenchmarkRankingRecord>.toBenchmarkBoards(limit: Int = Int.MAX
         descriptionZhCn = definition.descriptionZhCn?.takeIf(String::isNotBlank),
         higherIsBetter = definition.higherIsBetter, minScore = definition.minScore, maxScore = definition.maxScore,
         rankings = ranked,
+        otherResults = configurations.orEmpty().filter {
+            val bestScore = bestByModel[it.score.modelId]?.score
+            bestScore != null && bestScore.id != it.score.id
+        }.groupBy({ it.score.modelId }, { it.toBoardEntry() }),
         popularity = definition.popularity,
     )
 }.sortedWith(compareByDescending<BenchmarkBoard> { it.popularity }
@@ -80,4 +92,10 @@ private fun BenchmarkRankingScoreRecord.toBoardEntry(): BenchmarkBoardEntry = Be
     reasoningEffort = score.reasoningEffort, variant = score.variant, harness = score.harness,
     dataset = score.subset, toolsEnabled = score.toolsEnabled,
     version = score.version, source = score.sourceUrl, sourceType = score.sourceType, date = score.evaluatedAt,
+    cost = score.benchmarkCost(),
 )
+
+internal fun BenchmarkScoreEntity.benchmarkCost(): BenchmarkCost? {
+    if (cost == null || !cost.isFinite() || cost < 0 || costUnit.isNullOrBlank()) return null
+    return BenchmarkCost(cost, costUnit, costSource?.takeIf(String::isNotBlank) ?: sourceUrl)
+}

@@ -46,6 +46,9 @@ data class AtlasBenchmarkScoreDto(
     val dataset: String? = null,
     val harness: String? = null,
     val effort: String? = null,
+    val cost: Double? = null,
+    @SerialName("cost_unit") val costUnit: String? = null,
+    @SerialName("cost_source") val costSource: String? = null,
 )
 
 @Serializable

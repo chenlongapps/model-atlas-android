@@ -72,7 +72,7 @@ internal enum class DatabaseTable(val tableName: String, val titleResource: Int,
         text("reasoningEffort"), bool("toolsEnabled"), text("sourceUrl"), text("sourceType"), text("evaluatedAt"),
         DatabaseColumn("cost", DatabaseFieldType.REAL),
         text("name"), text("version"), text("variant"),
-        text("scoreText"),
+        text("scoreText"), text("costUnit"), text("costSource"),
     ), displayColumn = "benchmarkId");
 
     val primaryColumns: List<DatabaseColumn> get() = columns.filter { it.primary }
@@ -96,6 +96,18 @@ internal fun validateDatabaseRow(
     }
     if (table == DatabaseTable.BENCHMARK_SCORES && values["score"] == null && values["scoreText"].isNullOrBlank()) {
         return DatabaseValidationError("score", R.string.debug_database_invalid_null)
+    }
+    if (table == DatabaseTable.BENCHMARK_SCORES) {
+        val cost = values["cost"]
+        if (cost == null && (values["costUnit"] != null || values["costSource"] != null)) {
+            return DatabaseValidationError("cost", R.string.debug_database_invalid_null)
+        }
+        if (cost != null && values["costUnit"].isNullOrBlank()) {
+            return DatabaseValidationError("costUnit", R.string.debug_database_invalid_null)
+        }
+        if (cost != null && (cost.toDoubleOrNull() ?: 0.0) < 0) {
+            return DatabaseValidationError("cost", R.string.debug_database_invalid_real)
+        }
     }
     val converters = CatalogTypeConverters()
     for (column in table.columns) {

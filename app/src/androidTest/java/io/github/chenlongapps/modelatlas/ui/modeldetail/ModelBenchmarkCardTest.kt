@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
+import io.github.chenlongapps.modelatlas.data.model.BenchmarkCost
 import io.github.chenlongapps.modelatlas.ui.theme.ModelAtlasTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -34,6 +35,7 @@ class ModelBenchmarkCardTest {
         compose.setContent { ModelAtlasTheme(dynamicColor = false) {
             Box(Modifier.width(400.dp)) { ModelBenchmarkCard(ModelBenchmark("GDPval-AA", null, scoreText = "899 ± 18",
                 benchmarkId = "gdpval-aa-v2.1", unit = "Elo points", version = "2.1", reasoningEffort = "Adaptive/Max",
+                cost = BenchmarkCost(3719.35, "USD/evaluation"),
                 variant = "without tools", toolsEnabled = false, description = "中文评测说明")) }
         } }
         compose.onNodeWithTag("benchmark-header:inline").assertIsDisplayed()
@@ -43,6 +45,7 @@ class ModelBenchmarkCardTest {
             compose.onNodeWithContentDescription(it).assertIsDisplayed()
         }
         compose.onNodeWithText("中文评测说明").assertIsDisplayed()
+        compose.onNodeWithText("整次评测成本 $3,719.35").assertIsDisplayed()
     }
 
     @Test fun missingScoreAndOptionalFieldsDoNotInventZeroUnitsOrConditions() {

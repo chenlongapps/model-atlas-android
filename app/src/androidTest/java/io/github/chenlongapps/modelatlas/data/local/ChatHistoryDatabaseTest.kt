@@ -185,7 +185,7 @@ class ChatHistoryDatabaseTest {
     }
 
     private fun open(name: String): CatalogDatabase = Room.databaseBuilder<CatalogDatabase>(context, name)
-        .setDriver(AndroidSQLiteDriver()).addMigrations(CatalogMigration1To2).build()
+        .setDriver(AndroidSQLiteDriver()).addMigrations(CatalogMigration1To2, CatalogMigration2To3).build()
 
     private fun inMemory(): CatalogDatabase =
         Room.inMemoryDatabaseBuilder<CatalogDatabase>(context).setDriver(AndroidSQLiteDriver()).build()

@@ -15,6 +15,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AtlasCatalogMapperTest {
+    @Test fun parsesCostAndProjectsItIntoModelDetail() = runTest {
+        val json = atlasFiles().getValue("models.json").decodeToString().replace(
+            "\"score\":42.125", """ "score":42.125,"cost":0.0032,"cost_unit":"USD/test","cost_source":"https://example.org/cost" """)
+        val snapshot = CatalogMapper().mapAtlas(atlasRelease(atlasFiles(models = json)), emptyMap(), 100, 200)
+        val record = ModelDetailRecord(snapshot.models.single(), emptyList(),
+            listOf(ModelBenchmarkRecord(snapshot.scores!!.single(), snapshot.definitions!!.single())))
+        val cost = record.toModelDetail()!!.benchmarks!!.single().cost!!
+        assertEquals("USD/test", cost.unit)
+        assertEquals(0.0032, cost.amount, 0.0)
+        assertEquals("https://example.org/cost", cost.source)
+    }
+
     @Test fun omittedDefinitionVersionMatchesOnlyUnversionedScores() = runTest {
         val release = atlasRelease(atlasFiles(
             definitions = """{"bench-v1":{"name":"Bench","metric":"accuracy","higher_is_better":true}}""",

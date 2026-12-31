@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -51,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -60,10 +59,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chenlongapps.modelatlas.R
-import io.github.chenlongapps.modelatlas.ui.preview.AtlasComponentPreview
-import io.github.chenlongapps.modelatlas.ui.preview.AtlasPreviewTheme
-import io.github.chenlongapps.modelatlas.ui.preview.BenchmarkPreviewData
-import io.github.chenlongapps.modelatlas.ui.preview.PreviewableAlertDialog
 import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
 import io.github.chenlongapps.modelatlas.ui.components.glass.GlassSubpage
@@ -100,7 +95,8 @@ internal fun BenchmarkRoute(
 }
 
 @Composable
-internal fun BenchmarkLeaderboardRoute(boardId: String, onBack: () -> Unit, viewModel: BenchmarkViewModel = hiltViewModel()) {
+internal fun BenchmarkLeaderboardRoute(boardId: String, onBack: () -> Unit, viewModel: BenchmarkViewModel = hiltViewModel(),
+    onModelClick: (String) -> Unit = {}) {
     var request by remember(boardId) { mutableStateOf(0) }
     val boardState = remember(viewModel, boardId, request) {
         viewModel.observeLeaderboard(boardId)
@@ -111,7 +107,7 @@ internal fun BenchmarkLeaderboardRoute(boardId: String, onBack: () -> Unit, view
         boardState.collectAsStateWithLifecycle(initialValue = BenchmarkUiState())
     }
     val overview by viewModel.uiState.collectAsStateWithLifecycle()
-    BenchmarkLeaderboardScreen(state, boardId, onBack, onRetry = { request++ },
+    BenchmarkLeaderboardScreen(state, boardId, onBack, onRetry = { request++ }, onModelClick = onModelClick,
         initialIdentity = overview.boards.find { it.id == boardId }.takeIf { state.isLoading })
 }
 
@@ -228,11 +224,13 @@ internal fun BenchmarkLeaderboardScreen(
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
     initialIdentity: BenchmarkBoard? = null,
+    onModelClick: (String) -> Unit = {},
 ) {
     val showLoading = rememberDelayedLoading(uiState.isLoading)
     val board = uiState.boards.find { it.id == boardId }
     val description = localizedAtlasDescription(board?.description, board?.descriptionZhCn)
-    var showDescription by rememberSaveable(boardId) { mutableStateOf(false) }
+    var selectedId by rememberSaveable(boardId) { mutableStateOf<String?>(null) }
+    val selected = board?.rankings?.find { it.modelId == selectedId }
     val contentState = rememberLazyListState()
     val placeholderState = rememberLazyListState()
     val sharedElementsEnabled by remember {
@@ -247,12 +245,12 @@ internal fun BenchmarkLeaderboardScreen(
         containerColor = if (LocalBenchmarkSharedTransition.current != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLowest,
         contentColor = MaterialTheme.colorScheme.onSurface,
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)) { padding ->
-        GlassSubpage(stringResource(R.string.benchmark_leaderboard_title), onBack,
+        GlassSubpage(null, onBack,
             Modifier.padding(padding).consumeWindowInsets(padding)) { insets ->
             LazyColumn(state = if (board != null && !uiState.isLoading && !uiState.hasError) contentState else placeholderState,
                 modifier = Modifier.fillMaxSize().testTag("benchmark-leaderboard-list"),
                 contentPadding = insets,
-                verticalArrangement = Arrangement.spacedBy(Spacing.SectionGap)) {
+                verticalArrangement = Arrangement.spacedBy(Spacing.CardGap)) {
                 when {
                     uiState.isLoading -> {
                         // 全榜首读期间沿用总览的标题与 Logo，供共享转场匹配。
@@ -265,13 +263,24 @@ internal fun BenchmarkLeaderboardScreen(
                     board == null -> item("removed") { BenchmarkMessage(stringResource(R.string.benchmark_removed)) }
                     else -> {
                         item("identity") {
-                            BenchmarkIdentity(board, onInfo = if (description != null) ({ showDescription = true }) else null,
-                                sharedElementsEnabled = sharedElementsEnabled)
+                            BenchmarkIdentity(board, sharedElementsEnabled = sharedElementsEnabled)
+                        }
+                        if (description != null) item("description") {
+                            Text(description, Modifier.fillMaxWidth().testTag("benchmark-description"),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (board.rankings.isNotEmpty()) {
+                            item("ranking-header") {
+                                Text(stringResource(R.string.benchmark_leaderboard_title),
+                                    Modifier.fillMaxWidth().padding(top = Spacing.ComponentGap).semantics { heading() },
+                                    style = MaterialTheme.typography.titleMedium)
+                            }
                             items(board.rankings, key = { "rank:${it.modelId}" }, contentType = { "result" }) { entry ->
-                                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+                                Surface(onClick = { selectedId = entry.modelId },
+                                    modifier = Modifier.testTag("benchmark-result:${entry.scoreId}"),
+                                    shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
                                     BenchmarkResultRow(entry, board.unit, range, modifier = Modifier.padding(Spacing.CardPadding),
+                                        leaderboard = true,
                                         sharedBoardId = board.id.takeIf { sharedElementsEnabled && entry.modelId in topModelIds })
                                 }
                             }
@@ -281,31 +290,12 @@ internal fun BenchmarkLeaderboardScreen(
             }
         }
     }
-    if (showDescription && board != null && description != null && !uiState.isLoading && !uiState.hasError) {
-        BenchmarkDescriptionDialog(board.name, description) { showDescription = false }
+    if (selected != null && !uiState.isLoading && !uiState.hasError) {
+        BenchmarkResultSheet(board, selected, onDismiss = { selectedId = null }, onOpenModel = {
+            selectedId = null
+            onModelClick(selected.modelId)
+        })
     }
-}
-
-@Composable
-private fun BenchmarkDescriptionDialog(name: String, description: String, onDismiss: () -> Unit) {
-    PreviewableAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(name) },
-        text = {
-            Text(description, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.verticalScroll(rememberScrollState()).testTag("benchmark-description"))
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.benchmark_close_description)) }
-        },
-    )
-}
-
-@AtlasComponentPreview
-@Composable
-private fun BenchmarkDescriptionDialogPreview() = AtlasPreviewTheme {
-    val board = BenchmarkPreviewData.leaderboard
-    BenchmarkDescriptionDialog(board.name, board.description.orEmpty(), onDismiss = {})
 }
 
 @Composable

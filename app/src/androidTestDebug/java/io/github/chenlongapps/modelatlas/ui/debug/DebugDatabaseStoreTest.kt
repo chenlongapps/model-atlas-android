@@ -41,7 +41,7 @@ class DebugDatabaseStoreTest {
     }
 
     @Test fun allTablesSupportCrudAndPreserveRawJsonAndIndependentFavorites() = runBlocking {
-        assertEquals(2L, store.overview().version)
+        assertEquals(3L, store.overview().version)
         val provider = insert(DatabaseTable.PROVIDERS, "id" to "p", "name" to "Provider")
         val model = insert(DatabaseTable.MODELS, "id" to "lab/model", "name" to "Model", "type" to "llm",
             "inputModalities" to "[ \"text\" ]", "attachment" to "0",
@@ -86,10 +86,12 @@ class DebugDatabaseStoreTest {
         assertEquals("0", saved.values["toolsEnabled"])
         assertNull(saved.values["higherIsBetter"])
         assertNull(saved.values["cost"])
-        assertEquals(DatabaseWriteResult.Success, store.save(table, saved.values + mapOf("score" to "-4.5", "cost" to "0.003"), saved))
+        assertEquals(DatabaseWriteResult.Success, store.save(table, saved.values + mapOf("score" to "-4.5", "cost" to "0.003",
+            "costUnit" to "USD/task"), saved))
         val edited = store.read(table, saved.key)!!
         assertEquals("-4.5", edited.values["score"])
         assertEquals("0.003", edited.values["cost"])
+        assertEquals("USD/task", edited.values["costUnit"])
         assertEquals(DatabaseWriteResult.Success, store.save(table,
             edited.values + mapOf("score" to null, "scoreText" to "899 ± 18", "version" to "2.1", "variant" to "no tools"), edited))
         val textScore = store.read(table, saved.key)!!

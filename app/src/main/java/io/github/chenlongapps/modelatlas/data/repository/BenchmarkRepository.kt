@@ -55,7 +55,7 @@ class RoomBenchmarkRepository @Inject constructor(
         ) { record, selectedIds ->
             record?.takeIf { it.definition.benchmarkBoardId() == boardId }
                 ?.takeIf { selectedIds.isEmpty() || it.definition.id in selectedIds }
-                ?.let { listOf(it).toBenchmarkBoards().single() }
+                ?.let { listOf(it).toBenchmarkBoards(includeConfigurations = true).single() }
         }
             .onStart { database.prepareBenchmarkReads() }
             .distinctUntilChanged().flowOn(ioDispatcher)

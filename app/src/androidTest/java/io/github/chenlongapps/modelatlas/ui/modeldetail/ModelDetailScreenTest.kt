@@ -580,8 +580,10 @@ class ModelDetailScreenTest {
                 }
             }
         }
-        compose.onNodeWithText("打开：Unsafe（外部链接）").assertIsNotEnabled()
-        compose.onNodeWithText("打开：Safe（外部链接）").performClick()
+        compose.onNodeWithText("javascript:alert(1)").assertDoesNotExist()
+        compose.onNodeWithText("https://example.org").assertDoesNotExist()
+        compose.onNodeWithText("Unsafe").assertIsNotEnabled()
+        compose.onNodeWithText("Safe").performClick()
         compose.onNodeWithText("无法打开链接，请确认设备上有可用浏览器。").assertIsDisplayed()
         compose.runOnIdle { assertEquals(1, calls) }
     }

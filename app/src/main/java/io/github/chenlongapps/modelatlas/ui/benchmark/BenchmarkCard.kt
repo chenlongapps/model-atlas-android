@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,12 +15,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -48,7 +45,7 @@ import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoard
 import io.github.chenlongapps.modelatlas.data.model.BenchmarkBoardEntry
 import io.github.chenlongapps.modelatlas.ui.modeldetail.BenchmarkLogo
 import io.github.chenlongapps.modelatlas.ui.modeldetail.BenchmarkLogoSize
-import io.github.chenlongapps.modelatlas.ui.theme.Dimensions
+import io.github.chenlongapps.modelatlas.ui.modellist.ModelLogo
 import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -71,11 +68,15 @@ internal fun BenchmarkCard(board: BenchmarkBoard, onClick: () -> Unit, modifier:
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
                 BenchmarkLogo(board.benchmarkId, Modifier.benchmarkSharedElement(board.id, BenchmarkIdentityRole.LOGO), catalog = true)
-                Text(if (showVersion && board.version != null) stringResource(R.string.benchmark_name_version, board.name, board.version) else board.name,
-                    style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).wrapContentWidth(Alignment.Start)
-                        .benchmarkSharedElement(board.id, BenchmarkIdentityRole.NAME).semantics { heading() })
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
+                    Text(if (showVersion && board.version != null) stringResource(R.string.benchmark_name_version, board.name, board.version) else board.name,
+                        style = MaterialTheme.typography.titleMedium, modifier = Modifier
+                            .benchmarkSharedElement(board.id, BenchmarkIdentityRole.NAME).semantics { heading() })
+                    Text(listOfNotNull(board.version?.takeUnless { showVersion }, benchmarkCategory(board.category)).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             if (top.isEmpty()) {
                 Text(stringResource(R.string.benchmark_no_numeric), style = MaterialTheme.typography.bodyMedium,
@@ -108,19 +109,26 @@ private fun BenchmarkCompactResults(boardId: String, entries: List<BenchmarkBoar
                 val spokenScore = formatBoardScore(entry, unit) ?: missing
                 val description = benchmarkResultDescription(entry, spokenScore)
                 val requiredWidth = measurer.measure(name, nameStyle).size.width + measurer.measure(score, scoreStyle).size.width
-                val inline = with(density) { requiredWidth + Spacing.SectionGap.toPx() <= availableWidth }
+                val rank = entry.rank?.toString().orEmpty()
+                val rankStyle = MaterialTheme.typography.labelLarge
+                val rankWidth = measurer.measure(rank, rankStyle).size.width
+                val inline = with(density) { requiredWidth + rankWidth + (Spacing.ComponentGap * 2).toPx() <= availableWidth }
                 Column(Modifier.fillMaxWidth().testTag("benchmark-result:${entry.scoreId}").clearAndSetSemantics { contentDescription = description },
                     verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
                     if (inline) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.SectionGap), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap), verticalAlignment = Alignment.CenterVertically) {
+                            Text(rank, style = rankStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(name, style = nameStyle, modifier = Modifier.weight(1f).wrapContentWidth(Alignment.Start)
                                 .benchmarkResultText(boardId, entry.modelId, BenchmarkResultRole.NAME).testTag("benchmark-name:${entry.scoreId}"))
                             Text(score, style = scoreStyle, color = scoreColor, modifier = Modifier
                                 .benchmarkResultText(boardId, entry.modelId, BenchmarkResultRole.SCORE).testTag("benchmark-score:${entry.scoreId}"))
                         }
                     } else {
-                        Text(name, style = nameStyle, modifier = Modifier
-                            .benchmarkResultText(boardId, entry.modelId, BenchmarkResultRole.NAME).testTag("benchmark-name:${entry.scoreId}"))
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
+                            Text(rank, style = rankStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(name, style = nameStyle, modifier = Modifier
+                                .benchmarkResultText(boardId, entry.modelId, BenchmarkResultRole.NAME).testTag("benchmark-name:${entry.scoreId}"))
+                        }
                         Text(score, style = scoreStyle, color = scoreColor, modifier = Modifier.align(Alignment.End)
                             .benchmarkResultText(boardId, entry.modelId, BenchmarkResultRole.SCORE).testTag("benchmark-score:${entry.scoreId}"))
                     }
@@ -154,16 +162,15 @@ private fun BenchmarkResultBar(entry: BenchmarkBoardEntry, range: BenchmarkChart
 }
 
 @Composable
-internal fun BenchmarkIdentity(board: BenchmarkBoard, onInfo: (() -> Unit)? = null, sharedElementsEnabled: Boolean = true) {
+internal fun BenchmarkIdentity(board: BenchmarkBoard, sharedElementsEnabled: Boolean = true) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val version = board.version?.let { stringResource(R.string.benchmark_version, it) }.orEmpty()
-    val nameStyle = MaterialTheme.typography.titleMedium
+    val nameStyle = MaterialTheme.typography.titleLarge
     val metadataStyle = MaterialTheme.typography.bodySmall
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("benchmark-introduction").heightIn(min = 64.dp).padding(vertical = Spacing.Small)) {
-        val infoWidth = if (onInfo == null) 0.dp else Dimensions.MinTouchTarget + Spacing.RelatedGroupGap
         val textWidth = with(density) {
-            (maxWidth - BenchmarkLogoSize - Spacing.RelatedGroupGap - infoWidth).toPx()
+            (maxWidth - BenchmarkLogoSize - Spacing.RelatedGroupGap).toPx()
         }
         val longestWord = board.name.split(Regex("\\s+")).maxOfOrNull { measurer.measure(it, nameStyle).size.width } ?: 0
         val inline = maxOf(longestWord, measurer.measure(version, metadataStyle).size.width) <= textWidth
@@ -172,16 +179,10 @@ internal fun BenchmarkIdentity(board: BenchmarkBoard, onInfo: (() -> Unit)? = nu
                 horizontalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
                 BenchmarkLogo(board.benchmarkId, Modifier.benchmarkSharedElement(board.id, BenchmarkIdentityRole.LOGO, sharedElementsEnabled))
                 BenchmarkIdentityText(board, Modifier.weight(1f), sharedElementsEnabled)
-                BenchmarkInfoButton(onInfo)
             }
         } else {
-            // 不让标识与信息入口挤窄长名称／版本，文字独占整行。
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    BenchmarkLogo(board.benchmarkId, Modifier.benchmarkSharedElement(board.id, BenchmarkIdentityRole.LOGO, sharedElementsEnabled))
-                    BenchmarkInfoButton(onInfo)
-                }
+                BenchmarkLogo(board.benchmarkId, Modifier.benchmarkSharedElement(board.id, BenchmarkIdentityRole.LOGO, sharedElementsEnabled))
                 BenchmarkIdentityText(board, Modifier.fillMaxWidth(), sharedElementsEnabled)
             }
         }
@@ -197,7 +198,7 @@ private fun BenchmarkIdentityText(board: BenchmarkBoard, modifier: Modifier, sha
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
-        Text(board.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier
+        Text(board.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier
             .benchmarkSharedElement(board.id, BenchmarkIdentityRole.NAME, sharedElementsEnabled).semantics { heading() })
         if (version == null) {
             Text(category, style = style, color = color)
@@ -216,37 +217,37 @@ private fun BenchmarkIdentityText(board: BenchmarkBoard, modifier: Modifier, sha
 }
 
 @Composable
-private fun BenchmarkInfoButton(onInfo: (() -> Unit)?) {
-    if (onInfo != null) IconButton(onClick = onInfo, modifier = Modifier.size(Dimensions.MinTouchTarget)) {
-        Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.benchmark_show_description),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
 internal fun BenchmarkResultRow(
     entry: BenchmarkBoardEntry,
     unit: String?,
     range: BenchmarkChartRange?,
     modifier: Modifier = Modifier,
     sharedBoardId: String? = null,
+    leaderboard: Boolean = false,
 ) {
-    val name = formatBoardModelName(entry)
+    val name = if (leaderboard) entry.modelName else formatBoardModelName(entry)
     val score = formatBoardScore(entry, unit) ?: stringResource(R.string.no_data)
-    val description = benchmarkResultDescription(entry, score)
+    val cost = if (leaderboard) entry.cost else null
+    val description = listOfNotNull(benchmarkResultDescription(entry, score), cost?.costLabel())
+        .joinToString(stringResource(R.string.spoken_separator))
     val textMeasurer = rememberTextMeasurer()
     val nameStyle = MaterialTheme.typography.titleSmall
-    val scoreStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-    Column(modifier.fillMaxWidth().testTag("benchmark-result:${entry.scoreId}")
+    val scoreStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold,
+        color = if (leaderboard) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+    Column(modifier.fillMaxWidth().then(if (leaderboard) Modifier else Modifier.testTag("benchmark-result:${entry.scoreId}"))
         .clearAndSetSemantics { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(Spacing.ComponentGap)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val required = textMeasurer.measure(name, nameStyle).size.width + textMeasurer.measure(score, scoreStyle).size.width
             val rankWidth = entry.rank?.let { textMeasurer.measure(it.toString(), MaterialTheme.typography.bodyMedium).size.width } ?: 0
-            val fits = with(LocalDensity.current) { required + rankWidth + 32.dp.toPx() <= maxWidth.toPx() }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap), verticalAlignment = Alignment.Top) {
+            val logoSize = 28.dp
+            val fits = with(LocalDensity.current) {
+                required + rankWidth + (Spacing.ComponentGap * 3 + if (leaderboard) logoSize else 0.dp).toPx() <= maxWidth.toPx()
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.ComponentGap), verticalAlignment = Alignment.CenterVertically) {
                 entry.rank?.let { Text(it.toString(), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
+                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (leaderboard) ModelLogo(entry.modelId, size = logoSize)
                 if (fits) {
                     Text(name, style = nameStyle, modifier = Modifier.weight(1f).wrapContentWidth(Alignment.Start)
                         .benchmarkResultText(sharedBoardId, entry.modelId, BenchmarkResultRole.NAME).testTag("benchmark-name:${entry.scoreId}"))
@@ -258,6 +259,17 @@ internal fun BenchmarkResultRow(
                     Text(score, style = scoreStyle, modifier = Modifier.align(Alignment.End)
                         .benchmarkResultText(sharedBoardId, entry.modelId, BenchmarkResultRole.SCORE).testTag("benchmark-score:${entry.scoreId}"))
                 }
+            }
+        }
+        if (leaderboard) {
+            val effort = entry.reasoningEffort?.takeIf(String::isNotBlank)
+            if (effort != null || cost != null) FlowRow(Modifier.fillMaxWidth(),
+                horizontalArrangement = if (effort != null) Arrangement.SpaceBetween else Arrangement.End,
+                verticalArrangement = Arrangement.spacedBy(Spacing.TextGap)) {
+                if (effort != null) Text(effort, Modifier.padding(end = Spacing.ComponentGap),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (cost != null) Text(cost.compactAmount(), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (range != null && entry.score != null) {

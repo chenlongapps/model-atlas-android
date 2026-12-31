@@ -39,7 +39,7 @@ import io.github.chenlongapps.modelatlas.ui.theme.Spacing
 /** 调用方处理系统安全区。把实测栏高交给滚动容器作为内容留白，首项可完整滚出玻璃区域。 */
 @Composable
 internal fun GlassSubpage(
-    title: String,
+    title: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     backEnabled: Boolean = true,
@@ -74,7 +74,7 @@ internal fun GlassSubpage(
                 Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Text(title, Modifier.glassControl(backdrop, MaterialTheme.shapes.large)
+                if (title != null) Text(title, Modifier.glassControl(backdrop, MaterialTheme.shapes.large)
                     .padding(horizontal = Spacing.Large, vertical = Spacing.Small).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             }

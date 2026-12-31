@@ -68,6 +68,27 @@ class BenchmarkBoardMapperTest {
         assertEquals("deepseek", board.rankings.first().lab)
     }
 
+    @Test fun costsStayWithTheirOriginalConfigurationsAndSources() {
+        val best = result("a", "lab/a", 90.0)
+        val other = result("b", "lab/a", 87.0).let {
+            it.copy(score = it.score.copy(cost = 2.0, costUnit = "USD/task", sourceUrl = "https://example.org"))
+        }
+        val zero = result("c", "lab/b", 80.0).let {
+            it.copy(score = it.score.copy(cost = 0.0, costUnit = "USD/task", costSource = "https://example.org/cost"))
+        }
+        val records = listOf(BenchmarkRankingRecord(definition, listOf(best, other, zero)))
+        val board = records.toBenchmarkBoards(includeConfigurations = true).single()
+        assertNull(board.rankings.first().cost)
+        assertEquals(0.0, board.rankings.last().cost!!.amount, 0.0)
+        assertEquals("https://example.org/cost", board.rankings.last().cost!!.source)
+        val alternative = board.otherResults.getValue("lab/a").single()
+        assertEquals(2.0, alternative.cost!!.amount, 0.0)
+        assertEquals("https://example.org", alternative.cost.source)
+        val overview = records.toBenchmarkBoards(limit = 1).single()
+        assertTrue(overview.otherResults.isEmpty())
+        assertEquals(listOf(best.score.id), overview.rankings.map { it.scoreId })
+    }
+
     @Test fun tiesShareCompetitionRankAndStableIdsSelectTiedConfiguration() {
         val rows = listOf(result("z", "lab/a", 90.0), result("b", "lab/b", 90.0),
             result("a", "lab/a", 90.0), result("c", "lab/c", 0.0))

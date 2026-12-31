@@ -203,7 +203,7 @@ class BenchmarkReentryTest {
                             BenchmarkRoute(padding, visible, onOpen, viewModel)
                         }
                     },
-                    leaderboardContent = { id, onBack -> BenchmarkLeaderboardRoute(id, onBack, viewModel) },
+                    leaderboardContent = { id, onBack, open -> BenchmarkLeaderboardRoute(id, onBack, viewModel, open) },
                 ) { padding, listState, _ ->
                     ModelListScreen(ModelListUiState(isLoading = false), bottomOverlayPadding = padding, listState = listState)
                 }

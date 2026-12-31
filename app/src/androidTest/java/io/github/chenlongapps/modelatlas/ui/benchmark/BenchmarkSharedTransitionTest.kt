@@ -180,7 +180,8 @@ class BenchmarkSharedTransitionTest {
         resultNode("model-0", BenchmarkResultRole.SCORE, "benchmark-screen").assertTextEquals("72.4%")
         assertResultTextFits("model-0", "benchmark-screen")
         open()
-        resultNode("model-0", BenchmarkResultRole.NAME).assertTextEquals("用于检查完整换行的较长模型名称 · Max")
+        resultNode("model-0", BenchmarkResultRole.NAME).assertTextEquals("用于检查完整换行的较长模型名称")
+        compose.onNodeWithText("Max", useUnmergedTree = true).assertExists()
         resultNode("model-0", BenchmarkResultRole.SCORE).assertTextEquals("72.4%")
         assertResultTextFits("model-0", "benchmark-leaderboard")
         compose.onNodeWithTag("benchmark-leaderboard-list").performScrollToIndex(12)
@@ -202,8 +203,18 @@ class BenchmarkSharedTransitionTest {
     private fun assertContainerFrames(dark: Boolean) {
         show(dark = dark)
         val source = compose.onNodeWithTag(cardTag).fetchSemanticsNode().boundsInRoot
-        val sourceName = compose.onNode(hasTestTag("benchmark-shared:${board.id}:NAME") and
-            hasAnyAncestor(hasTestTag("benchmark-screen")), true).fetchSemanticsNode().boundsInRoot
+        fun titleBounds(page: String): Rect {
+            val node = compose.onNode(hasTestTag("benchmark-shared:${board.id}:NAME") and
+                hasAnyAncestor(hasTestTag(page)), true)
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val text = layouts.single()
+            val bounds = node.fetchSemanticsNode().boundsInRoot
+            assertEquals("共享边界应紧贴当前字号的文字", text.getLineRight(0) - text.getLineLeft(0), bounds.width, 2f)
+            assertEquals(text.size.height.toFloat(), bounds.height, 1f)
+            return bounds
+        }
+        val sourceName = titleBounds("benchmark-screen")
         val before = pixels()
         saveRegressionScreenshot("benchmark-transition-${if (dark) "dark" else "light"}-source")
         compose.mainClock.autoAdvance = false
@@ -226,9 +237,8 @@ class BenchmarkSharedTransitionTest {
         saveRegressionScreenshot("benchmark-transition-${if (dark) "dark" else "light"}-leaderboard")
         sharedNode(BenchmarkIdentityRole.LOGO).assertIsDisplayed()
         sharedNode(BenchmarkIdentityRole.NAME).assertIsDisplayed()
-        val targetName = sharedNode(BenchmarkIdentityRole.NAME).fetchSemanticsNode().boundsInRoot
-        assertEquals("相同字体／名称的共享边界仅包裹文字，不能包含总览 weight 列留白", sourceName.width, targetName.width, 1f)
-        assertEquals(sourceName.height, targetName.height, 1f)
+        val targetName = titleBounds("benchmark-leaderboard")
+        assertTrue(targetName.width > sourceName.width && targetName.height > sourceName.height)
         compose.onNodeWithContentDescription("返回").performClick()
         compose.mainClock.advanceTimeBy(160)
         val returning = checkNotNull(changedBounds(before, pixels()))
@@ -421,12 +431,11 @@ class BenchmarkSharedTransitionTest {
         compose.onNodeWithTag("benchmark-leaderboard").assertDoesNotExist()
     }
 
-    @Test fun descriptionDialogConsumesBackWithoutStartingPageReturn() {
+    @Test fun inlineDescriptionAllowsImmediateBackToOverview() {
         show()
         open()
-        compose.onNodeWithContentDescription("查看评测说明").performClick()
-        pressBack()
-        compose.onNodeWithTag("benchmark-description").assertDoesNotExist()
+        compose.onNodeWithTag("benchmark-description").assertIsDisplayed()
+        compose.onNodeWithContentDescription("查看评测说明").assertDoesNotExist()
         compose.onNodeWithTag("benchmark-leaderboard").assertIsDisplayed()
         compose.runOnIdle { assertEquals(1f, transition.expansionProgress(), .001f) }
         pressBack()
@@ -519,7 +528,7 @@ class BenchmarkSharedTransitionTest {
                             DisposableEffect(Unit) { onDispose { overviewDisposals++ } }
                             BenchmarkScreen(state.value, onOpen, bottomOverlayPadding = padding)
                         },
-                        leaderboardContent = { id, back ->
+                        leaderboardContent = { id, back, _ ->
                             transition = checkNotNull(LocalBenchmarkSharedTransition.current)
                             DisposableEffect(id) { onDispose { leaderboardDisposals++ } }
                             BenchmarkLeaderboardScreen(state.value, id, back)
@@ -627,7 +636,7 @@ class BenchmarkSharedTransitionReducedMotionTest {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelAtlasScaffold(
                     benchmarkContent = { padding, _, open -> BenchmarkScreen(state, open, bottomOverlayPadding = padding) },
-                    leaderboardContent = { id, back -> BenchmarkLeaderboardScreen(state, id, back) },
+                    leaderboardContent = { id, back, open -> BenchmarkLeaderboardScreen(state, id, back, onModelClick = open) },
                 ) { _, _, _ -> }
             }
         }

@@ -43,6 +43,7 @@ fun CatalogMapper.mapAtlas(
                 score = if (score.score.isString) null else score.score.doubleOrNull, metric = score.metric,
                 subset = score.dataset, harness = score.harness,
                 reasoningEffort = score.effort, sourceUrl = score.source, evaluatedAt = score.date,
+                cost = score.cost, costUnit = score.costUnit, costSource = score.costSource,
                 name = score.name, version = score.version, variant = score.variant,
                 scoreText = score.score.takeIf { it.isString }?.content,
             ).withAtlasBenchmarkDefinition(definitions)

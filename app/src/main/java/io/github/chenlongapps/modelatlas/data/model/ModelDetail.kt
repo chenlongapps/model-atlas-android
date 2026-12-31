@@ -64,6 +64,7 @@ data class ModelBenchmark(
     val benchmarkId: String? = null,
     val benchmarkDefinitionVersion: String? = null,
     val descriptionZhCn: String? = null,
+    val cost: BenchmarkCost? = null,
 )
 
 data class ModelDetailProvider(

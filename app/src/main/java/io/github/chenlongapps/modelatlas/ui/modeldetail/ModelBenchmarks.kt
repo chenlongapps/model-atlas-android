@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import io.github.chenlongapps.modelatlas.R
+import io.github.chenlongapps.modelatlas.ui.benchmark.costLabel
 import io.github.chenlongapps.modelatlas.ui.model.localizedAtlasDescription
 import io.github.chenlongapps.modelatlas.data.model.ModelBenchmark
 import io.github.chenlongapps.modelatlas.data.model.ModelDetail
@@ -59,6 +60,7 @@ internal fun ModelBenchmarkCard(benchmark: ModelBenchmark, modifier: Modifier = 
         color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(Spacing.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.RelatedGroupGap)) {
             BenchmarkHeader(benchmark)
+            benchmark.cost?.let { Text(it.costLabel(), style = MaterialTheme.typography.bodyMedium) }
             BenchmarkConditions(benchmark)
             localizedAtlasDescription(benchmark.description, benchmark.descriptionZhCn)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

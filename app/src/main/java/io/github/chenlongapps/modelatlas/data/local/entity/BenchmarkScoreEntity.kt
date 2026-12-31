@@ -26,4 +26,6 @@ data class BenchmarkScoreEntity(
     val version: String? = null,
     val variant: String? = null,
     val scoreText: String? = null,
+    val costUnit: String? = null,
+    val costSource: String? = null,
 )

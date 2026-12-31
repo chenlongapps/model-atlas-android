@@ -3,6 +3,11 @@ package io.github.chenlongapps.modelatlas.data.local
 import androidx.room3.migration.Migration
 import androidx.sqlite.execSQL
 
+internal val CatalogMigration2To3 = Migration(2, 3) { connection ->
+    connection.execSQL("ALTER TABLE benchmark_scores ADD COLUMN costUnit TEXT")
+    connection.execSQL("ALTER TABLE benchmark_scores ADD COLUMN costSource TEXT")
+}
+
 internal val CatalogMigration1To2 = Migration(1, 2) { connection ->
     connection.execSQL(
         """

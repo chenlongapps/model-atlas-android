@@ -62,6 +62,8 @@ internal class AtlasReleaseLoader(private val read: suspend (path: String, limit
             require(id.matches(Regex("[^/\\s]+/[^/\\s]+")) && model.schema == 2 && model.name.isNotBlank())
             model.benchmarks?.forEach {
                 require(it.name.isNotBlank())
+                require(if (it.cost == null) it.costUnit == null && it.costSource == null
+                    else it.cost.isFinite() && it.cost >= 0 && !it.costUnit.isNullOrBlank())
                 require(if (it.score.isString) it.score.content.isNotBlank() else it.score.doubleOrNull?.isFinite() == true)
             }
         }

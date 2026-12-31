@@ -218,7 +218,9 @@ fun ModelAtlasApp(
                 BenchmarkRoute(bottomPadding, isVisible, onOpen, pageViewModels[BenchmarkViewModel::class],
                     canReadCatalog = canReadCatalog.value)
             },
-            leaderboardContent = { id, onBack -> BenchmarkLeaderboardRoute(id, onBack, pageViewModels[BenchmarkViewModel::class]) },
+            leaderboardContent = { id, onBack, openModel ->
+                BenchmarkLeaderboardRoute(id, onBack, pageViewModels[BenchmarkViewModel::class], openModel)
+            },
         ) { bottomOverlayPadding, listState, onModelClick ->
             ModelListRoute(
                 bottomOverlayPadding = bottomOverlayPadding,
@@ -244,8 +246,8 @@ internal fun ModelAtlasScaffold(
     benchmarkContent: @Composable (bottomOverlayPadding: Dp, isVisible: Boolean, onOpen: (String) -> Unit) -> Unit = { padding, _, onOpen ->
         BenchmarkScreen(BenchmarkUiState(isLoading = false), onOpen, bottomOverlayPadding = padding)
     },
-    leaderboardContent: @Composable (boardId: String, onBack: () -> Unit) -> Unit = { id, onBack ->
-        BenchmarkLeaderboardScreen(BenchmarkUiState(isLoading = false), id, onBack)
+    leaderboardContent: @Composable (boardId: String, onBack: () -> Unit, openModel: (String) -> Unit) -> Unit = { id, onBack, openModel ->
+        BenchmarkLeaderboardScreen(BenchmarkUiState(isLoading = false), id, onBack, onModelClick = openModel)
     },
     compareContent: @Composable (bottomOverlayPadding: Dp, isVisible: Boolean) -> Unit = { padding, visible ->
         ModelCompareScreen(ModelCompareUiState(), bottomOverlayPadding = padding, isVisible = visible)
@@ -415,7 +417,7 @@ private fun MainAtlasScaffold(
     databaseContent: @Composable (() -> Unit) -> Unit,
     componentsContent: @Composable (() -> Unit) -> Unit,
     benchmarkContent: @Composable (Dp, Boolean, (String) -> Unit) -> Unit,
-    leaderboardContent: @Composable (String, () -> Unit) -> Unit,
+    leaderboardContent: @Composable (String, () -> Unit, (String) -> Unit) -> Unit,
     compareContent: @Composable (Dp, Boolean) -> Unit,
     appearanceContent: @Composable (() -> Unit) -> Unit,
     touchExplorationEnabled: Boolean,
@@ -498,7 +500,7 @@ private fun MainAtlasScaffold(
             state = backState,
             isBackEnabled = isActive && subpageVisible && !showDatabase && !showComponents,
             onBackCancelled = {
-                if (retainedBenchmarkId != null) benchmarkTransition.cancelBack() else detailTransition.cancelBack()
+                if (retainedModelId != null) detailTransition.cancelBack() else if (retainedBenchmarkId != null) benchmarkTransition.cancelBack()
             },
             onBackCompleted = {
                 if (retainedModelId != null) detailTransition.exit()
@@ -646,12 +648,22 @@ private fun MainAtlasScaffold(
             }
         }
         retainedBenchmarkId?.let { id ->
-            RetainedPage(placed = true, interactive = selectedBenchmarkId != null && benchmarkTransition.interactive) {
+            RetainedPage(placed = retainedModelId == null || transitioning,
+                interactive = retainedModelId == null && selectedBenchmarkId != null && benchmarkTransition.interactive) {
                 CompositionLocalProvider(LocalBenchmarkSharedTransition provides BenchmarkSharedTransition(
                     sharedScope, leaderboardVisibility, enabled = true, expansionProgress = benchmarkExpansion,
                 )) {
                     leaderboardStates.SaveableStateProvider(id) {
-                        BenchmarkLeaderboardContainer(id) { leaderboardContent(id, benchmarkTransition::exit) }
+                        BenchmarkLeaderboardContainer(id) {
+                            leaderboardContent(id, benchmarkTransition::exit) { modelId ->
+                                if (retainedModelId == null && selectedBenchmarkId == id) {
+                                    detailSourceTag = GlassNavigationItem.Benchmarks.tag
+                                    retainedModelId = modelId
+                                    selectedModelId = modelId
+                                    detailTransition.enter()
+                                }
+                            }
+                        }
                     }
                 }
             }

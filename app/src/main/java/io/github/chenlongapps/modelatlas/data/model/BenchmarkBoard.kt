@@ -16,7 +16,10 @@ data class BenchmarkBoard(
     val rankings: List<BenchmarkBoardEntry> = emptyList(),
     val popularity: Double? = null,
     val descriptionZhCn: String? = null,
+    val otherResults: Map<String, List<BenchmarkBoardEntry>> = emptyMap(),
 )
+
+data class BenchmarkCost(val amount: Double, val unit: String, val source: String? = null)
 
 data class BenchmarkBoardEntry(
     val scoreId: String,
@@ -35,4 +38,5 @@ data class BenchmarkBoardEntry(
     val source: String? = null,
     val sourceType: String? = null,
     val date: String? = null,
+    val cost: BenchmarkCost? = null,
 )

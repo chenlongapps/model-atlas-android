@@ -4,10 +4,9 @@
     <string name="benchmark_overview_notice">Best score per model · Local scale</string>
     <string name="benchmark_name_version">%1$s · %2$s</string>
     <string name="benchmark_browsing_notice">Scores shown without ranking by best score</string>
-    <string name="benchmark_leaderboard_title">Full leaderboard</string>
+    <string name="benchmark_leaderboard_title">Leaderboard</string>
     <string name="benchmark_open">View full leaderboard</string>
     <string name="benchmark_show_description">View benchmark description</string>
-    <string name="benchmark_close_description">Close</string>
     <string name="benchmark_scale_accessibility">Chart range %1$s to %2$s. Bar lengths use this range.</string>
     <string name="benchmark_rank_accessibility">Rank %1$d, %2$s, score %3$s</string>
     <string name="benchmark_score_accessibility">%1$s, score %2$s</string>
@@ -29,4 +28,24 @@
     <string name="benchmark_category_computer">Computer use</string>
     <string name="benchmark_category_science">Science</string>
     <string name="benchmark_category_other">Benchmarks</string>
+    <string name="benchmark_cost_task">Cost per task: %1$s</string>
+    <string name="benchmark_cost_weighted">Cost per weighted task: %1$s</string>
+    <string name="benchmark_cost_test">Cost per test: %1$s</string>
+    <string name="benchmark_cost_total">Total evaluation cost: %1$s</string>
+    <string name="benchmark_cost_other">Cost: %1$s %2$s</string>
+    <string name="benchmark_cost_missing">Cost unavailable</string>
+    <string name="benchmark_dataset">Dataset</string>
+    <string name="benchmark_harness">Harness</string>
+    <string name="benchmark_date">Evaluation date</string>
+    <string name="benchmark_configuration">Configuration</string>
+    <string name="benchmark_score_column">Score</string>
+    <string name="benchmark_cost_column">Cost</string>
+    <string name="benchmark_per_test">Cost/test</string>
+    <string name="benchmark_per_task">Cost/task</string>
+    <string name="benchmark_per_weighted">Cost/weighted task</string>
+    <string name="benchmark_total">Total cost</string>
+    <string name="benchmark_test_cost_label">Cost per test</string>
+    <string name="benchmark_other_results">Compare configurations</string>
+    <string name="benchmark_ranked_configuration">Ranked score</string>
+    <string name="benchmark_view_model">View model</string>
 </resources>

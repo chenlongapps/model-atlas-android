@@ -106,12 +106,12 @@ private fun sharedSourcePair(
     return leftRecord to rightRecord
 }
 
-private enum class Effort { Off, Minimal, Low, Medium, High, ExtraHigh, Max }
+internal enum class Effort { Off, Minimal, Low, Medium, High, ExtraHigh, Max }
 
 private val effortSeparators = Regex("""[\s_-]+""")
 private val unspecifiedValues = setOf("unspecified", "unknown", "n/a")
 
-private fun String?.effortLevel(): Effort? {
+internal fun String?.effortLevel(): Effort? {
     val value = this?.trim()?.lowercase()?.replace(effortSeparators, " ") ?: return null
     if (value in setOf("non reasoning", "no reasoning", "no thinking")) return Effort.Off
     val tier = value.removeSuffix(" reasoning effort").removeSuffix(" reasoning")

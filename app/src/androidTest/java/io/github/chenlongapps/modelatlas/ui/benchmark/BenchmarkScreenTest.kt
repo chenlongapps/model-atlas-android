@@ -3,6 +3,7 @@ package io.github.chenlongapps.modelatlas.ui.benchmark
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +38,6 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -50,6 +49,7 @@ import io.github.chenlongapps.modelatlas.ui.modellist.ModelListUiState
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelCard
 import io.github.chenlongapps.modelatlas.ui.modellist.ModelLogoFallbackTag
 import io.github.chenlongapps.modelatlas.data.model.ModelSummary
+import io.github.chenlongapps.modelatlas.data.model.BenchmarkCost
 import io.github.chenlongapps.modelatlas.data.model.ModelPriceSummary
 import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingModel
 import io.github.chenlongapps.modelatlas.data.local.BenchmarkRankingRecord
@@ -69,6 +69,225 @@ class BenchmarkScreenTest {
     @get:Rule val compose = createComposeRule()
     private val board = BenchmarkPreviewData.board
     private val ready = BenchmarkUiState(isLoading = false, boards = listOf(board))
+
+    @Test fun scoreOrderIsIndependentOfCostsAndModelBackRestoresTheBoard() {
+        val first = board.rankings[0].copy(cost = BenchmarkCost(10.0, "USD/task"))
+        val source = "https://example.org/results"
+        val second = board.rankings[1].copy(source = source, variant = "without tools", cost = BenchmarkCost(0.0032, "USD/task", source))
+        val alternate = second.copy(scoreId = "another", score = 42.0,
+            cost = BenchmarkCost(0.0, "USD/task", "https://example.org/cost"))
+        val state = ready.copy(boards = listOf(board.copy(rankings = listOf(first, second, board.rankings[2]),
+            otherResults = mapOf(second.modelId to listOf(alternate)))))
+        compose.setContent { ModelAtlasTheme(dynamicColor = false) {
+            ModelAtlasScaffold(
+                detailContent = { id, _ -> androidx.compose.material3.Text("Detail $id") },
+                benchmarkContent = { padding, _, open -> BenchmarkScreen(state, open, bottomOverlayPadding = padding) },
+                leaderboardContent = { id, back, open -> BenchmarkLeaderboardScreen(state, id, back, onModelClick = open) },
+            ) { _, _, _ -> }
+        } }
+        compose.onNodeWithTag("nav-benchmarks").performClick()
+        compose.onNodeWithTag("benchmark-card:${board.id}").performClick()
+        fun verifyOrder() {
+            val secondRow = compose.onNodeWithTag("benchmark-result:${second.scoreId}")
+            val firstRow = compose.onNodeWithTag("benchmark-result:${first.scoreId}")
+            assertTrue(firstRow.fetchSemanticsNode().boundsInRoot.top < secondRow.fetchSemanticsNode().boundsInRoot.top)
+            compose.onNodeWithText("按成绩").assertDoesNotExist()
+            compose.onNodeWithText("成本从低到高").assertDoesNotExist()
+            compose.onNodeWithText("$0.0032", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("每任务成本", substring = true, useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithText("成本未提供", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithContentDescription("每任务成本 $0.0032", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        }
+        verifyOrder()
+        compose.onNodeWithTag("benchmark-result:${second.scoreId}").performClick()
+        val sheet = compose.onNodeWithTag("benchmark-configurations")
+        compose.onNode(hasText("$0.0032") and hasAnyAncestor(hasTestTag("benchmark-summary"))).assertIsDisplayed()
+        compose.onNode(hasText("without tools") and hasAnyAncestor(hasTestTag("benchmark-summary"))).assertIsDisplayed()
+        compose.onNodeWithText(source).assertDoesNotExist()
+        compose.onNodeWithText("来源").assertDoesNotExist()
+        compose.onNodeWithText("查看评测来源").assertDoesNotExist()
+        compose.onNodeWithText("$0.00").assertIsDisplayed()
+        sheet.performScrollToNode(hasText("查看模型"))
+        compose.onNodeWithText("查看模型").performClick()
+        compose.onNodeWithText("Detail ${second.modelId}").assertIsDisplayed()
+        pressBack()
+        sheet.assertDoesNotExist()
+        verifyOrder()
+        pressBack()
+        compose.onNodeWithTag("benchmark-card:${board.id}").performClick()
+        verifyOrder()
+    }
+
+    @Test fun configurationSheetGroupsSharedConditionsOnceAroundTheRankedConfiguration() {
+        val version = "2.3"
+        val first = board.rankings[0].copy(version = version, reasoningEffort = "high", cost = BenchmarkCost(10.98, "USD/test"))
+        val second = board.rankings[1].copy(version = version, reasoningEffort = "low", cost = BenchmarkCost(9.44, "USD/test"))
+        val alternate = second.copy(scoreId = "alt", score = 61.3, reasoningEffort = "max",
+            cost = BenchmarkCost(27.3, "USD/test"))
+        val state = ready.copy(boards = listOf(board.copy(rankings = listOf(first, second, board.rankings[2]),
+            otherResults = mapOf(second.modelId to listOf(alternate)))))
+        var opened: String? = null
+        compose.setContent { ModelAtlasTheme(dynamicColor = false) {
+            BenchmarkLeaderboardScreen(state, board.id, {}, onModelClick = { opened = it })
+        } }
+        compose.onNodeWithTag("benchmark-result:${second.scoreId}").performClick()
+        val sheet = compose.onNodeWithTag("benchmark-configurations")
+        fun inSheet(matcher: SemanticsMatcher) = compose.onNode(matcher and hasAnyAncestor(hasTestTag("benchmark-configurations")))
+        // 相同版本只在模型身份处出现一次，配置区不再逐条重复。
+        compose.onAllNodes(hasText("Terminal-Bench · $version") and hasAnyAncestor(hasTestTag("benchmark-configurations")))
+            .assertCountEquals(1)
+        // 摘要与表格各显示一次入榜成绩。
+        sheet.performScrollToIndex(0)
+        inSheet(hasText(second.modelName)).assertIsDisplayed()
+        sheet.performScrollToIndex(1)
+        inSheet(hasText("入榜成绩")).assertIsDisplayed()
+        inSheet(hasText(requireNotNull(formatBoardScore(second, board.unit))) and
+            hasAnyAncestor(hasTestTag("benchmark-summary"))).assertIsDisplayed()
+        inSheet(hasText("单次测试成本")).assertIsDisplayed()
+        sheet.performScrollToIndex(2)
+        inSheet(hasText("配置对比")).assertIsDisplayed()
+        sheet.performScrollToNode(hasText("max"))
+        inSheet(hasText("$27.30")).assertIsDisplayed()
+        sheet.performScrollToNode(hasText("查看模型"))
+        inSheet(hasText("查看模型")).assertIsDisplayed()
+        saveRegressionScreenshot("benchmark-configuration-sheet")
+        inSheet(hasText("查看模型")).performClick()
+        compose.runOnIdle { assertEquals(second.modelId, opened) }
+    }
+
+    @Test fun narrowLargeFontRtlConfigurationsKeepEveryValueComplete() {
+        val board = BenchmarkPreviewData.configurations
+        val entry = board.rankings[1]
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl) {
+                ModelAtlasTheme(darkTheme = true, dynamicColor = false) {
+                    Box(Modifier.width(320.dp).height(640.dp).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        BenchmarkConfigurations(board, entry, onOpenModel = {})
+                    }
+                }
+            }
+        }
+        val sheet = compose.onNodeWithTag("benchmark-configurations")
+        fun assertComplete(text: String) {
+            compose.onNodeWithText(text).assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals("$text 被截断", text.length, layout.getLineEnd(layout.lineCount - 1))
+        }
+        for (text in listOf(entry.modelName, "Terminal-Bench · 4.0", "入榜成绩", "单次测试成本")) assertComplete(text)
+        sheet.performScrollToNode(hasText("配置对比"))
+        for (text in listOf("配置对比", "low", "56.3%", "$1.68")) assertComplete(text)
+        sheet.performScrollToNode(hasText("查看模型"))
+        compose.onNodeWithText("查看模型").assertIsDisplayed()
+        saveRegressionScreenshot("benchmark-configuration-sheet-narrow-rtl")
+    }
+
+    @Test fun fiveConfigurationsAreOrderedAndAlignedWithLeaderboardBars() {
+        val sample = BenchmarkPreviewData.configurations
+        compose.setContent { ModelAtlasTheme(darkTheme = false, dynamicColor = false) {
+            BenchmarkResultSheet(sample, sample.rankings[1], {}, {})
+        } }
+        val tops = listOf("low", "medium", "high", "xhigh", "max").map {
+            compose.onNode(hasText(it) and !hasAnyAncestor(hasTestTag("benchmark-summary")))
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        }
+        assertEquals(tops.sorted(), tops)
+        for (column in listOf(listOf("56.3%", "66.1%", "68.0%", "69.2%", "71.7%"),
+            listOf("$1.68", "$3.31", "$5.31", "—", "$19.70"))) {
+            val ends = column.map {
+                compose.onNode(hasText(it) and !hasAnyAncestor(hasTestTag("benchmark-summary")))
+                    .fetchSemanticsNode().boundsInRoot.right
+            }
+            assertEquals(1, ends.distinct().size)
+        }
+        // 柱条与行同宽，存在文字的数值成绩都绘制；无成本不影响柱条。
+        val ranked = sample.rankings[1]
+        val barIds = listOf(ranked.scoreId) +
+            sample.otherResults.getValue(ranked.modelId).map { it.scoreId }
+        val bars = barIds.map {
+            compose.onNodeWithTag("benchmark-config-bar:$it", useUnmergedTree = true)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        assertEquals(5, bars.size)
+        assertEquals(1, bars.map { it.width }.distinct().size)
+        assertEquals(1, bars.map { it.left }.distinct().size)
+        val barHeight = with(compose.density) { 6.dp.toPx() }
+        bars.forEach { assertEquals(barHeight, it.height, 1f) }
+        // 柱条位于成绩文本下方，右边界与末列金额对齐。
+        val score = compose.onNode(hasText("56.3%") and !hasAnyAncestor(hasTestTag("benchmark-summary")))
+            .fetchSemanticsNode().boundsInRoot
+        val costText = compose.onNode(hasText("$1.68") and !hasAnyAncestor(hasTestTag("benchmark-summary")))
+            .fetchSemanticsNode().boundsInRoot
+        val lowBar = compose.onNodeWithTag("benchmark-config-bar:low", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(lowBar.top >= score.bottom)
+        assertEquals(costText.right, lowBar.right, 1f)
+        compose.onNodeWithText("—").assertIsDisplayed()
+        compose.onNodeWithText("来源").assertDoesNotExist()
+        compose.onNodeWithText("查看评测来源").assertDoesNotExist()
+        // 默认字号下五个配置与末尾操作无需滚动。
+        compose.onNodeWithText("查看模型").assertIsDisplayed()
+        saveRegressionScreenshot("benchmark-five")
+    }
+
+    @Test fun lowerRankedScoreKeepsBarsAndMissingCostsHideTheColumn() {
+        val entry = board.rankings.first().copy(score = 2.0, variant = "standard")
+        val other = entry.copy(scoreId = "alt", score = 10.0, variant = "alternative")
+        val sample = board.copy(unit = "ms", higherIsBetter = false, otherResults = mapOf(entry.modelId to listOf(other)))
+        compose.setContent { ModelAtlasTheme(darkTheme = true) { BenchmarkResultSheet(sample, entry, {}, {}) } }
+        compose.onNode(hasText("2.0 ms") and hasAnyAncestor(hasTestTag("benchmark-summary"))).assertIsDisplayed()
+        compose.onNodeWithText("10.0 ms").assertIsDisplayed()
+        compose.onNodeWithText("成本", substring = true).assertDoesNotExist()
+        // 越低越好也按数值绘制，不反转柱长。
+        val ranked = compose.onNodeWithTag("benchmark-config-bar:${entry.scoreId}", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val worse = compose.onNodeWithTag("benchmark-config-bar:alt", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(ranked.width, worse.width)
+        compose.onNodeWithText("查看评测来源").assertDoesNotExist()
+        saveRegressionScreenshot("benchmark-dark-no-cost")
+    }
+
+    @Test fun singleConfigurationOmitsEmptyFieldsAndTable() {
+        val entry = board.rankings.first()
+        compose.setContent { ModelAtlasTheme { BenchmarkResultSheet(board.copy(version = null), entry, {}, {}) } }
+        compose.onNodeWithText(board.name).assertIsDisplayed()
+        compose.onNodeWithText("配置对比").assertDoesNotExist()
+        compose.onNodeWithText("成本", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("查看模型").assertIsDisplayed()
+        saveRegressionScreenshot("benchmark-single")
+    }
+
+    @Test fun textScoresKeepTheirTextWithoutBars() {
+        val entry = board.rankings.first().copy(score = null, scoreText = "899 ± 18")
+        val other = entry.copy(scoreId = "alt", score = null, scoreText = "880 ± 12")
+        val sample = board.copy(otherResults = mapOf(entry.modelId to listOf(other)))
+        compose.setContent { ModelAtlasTheme { BenchmarkResultSheet(sample, entry, {}, {}) } }
+        compose.onNode(hasText("899 ± 18") and hasAnyAncestor(hasTestTag("benchmark-summary"))).assertIsDisplayed()
+        compose.onNodeWithText("880 ± 12").assertIsDisplayed()
+        compose.onNodeWithTag("benchmark-config-bar:${entry.scoreId}", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("benchmark-config-bar:alt", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun longConfigurationListKeepsTextScoresAndIndependentCostUnits() {
+        val entry = board.rankings.first().copy(modelName = "Long model name ".repeat(6), version = "1.0")
+        val others = List(40) { index ->
+            entry.copy(scoreId = "alt-$index", score = null, scoreText = "$index ± 2",
+                variant = "Extended configuration with custom settings $index",
+                cost = BenchmarkCost(1.0, if (index % 2 == 0) "USD/task" else "USD/test"))
+        }
+        val sample = board.copy(otherResults = mapOf(entry.modelId to others))
+        compose.setContent { ModelAtlasTheme { BenchmarkResultSheet(sample, entry, {}, {}) } }
+        compose.onNodeWithText(entry.modelName).assertIsDisplayed()
+        compose.onNodeWithText("单次测试成本").assertDoesNotExist()
+        compose.onNodeWithTag("benchmark-configurations").performScrollToNode(hasText("39 ± 2"))
+        compose.onNodeWithText(requireNotNull(others.last().variant)).assertIsDisplayed()
+        compose.onNodeWithText("39 ± 2").assertIsDisplayed()
+        compose.onNodeWithTag("benchmark-config-bar:alt-39", useUnmergedTree = true).assertDoesNotExist()
+    }
 
     @Test fun overviewUsesPopularityOrderRatherThanAlphabeticalOrderAndOpensCorrectBoard() {
         val boards = listOf(
@@ -203,7 +422,10 @@ class BenchmarkScreenTest {
         compose.onNodeWithContentDescription("第 1 名，模型 A，分数 72.4%", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("图表范围 55% 至 75%；柱长按局部刻度绘制，不代表绝对比例", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("各模型最高成绩 · 局部刻度").assertDoesNotExist()
-        for (text in listOf("Top 3", "查看完整排行榜", "版本：4.0.0", "编程", board.metric, "55%", "75%", "1", "2", "3")) {
+        compose.onNodeWithText("4.0.0 · 编程", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("个模型", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        for (rank in 1..3) compose.onNodeWithText(rank.toString(), useUnmergedTree = true).assertIsDisplayed()
+        for (text in listOf("Top 3", "查看完整排行榜", "版本：4.0.0", board.metric, "55%", "75%")) {
             compose.onNodeWithText(text, useUnmergedTree = true).assertDoesNotExist()
         }
         // 名称与分数同一行，下方柱条占满内容宽度；颜色由机构而非名次决定。
@@ -215,7 +437,7 @@ class BenchmarkScreenTest {
             assertEquals(name.center.y, score.center.y, 1f)
             assertTrue(name.bottom < bar.top)
             assertTrue(score.bottom < bar.top)
-            assertEquals(name.left, bar.left, 1f)
+            assertTrue(name.left > bar.left)
             assertEquals(score.right, bar.right, 1f)
             bar
         }
@@ -248,7 +470,7 @@ class BenchmarkScreenTest {
             val score = compose.onNodeWithTag("benchmark-score:${entry.scoreId}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val bar = compose.onNodeWithTag("benchmark-bar:${entry.modelId}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             assertEquals(name.center.y, score.center.y, 1f)
-            assertEquals(name.left, bar.left, 1f)
+            assertTrue(name.left > bar.left)
             assertEquals(score.right, bar.right, 1f)
             assertTrue(name.bottom < bar.top)
         }
@@ -340,9 +562,9 @@ class BenchmarkScreenTest {
         }
     }
 
-    @Test fun leaderboardIntroductionIs64DpAndDescriptionOnlyOpensOnDemandInBothThemes() {
+    @Test fun leaderboardShowsFullDescriptionAboveRankingInBothThemes() {
         val dark = mutableStateOf(false)
-        val description = "这是一段仅在信息弹窗展示的完整评测说明。"
+        val description = "评测简介与评分规则。".repeat(12)
         val described = board.copy(description = description)
         var pixelsPerDp = 0f
         compose.setContent { ModelAtlasTheme(darkTheme = dark.value, dynamicColor = false) {
@@ -353,51 +575,35 @@ class BenchmarkScreenTest {
         } }
         for (isDark in listOf(false, true)) {
             compose.runOnIdle { dark.value = isDark }
-            compose.onNodeWithText(description).assertDoesNotExist()
+            compose.onNodeWithText(description).assertIsDisplayed()
+            compose.onNodeWithText("完整排行榜").assertDoesNotExist()
+            compose.onNodeWithContentDescription("查看评测说明").assertDoesNotExist()
+            compose.onNodeWithText("排行榜").assertIsDisplayed()
+            compose.onNodeWithText("个模型", substring = true).assertDoesNotExist()
             compose.onNodeWithText(board.name).assertIsDisplayed()
             compose.onNodeWithText("版本：4.0.0").assertIsDisplayed()
             compose.onNodeWithText("编程").assertIsDisplayed()
             val intro = compose.onNodeWithTag("benchmark-introduction").fetchSemanticsNode().boundsInRoot
-            assertEquals(64f * pixelsPerDp, intro.height, 1f)
-            val info = compose.onNodeWithContentDescription("查看评测说明")
-            val bounds = info.fetchSemanticsNode().boundsInRoot
-            assertTrue(bounds.width >= 48f * pixelsPerDp - 1f)
-            assertTrue(bounds.height >= 48f * pixelsPerDp - 1f)
+            assertTrue(intro.height >= 64f * pixelsPerDp - 1f)
             saveRegressionScreenshot("leaderboard-intro-${if (isDark) "dark" else "light"}")
-            info.performClick()
-            compose.onNodeWithTag("benchmark-description").assertIsDisplayed()
-            compose.onNodeWithText(description).assertIsDisplayed()
-            saveRegressionScreenshot("leaderboard-dialog-${if (isDark) "dark" else "light"}")
-            compose.onNodeWithText("关闭").performClick()
-            compose.onNodeWithText(description).assertDoesNotExist()
             compose.onNodeWithTag("benchmark-bar:deepseek/a", useUnmergedTree = true).assertIsDisplayed()
         }
     }
 
-    @Test fun descriptionDialogRestoresAndSystemBackDismissesWithoutLeavingLeaderboard() {
+    @Test fun fullDescriptionScrollsWithLeaderboardAndRestoresReadingPosition() {
         val described = board.copy(description = "完整说明。".repeat(200) + "说明末尾唯一标记")
         val restore = StateRestorationTester(compose)
         var backCount = 0
         restore.setContent { ModelAtlasTheme(dynamicColor = false) {
             BenchmarkLeaderboardScreen(ready.copy(boards = listOf(described)), described.id, { backCount++ })
         } }
-        compose.onNodeWithTag("benchmark-leaderboard-list").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 24f) }
-        val before = compose.onNodeWithTag("benchmark-result:a").fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithContentDescription("查看评测说明").performClick()
-        compose.onNodeWithTag("benchmark-description").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, Float.MAX_VALUE) }
-        val range = compose.onNodeWithTag("benchmark-description").fetchSemanticsNode()
-            .config[SemanticsProperties.VerticalScrollAxisRange]
-        assertTrue("长说明必须实际滚到末尾", range.maxValue() > 0f && range.value() == range.maxValue())
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag("benchmark-description").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(described.description!!.length, layouts.single().getLineEnd(layouts.single().lineCount - 1))
+        compose.onNodeWithTag("benchmark-leaderboard-list").performScrollToNode(hasTestTag("benchmark-result:a"))
+        val before = compose.onNodeWithTag("benchmark-result:a").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         saveRegressionScreenshot("leaderboard-long-description-end")
         restore.emulateSavedInstanceStateRestore()
-        compose.onNodeWithTag("benchmark-description").assertIsDisplayed()
-        compose.onNodeWithTag("benchmark-description").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy))
-        compose.onNodeWithText("关闭").assertIsDisplayed()
-        pressBack()
-        compose.onNodeWithTag("benchmark-description").assertDoesNotExist()
         compose.onNodeWithTag("benchmark-leaderboard").assertIsDisplayed()
         assertEquals(0, backCount)
         assertEquals(before, compose.onNodeWithTag("benchmark-result:a").fetchSemanticsNode().boundsInRoot)
@@ -413,11 +619,8 @@ class BenchmarkScreenTest {
         compose.setContent { ModelAtlasTheme(dynamicColor = false) {
             BenchmarkLeaderboardScreen(state.value, selected.value, {})
         } }
-        compose.onNodeWithContentDescription("查看评测说明").performClick()
         compose.onNodeWithText(first.description!!).assertIsDisplayed()
         compose.runOnIdle { selected.value = second.id }
-        compose.onNodeWithTag("benchmark-description").assertDoesNotExist()
-        compose.onNodeWithContentDescription("查看评测说明").performClick()
         compose.onNodeWithText(second.description!!).assertIsDisplayed()
         compose.onNodeWithText(first.description).assertDoesNotExist()
         for (unavailable in listOf(
@@ -429,30 +632,6 @@ class BenchmarkScreenTest {
             compose.onNodeWithTag("benchmark-description").assertDoesNotExist()
             compose.onNodeWithText(second.description).assertDoesNotExist()
         }
-    }
-
-    @Test fun tappingOutsideDescriptionDismissesOnlyTheDialog() {
-        val described = board.copy(description = "遮罩关闭不退出排行榜")
-        compose.setContent { ModelAtlasTheme(dynamicColor = false) {
-            BenchmarkLeaderboardScreen(ready.copy(boards = listOf(described)), described.id, { fail("不能返回总览") })
-        } }
-        compose.onNodeWithContentDescription("查看评测说明").performClick()
-        // Compose 的 root 触摸直达 View，不经过 Dialog.onTouchEvent；遮罩需系统级事件。
-        // 语义树已出现不等于窗口已绘制，先同步独立窗口，避免事件落到背景信息按钮。
-        compose.onNode(isDialog()).captureToImage()
-        saveRegressionScreenshot("leaderboard-mask-before")
-        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
-        val metrics = instrumentation.targetContext.resources.displayMetrics
-        val time = android.os.SystemClock.uptimeMillis()
-        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
-            val event = android.view.MotionEvent.obtain(time, time, action,
-                metrics.widthPixels / 2f, 96f * metrics.density, 0).apply { source = android.view.InputDevice.SOURCE_TOUCHSCREEN }
-            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
-        }
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("benchmark-description").fetchSemanticsNodes().isEmpty() }
-        saveRegressionScreenshot("leaderboard-mask-after")
-        compose.onNodeWithTag("benchmark-description").assertDoesNotExist()
-        compose.onNodeWithTag("benchmark-leaderboard").assertIsDisplayed()
     }
 
     @Test fun missingOrBlankDescriptionDoesNotOfferAnEmptyInfoAction() {
@@ -495,12 +674,10 @@ class BenchmarkScreenTest {
             assertFalse("$text 横向溢出，size=${layout.size}, lines=${layout.lineCount}", layout.didOverflowWidth)
             assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1))
         }
-        compose.onNodeWithText(long.description!!).assertDoesNotExist()
-        compose.onNodeWithContentDescription("查看评测说明").performClick()
-        compose.onNodeWithTag("benchmark-description").assertIsDisplayed()
-        compose.onNodeWithTag("benchmark-description").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy))
-        compose.onNodeWithText("关闭").performClick()
-        compose.onNodeWithTag("benchmark-description").assertDoesNotExist()
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("benchmark-description").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse(layouts.single().hasVisualOverflow)
+        assertEquals(long.description!!.length, layouts.single().getLineEnd(layouts.single().lineCount - 1))
     }
 
     @Test fun overviewShowsFastResultsWithoutLoadingAndSlowReadsStillShowProgress() {
@@ -662,7 +839,7 @@ class BenchmarkScreenTest {
             ModelAtlasTheme(dynamicColor = false) {
                 ModelAtlasScaffold(
                     benchmarkContent = { padding, _, onOpen -> BenchmarkScreen(ready, onOpen, bottomOverlayPadding = padding) },
-                    leaderboardContent = { id, onBack -> BenchmarkLeaderboardScreen(ready, id, onBack) },
+                    leaderboardContent = { id, onBack, open -> BenchmarkLeaderboardScreen(ready, id, onBack, onModelClick = open) },
                 ) { padding, listState, _ -> ModelListScreen(ModelListUiState(isLoading = false), bottomOverlayPadding = padding, listState = listState) }
             }
         }
@@ -687,7 +864,7 @@ class BenchmarkScreenTest {
         compose.setContent { ModelAtlasTheme(dynamicColor = false) {
             ModelAtlasScaffold(touchExplorationEnabled = true,
                 benchmarkContent = { padding, _, onOpen -> BenchmarkScreen(state, onOpen, bottomOverlayPadding = padding) },
-                leaderboardContent = { id, onBack -> BenchmarkLeaderboardScreen(state, id, onBack) },
+                leaderboardContent = { id, onBack, open -> BenchmarkLeaderboardScreen(state, id, onBack, onModelClick = open) },
             ) { padding, listState, _ -> ModelListScreen(ModelListUiState(isLoading = false), bottomOverlayPadding = padding, listState = listState) }
         } }
         compose.onNodeWithTag("nav-benchmarks").performClick()

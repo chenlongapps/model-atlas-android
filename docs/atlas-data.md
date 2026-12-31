@@ -58,7 +58,8 @@
 
 ### 成绩字段与描述
 
-- 保留分数、来源、日期、版本、`variant`、`dataset`、`harness`；`effort` 原样映射 `reasoningEffort`，不限制枚举、不从 variant 解析或推断工具状态／来源类型。不补造 cost、单位、执行条件和可比性。
+- 保留分数、来源、日期、版本、`variant`、`dataset`、`harness`；`effort` 原样映射 `reasoningEffort`，不限制枚举、不从 variant 解析或推断工具状态／来源类型。
+- 同条成绩的 `cost`（有限、非负）与 `cost_unit`（非空的币种及口径）成对提供。可选 `cost_source` 单独溯源，缺失时沿用成绩 `source`。成本不参与成绩身份或最高分选择，不跨配置补值，不用 Models.dev 报价推算。
 - `score` 接受有限数字或非空文本（如 `899 ± 18`）。数字存 `score`，文本存 `scoreText` 且数值列为 null；文本原样显示，不提取中心值、填零或换算。Debug 校验见[独立评测成绩](local-data.md#独立评测成绩)。
 - 模型原文保存在 `description`，中文独立保存于 `descriptionZhCn`；定义同样保留双份描述。详情、单条评测与全榜简介在渲染时按界面语言选择。简体中文优先非空白中文，英文优先原文，缺项时使用另一份已有描述。界面语言由 Android 资源匹配决定。名称、ID 和评测条件保留原文。
 

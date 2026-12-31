@@ -60,12 +60,16 @@ class DebugDatabaseSchemaTest {
         val table = DatabaseTable.BENCHMARK_SCORES
         val score = values(table)
         assertNull(validateDatabaseRow(table, score + mapOf("score" to "-0.003", "toolsEnabled" to "0", "higherIsBetter" to "1")))
-        assertNull(validateDatabaseRow(table, score + ("cost" to "0")))
+        val priced = score + mapOf("cost" to "0", "costUnit" to "USD/task")
+        assertNull(validateDatabaseRow(table, priced))
+        assertEquals("costUnit", validateDatabaseRow(table, score + ("cost" to "0"))?.field)
+        assertEquals("cost", validateDatabaseRow(table, priced + ("cost" to "-1"))?.field)
+        assertEquals("cost", validateDatabaseRow(table, priced + ("cost" to null))?.field)
         assertNull(validateDatabaseRow(table, score + mapOf("score" to null, "scoreText" to "899 ± 18")))
         assertEquals("score", validateDatabaseRow(table, score + mapOf("score" to null, "scoreText" to null))?.field)
         for (invalid in listOf("NaN", "Infinity", "1e999", "text")) {
             assertEquals(R.string.debug_database_invalid_real, validateDatabaseRow(table, score + ("score" to invalid))?.messageResource)
-            assertEquals(R.string.debug_database_invalid_real, validateDatabaseRow(table, score + ("cost" to invalid))?.messageResource)
+            assertEquals(R.string.debug_database_invalid_real, validateDatabaseRow(table, priced + ("cost" to invalid))?.messageResource)
         }
     }
 

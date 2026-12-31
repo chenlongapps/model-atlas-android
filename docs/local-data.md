@@ -4,7 +4,7 @@
 
 ## 表与开发基线
 
-`CatalogDatabase` 使用 Room3／`AndroidSQLiteDriver`，由 Hilt 提供同一连接。当前 Schema 为 **v2**，`app/schemas/` 保留 v1 和 v2。显式迁移从已导出的 v1 基线新增三张聊天表，保留原有目录、发布状态、成绩和收藏。数据库保留原有数据，不使用破坏性回退。
+`CatalogDatabase` 使用 Room3／`AndroidSQLiteDriver`，由 Hilt 提供同一连接。当前 Schema 为 **v3**，`app/schemas/` 保留各版。v1 → v2 新增三张聊天表；v2 → v3 给评测成绩新增可空文本列 `costUnit`、`costSource`，保留已有数据，不推断旧记录的成本口径。
 
 源码相对于 [`data/local/`](../app/src/main/java/io/github/chenlongapps/modelatlas/data/local/)：
 
@@ -66,7 +66,7 @@
 
 - `benchmark_scores` 的 `modelId` 和 `benchmarkId` 非空，各有索引，无模型外键。同一模型和评测可有多条配置。ID 生成、定义匹配和未匹配隔离见 [Atlas 成绩契约](atlas-data.md#成绩及本地化)。
 - 导入时按原值类型写入可空的 `score`（REAL／Double）或 `scoreText`。Debug 至少填写一种，数值必须有限。
-- 元数据可空。新成绩用 `name`，旧记录回退到 `benchmarkId`。`cost` 为 REAL／Double，口径与币种未定，不计算或显示。
+- 元数据可空。新成绩用 `name`，旧记录回退到 `benchmarkId`。`cost` 为 REAL／Double，和 `costUnit` 成对写入，Debug 同样校验非负有限金额和非空口径。[成本契约](atlas-data.md#成绩及本地化)。
 - 详情或榜单开始观察时，`reconcileUnspecifiedBenchmarkScores()` 在有正式 release 的库内离线重算命中 `unspecified` 定义的 `atlas:` 成绩关联。只事务更新变化的 `benchmarkId`、`unit`、`higherIsBetter`，不改原成绩、手工记录或发布身份。
 
 ## 列与本地 JSON
