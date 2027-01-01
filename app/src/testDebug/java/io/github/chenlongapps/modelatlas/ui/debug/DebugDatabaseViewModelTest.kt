@@ -152,7 +152,7 @@ class DebugDatabaseViewModelTest {
     }
 
     private class FakeDatabase : DatabaseAccess {
-        var row = DatabaseRow(DatabaseTable.FAVORITES, mapOf("modelId" to "lab/model", "name" to "Original", "lab" to "lab", "favoritedAtEpochMillis" to "1"))
+        var row = DatabaseRow(DatabaseTable.FAVORITES, mapOf("modelId" to "lab/model", "name" to "Original", "lab" to "lab", "favoritedAtEpochMillis" to "1", "labDisplayName" to "Lab"))
         var result: DatabaseWriteResult = DatabaseWriteResult.Success
         var saves = 0
         var deletes = 0
